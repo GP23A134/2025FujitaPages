@@ -28,6 +28,12 @@ style.textContent = `
 .document-extractor-sort-criterion { box-sizing:border-box; flex:0 1 8.5rem; min-width:0; min-height:2.25rem; padding:.3rem .4rem; border:1px solid #cbd5e1; border-radius:6px; color:#334155; background:#fff; font:inherit; font-size:.7rem; }
 .document-extractor-sort-direction { flex:0 0 2.25rem; min-height:2.25rem; padding:.3rem; border:1px solid #cbd5e1; border-radius:6px; color:#334155; background:#fff; cursor:pointer; font:inherit; font-size:.85rem; }
 .document-extractor-results { display:flex; min-height:0; flex:1 1 auto; flex-direction:column; gap:.35rem; overflow-y:scroll; scrollbar-gutter:stable; }
+.document-extractor-selection { display:flex; flex:0 0 auto; align-items:center; flex-wrap:wrap; gap:.35rem; margin:.45rem 0; color:#475569; font-size:.72rem; }
+.document-extractor-selection button { min-height:1.9rem; padding:.25rem .5rem; border:1px solid #cbd5e1; border-radius:6px; color:#334155; background:#fff; cursor:pointer; font:inherit; }
+.document-extractor-selection button:disabled { color:#94a3b8; background:#f1f5f9; cursor:not-allowed; }
+.document-extractor-result-row { display:flex; flex:0 0 auto; align-items:stretch; gap:.35rem; }
+.document-extractor-result-row .document-extractor-result { flex:1 1 auto; min-width:0; }
+.document-extractor-result-select { width:1.1rem; flex:0 0 auto; margin:0 .2rem; accent-color:#0369a1; }
 .document-extractor-result { display:block; width:100%; flex:0 0 auto; padding:.38rem .5rem; border:1px solid #dbe3ec; border-radius:7px; color:#1e293b; background:#fff; text-align:left; cursor:pointer; }
 .document-extractor-result:hover,.document-extractor-result[aria-pressed="true"] { border-color:#0284c7; background:#e0f2fe; }
 .document-extractor-result strong,.document-extractor-result span { display:block; overflow-wrap:anywhere; }
@@ -126,7 +132,7 @@ if (headerActions && isExtractorEnabled) {
           <label class="document-extractor-filter">資料種別<select data-filter="type"><option value="">すべて</option></select></label>
         </div>
         <div class="document-extractor-search-row">
-          <input class="document-extractor-search" type="search" placeholder="ファイル名・文書IDを検索" aria-label="ファイル名・文書IDを検索">
+          <input class="document-extractor-search" type="search" placeholder="文書名・分類・インスタンスなどを検索" aria-label="文書名・分類・インスタンスなどを検索">
           <select class="document-extractor-sort-criterion" data-sort-criterion aria-label="並び替え条件">
             <option value="id">文書ID</option>
             <option value="upper">上位クラス数</option>
@@ -137,7 +143,15 @@ if (headerActions && isExtractorEnabled) {
           </select>
           <button type="button" class="document-extractor-sort-direction" data-sort-direction aria-label="降順">↓</button>
         </div>
-        <div class="document-extractor-results" role="listbox" aria-label="抽出する文書"></div>
+        <div class="document-extractor-selection">
+          <button type="button" data-select-visible>このページを選択</button>
+          <button type="button" data-select-matches>検索結果をすべて選択</button>
+          <button type="button" data-clear-selection>選択解除</button>
+          <button type="button" data-download-selected="json" disabled>選択内容をJSON保存</button>
+          <button type="button" data-download-selected="tsv" disabled>選択内容をTSV保存</button>
+          <span data-selection-count aria-live="polite">0件選択</span>
+        </div>
+        <div class="document-extractor-results" aria-label="抽出する文書"></div>
         <div class="document-extractor-pages">
           <button type="button" data-page="previous" disabled>前へ</button>
           <span class="document-extractor-page-label"></span>
@@ -172,6 +186,12 @@ if (headerActions && isExtractorEnabled) {
   const sortCriterion = dialog.querySelector('[data-sort-criterion]');
   const sortDirectionButton = dialog.querySelector('[data-sort-direction]');
   const results = dialog.querySelector('.document-extractor-results');
+  const selectedRecords = new Set();
+  const selectVisibleButton = dialog.querySelector('[data-select-visible]');
+  const selectMatchesButton = dialog.querySelector('[data-select-matches]');
+  const clearSelectionButton = dialog.querySelector('[data-clear-selection]');
+  const downloadSelectedButtons = [...dialog.querySelectorAll('[data-download-selected]')];
+  const selectionCount = dialog.querySelector('[data-selection-count]');
   const pageLabel = dialog.querySelector('.document-extractor-page-label');
   const previousPage = dialog.querySelector('[data-page="previous"]');
   const nextPage = dialog.querySelector('[data-page="next"]');
@@ -194,6 +214,7 @@ if (headerActions && isExtractorEnabled) {
   let selectedTree = null;
   let sortAscending = false;
   let graphData = null;
+  let documentSearchIndex = new Map();
   let graphLoading = false;
   let activeView = 'tree';
   let showAllPreview = false;
@@ -388,6 +409,56 @@ if (headerActions && isExtractorEnabled) {
     return `${rows.map((row) => row.map(escapeTsvCell).join('\t')).join('\r\n')}\r\n`;
   }
 
+  function updateSelectionControls() {
+    selectionCount.textContent = `${selectedRecords.size.toLocaleString('ja-JP')}件選択`;
+    downloadSelectedButtons.forEach((button) => { button.disabled = !graphData || selectedRecords.size === 0; });
+    selectMatchesButton.disabled = !filteredDocuments().length;
+    selectVisibleButton.disabled = !results.querySelector('.document-extractor-result');
+    clearSelectionButton.disabled = selectedRecords.size === 0;
+  }
+
+  function downloadSelected(format) {
+    const records = documents.filter((record) => selectedRecords.has(record.documentIRI));
+    if (!graphData || !records.length) return;
+    const extracted = records.map((record) => ({ record, state: classesForDocument(record) }));
+    let content;
+    let filename;
+    let type;
+    if (format === 'json') {
+      content = `${formatGraphJson({ documents: extracted.map(({ record, state }) => toGraphRecord(record, state)) })}\n`;
+      filename = 'documents-combined.json';
+      type = 'application/json;charset=utf-8';
+    } else {
+      const tables = extracted.map(({ record, state }) => ({ record, rows: buildGraphTsvRows(state) }));
+      const maxMiddleDepth = Math.max(1, ...tables.map(({ rows }) => rows[0].filter((value) => /^中間クラス\d+ID$/u.test(value)).length));
+      const headers = ['文書ID', '文書名', '都道府県', '資料種別', '上位クラスID', '上位クラス名'];
+      for (let level = 1; level <= maxMiddleDepth; level += 1) headers.push(`中間クラス${level}ID`, `中間クラス${level}名`);
+      headers.push('対象クラスID', '対象クラス名', 'インスタンスID', 'インスタンス名');
+      const rows = [headers];
+      tables.forEach(({ record, rows: table }) => {
+        const sourceHeaders = table[0];
+        const sourceRows = table.slice(1);
+        if (!sourceRows.length) sourceRows.push([]);
+        sourceRows.forEach((sourceRow) => {
+          const source = Object.fromEntries(sourceHeaders.map((header, index) => [header, sourceRow[index] || '']));
+          const row = [shortId(record.documentIRI), record.input_file, record.prefecture, record['資料種別'], source['上位クラスID'], source['上位クラス名']];
+          for (let level = 1; level <= maxMiddleDepth; level += 1) row.push(source[`中間クラス${level}ID`] || '', source[`中間クラス${level}名`] || '');
+          row.push(source['対象クラスID'], source['対象クラス名'], source['インスタンスID'], source['インスタンス名']);
+          rows.push(row);
+        });
+      });
+      content = `\uFEFF${serializeGraphTsv(rows)}`;
+      filename = 'documents-combined.tsv';
+      type = 'text/tab-separated-values;charset=utf-8';
+    }
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function escapeTsvCell(value) {
     const text = String(value ?? '');
     return /[\t\r\n"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -398,6 +469,28 @@ if (headerActions && isExtractorEnabled) {
     const lastSegment = iriPath.slice(iriPath.lastIndexOf('/') + 1);
     if (/^\d+$/u.test(lastSegment)) return lastSegment;
     return iriPath.match(/id_(\d+)_/u)?.[1] || '';
+  }
+
+  function indexDocumentSearchContent() {
+    documentSearchIndex = new Map();
+    if (!graphData) return;
+    documents.forEach((record) => {
+      const number = documentNumber(record);
+      const instances = number ? graphData.instancesByDocument.get(number) || [] : [];
+      const values = [...Object.values(record), shortId(record.documentIRI)];
+      const visitedClasses = new Set();
+      const addClassAndAncestors = (id) => {
+        if (!id || visitedClasses.has(id)) return;
+        visitedClasses.add(id);
+        values.push(id, shortId(id), graphData.classes.get(id)?.label);
+        (graphData.parents.get(id) || []).forEach(addClassAndAncestors);
+      };
+      instances.forEach((instance) => {
+        values.push(instance.id, instance.label);
+        (graphData.classIdsByInstance.get(instance.id) || []).forEach(addClassAndAncestors);
+      });
+      documentSearchIndex.set(record.documentIRI, values.filter(Boolean).join(' ').toLocaleLowerCase('ja-JP'));
+    });
   }
 
   function indexGraphData(instanceData, assignmentData, hierarchyData, targetData) {
@@ -688,7 +781,8 @@ if (headerActions && isExtractorEnabled) {
     const query = searchControl.value.trim().toLocaleLowerCase('ja-JP');
     const matches = documents.filter((record) => (!selected.prefecture || record.prefecture === selected.prefecture)
       && (!selected.type || record['資料種別'] === selected.type)
-      && (!query || `${record.input_file || ''} ${shortId(record.documentIRI)}`.toLocaleLowerCase('ja-JP').includes(query)));
+      && (!query || (documentSearchIndex.get(record.documentIRI)
+        || `${record.input_file || ''} ${shortId(record.documentIRI)}`.toLocaleLowerCase('ja-JP')).includes(query)));
     const criterion = sortCriterion.value;
     const sortValues = new Map(matches.map((record) => [record, criterion === 'id'
       ? Number(documentNumber(record))
@@ -807,9 +901,22 @@ if (headerActions && isExtractorEnabled) {
     const visible = matches.slice(start, start + PAGE_SIZE);
     results.replaceChildren();
     visible.forEach((record) => {
+      const row = document.createElement('div');
+      row.className = 'document-extractor-result-row';
+      const select = document.createElement('input');
+      select.type = 'checkbox';
+      select.className = 'document-extractor-result-select';
+      select.checked = selectedRecords.has(record.documentIRI);
+      select.setAttribute('aria-label', `${record.input_file || record.documentIRI}を一括保存に選択`);
+      select.addEventListener('change', () => {
+        if (select.checked) selectedRecords.add(record.documentIRI);
+        else selectedRecords.delete(record.documentIRI);
+        updateSelectionControls();
+      });
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'document-extractor-result';
+      button.dataset.documentIri = record.documentIRI;
       button.setAttribute('role', 'option');
       button.setAttribute('aria-selected', String(record === selectedDocument));
       button.setAttribute('aria-pressed', String(record === selectedDocument));
@@ -863,7 +970,8 @@ if (headerActions && isExtractorEnabled) {
         selectDocument(record);
         renderResults();
       });
-      results.append(button);
+      row.append(select, button);
+      results.append(row);
     });
     pageLabel.textContent = `${page + 1} / ${pageCount}ページ`;
     previousPage.disabled = page <= 0;
@@ -874,6 +982,7 @@ if (headerActions && isExtractorEnabled) {
       note.textContent = '検索条件に一致する文書はありません。';
       results.append(note);
     }
+    updateSelectionControls();
   }
 
   async function loadDocuments() {
@@ -902,6 +1011,7 @@ if (headerActions && isExtractorEnabled) {
       if (responses.some((response) => !response.ok)) throw new Error('グラフデータを読み込めません');
       const [instanceData, assignmentData, hierarchyData, targetData] = await Promise.all(responses.map((response) => response.json()));
       graphData = indexGraphData(instanceData, assignmentData, hierarchyData, targetData);
+      indexDocumentSearchContent();
       graphLoading = false;
       renderResults();
       if (selectedDocument) selectDocument(selectedDocument);
@@ -945,6 +1055,23 @@ if (headerActions && isExtractorEnabled) {
   });
   previousPage.addEventListener('click', () => { page -= 1; resetPreview(); renderResults(); });
   nextPage.addEventListener('click', () => { page += 1; resetPreview(); renderResults(); });
+  selectVisibleButton.addEventListener('click', () => {
+    results.querySelectorAll('.document-extractor-result-select').forEach((checkbox) => {
+      checkbox.checked = true;
+      const documentIri = checkbox.closest('.document-extractor-result-row')?.querySelector('.document-extractor-result')?.dataset.documentIri;
+      if (documentIri) selectedRecords.add(documentIri);
+    });
+    updateSelectionControls();
+  });
+  selectMatchesButton.addEventListener('click', () => {
+    filteredDocuments().forEach((record) => selectedRecords.add(record.documentIRI));
+    renderResults();
+  });
+  clearSelectionButton.addEventListener('click', () => {
+    selectedRecords.clear();
+    renderResults();
+  });
+  downloadSelectedButtons.forEach((button) => button.addEventListener('click', () => downloadSelected(button.dataset.downloadSelected)));
   viewButtons.forEach((button) => button.addEventListener('click', () => {
     activeView = button.dataset.view;
     renderActiveView();
