@@ -424,7 +424,14 @@ if (headerActions && isExtractorEnabled) {
       '中間クラス一覧': node.children.filter((child) => child.id.includes('/class/m_')).map(middleClass),
       '対象クラス一覧': node.children.filter((child) => child.id.includes('/class/c_')).map(targetClass)
     }));
-    return `${formatGraphJson({ '上位クラス一覧': upperClasses })}\n`;
+    const documentList = records.map((record) => ({
+      '文書ID': shortId(record.documentIRI),
+      'input_file': record.input_file,
+      'output_file': record.output_file,
+      '都道府県': record.prefecture,
+      '資料種別': record['資料種別']
+    }));
+    return `${formatGraphJson({ '文書一覧': documentList, '上位クラス一覧': upperClasses })}\n`;
   }
 
   function buildCombinedTsvRows(records) {
