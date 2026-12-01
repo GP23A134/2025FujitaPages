@@ -147,8 +147,6 @@ if (headerActions && isExtractorEnabled) {
           <button type="button" data-select-visible>このページを選択</button>
           <button type="button" data-select-matches>検索結果をすべて選択</button>
           <button type="button" data-clear-selection>選択解除</button>
-          <button type="button" data-download-selected="json" disabled>選択内容をJSON保存</button>
-          <button type="button" data-download-selected="tsv" disabled>選択内容をTSV保存</button>
           <span data-selection-count aria-live="polite">0件選択</span>
         </div>
         <div class="document-extractor-results" aria-label="抽出する文書"></div>
@@ -190,7 +188,6 @@ if (headerActions && isExtractorEnabled) {
   const selectVisibleButton = dialog.querySelector('[data-select-visible]');
   const selectMatchesButton = dialog.querySelector('[data-select-matches]');
   const clearSelectionButton = dialog.querySelector('[data-clear-selection]');
-  const downloadSelectedButtons = [...dialog.querySelectorAll('[data-download-selected]')];
   const selectionCount = dialog.querySelector('[data-selection-count]');
   const pageLabel = dialog.querySelector('.document-extractor-page-label');
   const previousPage = dialog.querySelector('[data-page="previous"]');
@@ -409,54 +406,84 @@ if (headerActions && isExtractorEnabled) {
     return `${rows.map((row) => row.map(escapeTsvCell).join('\t')).join('\r\n')}\r\n`;
   }
 
+  function previewRecords() {
+    const selected = documents.filter((record) => selectedRecords.has(record.documentIRI));
+    return selected.length ? selected : selectedDocument ? [selectedDocument] : [];
+  }
+
+  function buildCombinedJson(records) {
+    const extracted = records.map((record) => ({ record, state: classesForDocument(record) }));
+    return `${formatGraphJson({ documents: extracted.map(({ record, state }) => toGraphRecord(record, state)) })}\n`;
+  }
+
+  function buildCombinedTsvRows(records) {
+    const tables = records.map((record) => ({ record, rows: buildGraphTsvRows(classesForDocument(record)) }));
+    const maxMiddleDepth = Math.max(1, ...tables.map(({ rows }) => rows[0].filter((value) => /^中間クラス\d+ID$/u.test(value)).length));
+    const headers = ['文書ID', '文書名', '都道府県', '資料種別', '上位クラスID', '上位クラス名'];
+    for (let level = 1; level <= maxMiddleDepth; level += 1) headers.push(`中間クラス${level}ID`, `中間クラス${level}名`);
+    headers.push('対象クラスID', '対象クラス名', 'インスタンスID', 'インスタンス名');
+    const rows = [headers];
+    tables.forEach(({ record, rows: table }) => {
+      const sourceHeaders = table[0];
+      const sourceRows = table.slice(1);
+      if (!sourceRows.length) sourceRows.push([]);
+      sourceRows.forEach((sourceRow) => {
+        const source = Object.fromEntries(sourceHeaders.map((header, index) => [header, sourceRow[index] || '']));
+        const row = [shortId(record.documentIRI), record.input_file, record.prefecture, record['資料種別'], source['上位クラスID'], source['上位クラス名']];
+        for (let level = 1; level <= maxMiddleDepth; level += 1) row.push(source[`中間クラス${level}ID`] || '', source[`中間クラス${level}名`] || '');
+        row.push(source['対象クラスID'], source['対象クラス名'], source['インスタンスID'], source['インスタンス名']);
+        rows.push(row);
+      });
+    });
+    return rows;
+  }
+
+  function mergeSelectedTrees(records) {
+    const mergedTree = [];
+    const instancesById = new Map();
+    const classIds = new Set();
+    const counts = { upper: 0, middle: 0, target: 0, instance: 0, depth: 0, unclassified: 0 };
+    const mergeNodes = (targetNodes, sourceNodes) => {
+      sourceNodes.forEach((source) => {
+        classIds.add(source.id);
+        let target = targetNodes.find((item) => item.id === source.id);
+        if (!target) {
+          target = { ...source, children: [], instances: [] };
+          targetNodes.push(target);
+        }
+        const knownInstances = new Set(target.instances.map((item) => item.id));
+        source.instances.forEach((instance) => {
+          if (!knownInstances.has(instance.id)) {
+            knownInstances.add(instance.id);
+            target.instances.push(instance);
+          }
+        });
+        mergeNodes(target.children, source.children);
+      });
+      targetNodes.sort((left, right) => String(left.label).localeCompare(String(right.label), 'ja-JP'));
+    };
+    records.forEach((record) => {
+      const state = classesForDocument(record);
+      if (!state.available) return;
+      mergeNodes(mergedTree, state.tree);
+      state.instances.forEach((instance) => instancesById.set(instance.id, instance));
+      counts.depth = Math.max(counts.depth, state.counts.depth);
+      counts.unclassified += state.counts.unclassified;
+    });
+    classIds.forEach((id) => {
+      if (id.includes('/class/t_')) counts.upper += 1;
+      else if (id.includes('/class/m_')) counts.middle += 1;
+      else if (id.includes('/class/c_')) counts.target += 1;
+    });
+    counts.instance = instancesById.size;
+    return { available: Boolean(graphData), instances: [...instancesById.values()], targets: [], classLabels: {}, counts, tree: mergedTree };
+  }
+
   function updateSelectionControls() {
     selectionCount.textContent = `${selectedRecords.size.toLocaleString('ja-JP')}件選択`;
-    downloadSelectedButtons.forEach((button) => { button.disabled = !graphData || selectedRecords.size === 0; });
     selectMatchesButton.disabled = !filteredDocuments().length;
     selectVisibleButton.disabled = !results.querySelector('.document-extractor-result');
     clearSelectionButton.disabled = selectedRecords.size === 0;
-  }
-
-  function downloadSelected(format) {
-    const records = documents.filter((record) => selectedRecords.has(record.documentIRI));
-    if (!graphData || !records.length) return;
-    const extracted = records.map((record) => ({ record, state: classesForDocument(record) }));
-    let content;
-    let filename;
-    let type;
-    if (format === 'json') {
-      content = `${formatGraphJson({ documents: extracted.map(({ record, state }) => toGraphRecord(record, state)) })}\n`;
-      filename = 'documents-combined.json';
-      type = 'application/json;charset=utf-8';
-    } else {
-      const tables = extracted.map(({ record, state }) => ({ record, rows: buildGraphTsvRows(state) }));
-      const maxMiddleDepth = Math.max(1, ...tables.map(({ rows }) => rows[0].filter((value) => /^中間クラス\d+ID$/u.test(value)).length));
-      const headers = ['文書ID', '文書名', '都道府県', '資料種別', '上位クラスID', '上位クラス名'];
-      for (let level = 1; level <= maxMiddleDepth; level += 1) headers.push(`中間クラス${level}ID`, `中間クラス${level}名`);
-      headers.push('対象クラスID', '対象クラス名', 'インスタンスID', 'インスタンス名');
-      const rows = [headers];
-      tables.forEach(({ record, rows: table }) => {
-        const sourceHeaders = table[0];
-        const sourceRows = table.slice(1);
-        if (!sourceRows.length) sourceRows.push([]);
-        sourceRows.forEach((sourceRow) => {
-          const source = Object.fromEntries(sourceHeaders.map((header, index) => [header, sourceRow[index] || '']));
-          const row = [shortId(record.documentIRI), record.input_file, record.prefecture, record['資料種別'], source['上位クラスID'], source['上位クラス名']];
-          for (let level = 1; level <= maxMiddleDepth; level += 1) row.push(source[`中間クラス${level}ID`] || '', source[`中間クラス${level}名`] || '');
-          row.push(source['対象クラスID'], source['対象クラス名'], source['インスタンスID'], source['インスタンス名']);
-          rows.push(row);
-        });
-      });
-      content = `\uFEFF${serializeGraphTsv(rows)}`;
-      filename = 'documents-combined.tsv';
-      type = 'text/tab-separated-values;charset=utf-8';
-    }
-    const url = URL.createObjectURL(new Blob([content], { type }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function escapeTsvCell(value) {
@@ -708,18 +735,29 @@ if (headerActions && isExtractorEnabled) {
   }
 
   function renderActiveView() {
-    const hasSelection = Boolean(selectedDocument);
+    const records = previewRecords();
+    const hasSelection = records.length > 0;
+    const previewTree = selectedRecords.size > 1 ? mergeSelectedTrees(records)
+      : selectedRecords.size === 1 ? classesForDocument(records[0]) : selectedTree;
+    if (selectedRecords.size) {
+      selectedDocumentTitle.textContent = `${selectedRecords.size.toLocaleString('ja-JP')}件の選択文書を統合`;
+      selectedDocumentTitle.hidden = false;
+    } else if (selectedDocument) {
+      selectedDocumentTitle.textContent = selectedDocument.input_file || selectedDocument.documentIRI;
+      selectedDocumentTitle.hidden = false;
+    }
     jsonPreview.hidden = !hasSelection || activeView !== 'json';
     tsvPreview.hidden = !hasSelection || activeView !== 'tsv';
     treePreview.hidden = !hasSelection || activeView !== 'tree';
+    if (activeView === 'tree' && hasSelection) renderDocumentTree(previewTree);
     viewButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.view === activeView)));
     const isDataView = activeView === 'json' || activeView === 'tsv';
     downloadActions.hidden = !hasSelection || !isDataView;
     downloadButtons.forEach((button) => { button.hidden = !hasSelection || button.dataset.download !== activeView; });
-    const comparisonRows = selectedTree ? buildComparisonRows(selectedTree.tree) : [];
+    const comparisonRows = previewTree ? buildComparisonRows(previewTree.tree) : [];
     const hasMore = activeView === 'json'
       ? comparisonRows.length > PREVIEW_ITEM_LIMIT || comparisonRows.some((row) => row['インスタンス'].length > PREVIEW_ITEM_LIMIT)
-      : activeView === 'tsv' && selectedTsvRows.length > PREVIEW_ITEM_LIMIT + 1;
+      : activeView === 'tsv' && previewRows().length > PREVIEW_ITEM_LIMIT + 1;
     previewNote.hidden = !hasSelection || !isDataView || showAllPreview || !hasMore;
     previewNote.textContent = activeView === 'json'
       ? `一部表示：クラス一覧と各クラスのインスタンスを先頭${PREVIEW_ITEM_LIMIT}件表示しています。保存ファイルには全件含まれます。`
@@ -731,6 +769,22 @@ if (headerActions && isExtractorEnabled) {
   }
 
   function renderJsonPreview() {
+    const records = previewRecords();
+    if (selectedRecords.size) {
+      const data = JSON.parse(buildCombinedJson(records));
+      if (!showAllPreview) {
+        data.documents = data.documents.map((document) => {
+          const allRows = document['クラス一覧'];
+          document['クラス一覧'] = allRows.slice(0, PREVIEW_ITEM_LIMIT).map((row) => ({
+            ...row,
+            'インスタンス': row['インスタンス'].slice(0, PREVIEW_ITEM_LIMIT)
+          }));
+          if (allRows.length > PREVIEW_ITEM_LIMIT) document['残りクラス数'] = allRows.length - PREVIEW_ITEM_LIMIT;
+          return document;
+        });
+      }
+      return `${formatGraphJson(data)}\n`;
+    }
     if (showAllPreview || !selectedJson || !selectedTree) return selectedJson;
     const data = JSON.parse(selectedJson);
     const allRows = data['クラス一覧'];
@@ -744,8 +798,8 @@ if (headerActions && isExtractorEnabled) {
 
   function renderTsvPreview() {
     tsvPreview.replaceChildren();
-    if (!selectedTsvRows.length) return;
-    const [headers, ...dataRows] = selectedTsvRows;
+    const [headers, ...dataRows] = previewRows();
+    if (!headers) return;
     const visibleRows = showAllPreview ? dataRows : dataRows.slice(0, PREVIEW_ITEM_LIMIT);
     const table = document.createElement('table');
     table.className = 'document-extractor-tsv-table';
@@ -774,6 +828,12 @@ if (headerActions && isExtractorEnabled) {
     });
     table.append(thead, tbody);
     tsvPreview.append(table);
+  }
+
+  function previewRows() {
+    const records = previewRecords();
+    if (selectedRecords.size) return buildCombinedTsvRows(records);
+    return selectedTsvRows;
   }
 
   function filteredDocuments() {
@@ -912,6 +972,7 @@ if (headerActions && isExtractorEnabled) {
         if (select.checked) selectedRecords.add(record.documentIRI);
         else selectedRecords.delete(record.documentIRI);
         updateSelectionControls();
+        renderActiveView();
       });
       const button = document.createElement('button');
       button.type = 'button';
@@ -1062,16 +1123,18 @@ if (headerActions && isExtractorEnabled) {
       if (documentIri) selectedRecords.add(documentIri);
     });
     updateSelectionControls();
+    renderActiveView();
   });
   selectMatchesButton.addEventListener('click', () => {
     filteredDocuments().forEach((record) => selectedRecords.add(record.documentIRI));
     renderResults();
+    renderActiveView();
   });
   clearSelectionButton.addEventListener('click', () => {
     selectedRecords.clear();
     renderResults();
+    renderActiveView();
   });
-  downloadSelectedButtons.forEach((button) => button.addEventListener('click', () => downloadSelected(button.dataset.downloadSelected)));
   viewButtons.forEach((button) => button.addEventListener('click', () => {
     activeView = button.dataset.view;
     renderActiveView();
@@ -1082,14 +1145,18 @@ if (headerActions && isExtractorEnabled) {
   });
   downloadButtons.forEach((button) => button.addEventListener('click', () => {
     const format = button.dataset.download;
-    const content = format === 'tsv' ? selectedTsv : selectedJson;
-    if (!selectedDocument || !content) return;
+    const records = previewRecords();
+    const isCombined = selectedRecords.size > 0;
+    const content = selectedRecords.size
+      ? format === 'tsv' ? serializeGraphTsv(buildCombinedTsvRows(records)) : buildCombinedJson(records)
+      : format === 'tsv' ? selectedTsv : selectedJson;
+    if (!records.length || !content) return;
     const blob = new Blob([format === 'tsv' ? `\uFEFF${content}` : content], {
       type: format === 'tsv' ? 'text/tab-separated-values;charset=utf-8' : 'application/json;charset=utf-8'
     });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
-    const fileStem = (selectedDocument.output_file || selectedDocument.documentIRI.split('/').pop())
+    const fileStem = isCombined ? 'documents-combined' : (selectedDocument.output_file || selectedDocument.documentIRI.split('/').pop())
       .replace(/\.[^.]+$/u, '').replace(/[^\p{L}\p{N}._-]+/gu, '_');
     anchor.href = url;
     anchor.download = `document-${fileStem || 'record'}.${format}`;
