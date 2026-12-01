@@ -410,27 +410,21 @@ if (headerActions && isExtractorEnabled) {
 
   function buildCombinedJson(records) {
     const state = mergeSelectedTrees(records);
-    const documentsByNumber = new Map(records.map((record) => [documentNumber(record), record]));
-    const classRows = buildComparisonRows(state.tree).map((row) => ({
-      ...row,
-      'インスタンス': row['インスタンス'].map((instance) => {
-        const number = instance.ID.match(/^id_(\d+)_/u)?.[1];
-        const record = documentsByNumber.get(number);
-        return record ? {
-          ...instance,
-          '文書ID': shortId(record.documentIRI),
-          '文書名': record.input_file || ''
-        } : instance;
-      })
+    const targetClass = (node) => ({
+      ...toExportClass(node),
+      'インスタンス一覧': node.instances.map(toExportInstance)
+    });
+    const middleClass = (node) => ({
+      ...toExportClass(node),
+      '中間クラス一覧': node.children.filter((child) => child.id.includes('/class/m_')).map(middleClass),
+      '対象クラス一覧': node.children.filter((child) => child.id.includes('/class/c_')).map(targetClass)
+    });
+    const upperClasses = state.tree.filter((node) => node.id.includes('/class/t_')).map((node) => ({
+      ...toExportClass(node),
+      '中間クラス一覧': node.children.filter((child) => child.id.includes('/class/m_')).map(middleClass),
+      '対象クラス一覧': node.children.filter((child) => child.id.includes('/class/c_')).map(targetClass)
     }));
-    const documentRows = records.map((record) => ({
-      '文書ID': shortId(record.documentIRI),
-      'input_file': record.input_file,
-      'output_file': record.output_file,
-      '都道府県': record.prefecture,
-      '資料種別': record['資料種別']
-    }));
-    return `${formatGraphJson({ '文書一覧': documentRows, 'クラス一覧': classRows })}\n`;
+    return `${formatGraphJson({ '上位クラス一覧': upperClasses })}\n`;
   }
 
   function buildCombinedTsvRows(records) {
@@ -790,14 +784,29 @@ if (headerActions && isExtractorEnabled) {
     if (selectedRecords.size) {
       const data = JSON.parse(buildCombinedJson(records));
       if (!showAllPreview) {
-        const allRows = data['クラス一覧'];
-        data['クラス一覧'] = allRows.slice(0, PREVIEW_ITEM_LIMIT).map((row) => ({
-          ...row,
-          'インスタンス': row['インスタンス'].slice(0, PREVIEW_ITEM_LIMIT)
+        const limitEntries = (entries, countKey, transform) => {
+          const visible = entries.slice(0, PREVIEW_ITEM_LIMIT).map(transform);
+          if (entries.length > PREVIEW_ITEM_LIMIT && visible.length) {
+            visible[0][countKey] = entries.length - PREVIEW_ITEM_LIMIT;
+          }
+          return visible;
+        };
+        const limitTargetClasses = (classes) => limitEntries(classes, '残りクラス数', (item) => ({
+          ...item,
+          'インスタンス一覧': item['インスタンス一覧'].slice(0, PREVIEW_ITEM_LIMIT),
+          ...(item['インスタンス一覧'].length > PREVIEW_ITEM_LIMIT
+            ? { '残りインスタンス数': item['インスタンス一覧'].length - PREVIEW_ITEM_LIMIT } : {})
         }));
-        if (allRows.length > PREVIEW_ITEM_LIMIT) {
-          data['残りクラス数'] = allRows.length - PREVIEW_ITEM_LIMIT;
-        }
+        const limitMiddleClasses = (classes) => limitEntries(classes, '残り中間クラス数', (item) => ({
+          ...item,
+          '中間クラス一覧': limitMiddleClasses(item['中間クラス一覧']),
+          '対象クラス一覧': limitTargetClasses(item['対象クラス一覧'])
+        }));
+        data['上位クラス一覧'] = limitEntries(data['上位クラス一覧'], '残り上位クラス数', (item) => ({
+          ...item,
+          '中間クラス一覧': limitMiddleClasses(item['中間クラス一覧']),
+          '対象クラス一覧': limitTargetClasses(item['対象クラス一覧'])
+        }));
       }
       return `${formatGraphJson(data)}\n`;
     }
