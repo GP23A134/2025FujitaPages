@@ -31,9 +31,6 @@ style.textContent = `
 .document-extractor-selection { display:flex; flex:0 0 auto; align-items:center; flex-wrap:wrap; gap:.35rem; margin:.45rem 0; color:#475569; font-size:.72rem; }
 .document-extractor-selection button { min-height:1.9rem; padding:.25rem .5rem; border:1px solid #cbd5e1; border-radius:6px; color:#334155; background:#fff; cursor:pointer; font:inherit; }
 .document-extractor-selection button:disabled { color:#94a3b8; background:#f1f5f9; cursor:not-allowed; }
-.document-extractor-result-row { display:flex; flex:0 0 auto; align-items:stretch; gap:.35rem; }
-.document-extractor-result-row .document-extractor-result { flex:1 1 auto; min-width:0; }
-.document-extractor-result-select { width:1.1rem; flex:0 0 auto; margin:0 .2rem; accent-color:#0369a1; }
 .document-extractor-result { display:block; width:100%; flex:0 0 auto; padding:.38rem .5rem; border:1px solid #dbe3ec; border-radius:7px; color:#1e293b; background:#fff; text-align:left; cursor:pointer; }
 .document-extractor-result:hover,.document-extractor-result[aria-pressed="true"] { border-color:#0284c7; background:#e0f2fe; }
 .document-extractor-result strong,.document-extractor-result span { display:block; overflow-wrap:anywhere; }
@@ -412,8 +409,28 @@ if (headerActions && isExtractorEnabled) {
   }
 
   function buildCombinedJson(records) {
-    const extracted = records.map((record) => ({ record, state: classesForDocument(record) }));
-    return `${formatGraphJson({ documents: extracted.map(({ record, state }) => toGraphRecord(record, state)) })}\n`;
+    const state = mergeSelectedTrees(records);
+    const documentsByNumber = new Map(records.map((record) => [documentNumber(record), record]));
+    const classRows = buildComparisonRows(state.tree).map((row) => ({
+      ...row,
+      'インスタンス': row['インスタンス'].map((instance) => {
+        const number = instance.ID.match(/^id_(\d+)_/u)?.[1];
+        const record = documentsByNumber.get(number);
+        return record ? {
+          ...instance,
+          '文書ID': shortId(record.documentIRI),
+          '文書名': record.input_file || ''
+        } : instance;
+      })
+    }));
+    const documentRows = records.map((record) => ({
+      '文書ID': shortId(record.documentIRI),
+      'input_file': record.input_file,
+      'output_file': record.output_file,
+      '都道府県': record.prefecture,
+      '資料種別': record['資料種別']
+    }));
+    return `${formatGraphJson({ '文書一覧': documentRows, 'クラス一覧': classRows })}\n`;
   }
 
   function buildCombinedTsvRows(records) {
@@ -773,15 +790,14 @@ if (headerActions && isExtractorEnabled) {
     if (selectedRecords.size) {
       const data = JSON.parse(buildCombinedJson(records));
       if (!showAllPreview) {
-        data.documents = data.documents.map((document) => {
-          const allRows = document['クラス一覧'];
-          document['クラス一覧'] = allRows.slice(0, PREVIEW_ITEM_LIMIT).map((row) => ({
-            ...row,
-            'インスタンス': row['インスタンス'].slice(0, PREVIEW_ITEM_LIMIT)
-          }));
-          if (allRows.length > PREVIEW_ITEM_LIMIT) document['残りクラス数'] = allRows.length - PREVIEW_ITEM_LIMIT;
-          return document;
-        });
+        const allRows = data['クラス一覧'];
+        data['クラス一覧'] = allRows.slice(0, PREVIEW_ITEM_LIMIT).map((row) => ({
+          ...row,
+          'インスタンス': row['インスタンス'].slice(0, PREVIEW_ITEM_LIMIT)
+        }));
+        if (allRows.length > PREVIEW_ITEM_LIMIT) {
+          data['残りクラス数'] = allRows.length - PREVIEW_ITEM_LIMIT;
+        }
       }
       return `${formatGraphJson(data)}\n`;
     }
@@ -961,26 +977,11 @@ if (headerActions && isExtractorEnabled) {
     const visible = matches.slice(start, start + PAGE_SIZE);
     results.replaceChildren();
     visible.forEach((record) => {
-      const row = document.createElement('div');
-      row.className = 'document-extractor-result-row';
-      const select = document.createElement('input');
-      select.type = 'checkbox';
-      select.className = 'document-extractor-result-select';
-      select.checked = selectedRecords.has(record.documentIRI);
-      select.setAttribute('aria-label', `${record.input_file || record.documentIRI}を一括保存に選択`);
-      select.addEventListener('change', () => {
-        if (select.checked) selectedRecords.add(record.documentIRI);
-        else selectedRecords.delete(record.documentIRI);
-        updateSelectionControls();
-        renderActiveView();
-      });
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'document-extractor-result';
       button.dataset.documentIri = record.documentIRI;
-      button.setAttribute('role', 'option');
-      button.setAttribute('aria-selected', String(record === selectedDocument));
-      button.setAttribute('aria-pressed', String(record === selectedDocument));
+      button.setAttribute('aria-pressed', String(selectedRecords.has(record.documentIRI)));
       const title = document.createElement('strong');
       renderSearchHighlight(title, record.input_file || record.documentIRI);
       const meta = document.createElement('div');
@@ -1028,11 +1029,15 @@ if (headerActions && isExtractorEnabled) {
         button.append(counts);
       }
       button.addEventListener('click', () => {
-        selectDocument(record);
+        if (selectedRecords.has(record.documentIRI)) selectedRecords.delete(record.documentIRI);
+        else selectedRecords.add(record.documentIRI);
+        const currentRecord = [...selectedRecords].at(-1);
+        if (currentRecord) selectDocument(documents.find((item) => item.documentIRI === currentRecord));
+        else resetPreview();
         renderResults();
+        renderActiveView();
       });
-      row.append(select, button);
-      results.append(row);
+      results.append(button);
     });
     pageLabel.textContent = `${page + 1} / ${pageCount}ページ`;
     previousPage.disabled = page <= 0;
@@ -1117,16 +1122,18 @@ if (headerActions && isExtractorEnabled) {
   previousPage.addEventListener('click', () => { page -= 1; resetPreview(); renderResults(); });
   nextPage.addEventListener('click', () => { page += 1; resetPreview(); renderResults(); });
   selectVisibleButton.addEventListener('click', () => {
-    results.querySelectorAll('.document-extractor-result-select').forEach((checkbox) => {
-      checkbox.checked = true;
-      const documentIri = checkbox.closest('.document-extractor-result-row')?.querySelector('.document-extractor-result')?.dataset.documentIri;
-      if (documentIri) selectedRecords.add(documentIri);
-    });
+    const visibleIris = [...results.querySelectorAll('.document-extractor-result')].map((button) => button.dataset.documentIri).filter(Boolean);
+    visibleIris.forEach((documentIri) => selectedRecords.add(documentIri));
+    const currentRecord = visibleIris.at(-1);
+    if (currentRecord) selectDocument(documents.find((item) => item.documentIRI === currentRecord));
     updateSelectionControls();
+    renderResults();
     renderActiveView();
   });
   selectMatchesButton.addEventListener('click', () => {
-    filteredDocuments().forEach((record) => selectedRecords.add(record.documentIRI));
+    const matches = filteredDocuments();
+    matches.forEach((record) => selectedRecords.add(record.documentIRI));
+    if (matches.length) selectDocument(matches.at(-1));
     renderResults();
     renderActiveView();
   });
