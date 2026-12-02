@@ -876,9 +876,10 @@ if (headerActions && isExtractorEnabled) {
       && (!query || (documentSearchIndex.get(record.documentIRI)
         || `${record.input_file || ''} ${shortId(record.documentIRI)}`.toLocaleLowerCase('ja-JP')).includes(query)));
     const criterion = sortCriterion.value;
+    const countKey = criterion === 'unclassifiedTarget' ? 'unclassified' : criterion;
     const sortValues = new Map(matches.map((record) => [record, criterion === 'id'
       ? Number(documentNumber(record))
-      : classesForDocument(record, false).counts[criterion]]));
+      : classesForDocument(record, false).counts[countKey]]));
     matches.sort((left, right) => {
       const difference = Number(sortValues.get(left)) - Number(sortValues.get(right));
       if (Number.isFinite(difference) && difference !== 0) return sortAscending ? difference : -difference;
