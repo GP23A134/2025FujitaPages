@@ -1,0 +1,80 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const root = path.join(__dirname, '../web/js/editor/chat-next');
+const ids = (() => { let next = 0; return (kind) => `${kind}-${++next}`; })();
+
+function loadModule(relativePath, exports, dependencies = {}) {
+  let source = fs.readFileSync(path.join(root, relativePath), 'utf8');
+  source = source.replace(/^import .*;\r?\n/gm, '');
+  source = source.replace(/export function /g, 'function ');
+  const args = Object.keys(dependencies);
+  const values = Object.values(dependencies);
+  return new Function(...args, `${source}\nreturn { ${exports.join(', ')} };`)(...values);
+}
+
+const { createBrowserSessionKeyValueStore } = loadModule('adapters/storage/browser-key-value-store.js', [
+  'createBrowserSessionKeyValueStore'
+]);
+const { createConversationRepository } = loadModule('persistence/user-history/conversation-repository.js', [
+  'createConversationRepository'
+], { createRecordId: ids });
+const { createWorkRepository } = loadModule('persistence/ai-state/work-repository.js', [
+  'createWorkRepository'
+], {
+  createRecordId: ids,
+  CHANGE_OPERATIONS: ['move_target_class']
+});
+
+function createSessionStorage() {
+  const values = new Map();
+  return {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); }
+  };
+}
+
+test('browser session storage survives repository recreation and retains conversation and pending proposal', async () => {
+  const nativeSessionStorage = createSessionStorage();
+  const storage = createBrowserSessionKeyValueStore(nativeSessionStorage);
+  let now = 100;
+  const firstConversations = createConversationRepository({ storage, makeId: () => 'conversation-1', now: () => now++ });
+  const firstWorks = createWorkRepository({ storage, makeId: () => 'work-1', now: () => now++ });
+
+  await firstConversations.create();
+  await firstConversations.appendMessage({ conversationId: 'conversation-1', role: 'user', text: '整理案を作ってください' });
+  await firstConversations.appendMessage({ conversationId: 'conversation-1', role: 'assistant', text: '変更案を作成しました' });
+  await firstWorks.create({
+    conversationId: 'conversation-1',
+    status: 'proposal_review',
+    requestedOperations: ['move_target_class'],
+    effectiveOperations: ['move_target_class'],
+    scope: { editableIds: ['target-1'], dataVersion: 'data-version-1', stateSignature: 'signature-1' },
+    checkpoint: { stage: 'proposal_review', proposals: [{
+      type: 'move', status: 'pending', excludedOperationIndexes: [1], selectedConflictChoices: { choice: 0 },
+      baseDataHash: 'data-version-1', proposal: { id: 'proposal-1', operations: [{ type: 'moveClass' }] }
+    }] }
+  });
+
+  const restoredConversations = createConversationRepository({ storage });
+  const restoredWorks = createWorkRepository({ storage });
+  const conversation = await restoredConversations.get({ conversationId: 'conversation-1' });
+  const [work] = await restoredWorks.list({ conversationId: 'conversation-1' });
+  assert.deepEqual(conversation.messages.map(({ role, text }) => [role, text]), [
+    ['user', '整理案を作ってください'], ['assistant', '変更案を作成しました']
+  ]);
+  assert.equal(work.status, 'proposal_review');
+  assert.equal(work.checkpoint.proposals[0].proposal.id, 'proposal-1');
+  assert.equal(work.checkpoint.proposals[0].baseDataHash, 'data-version-1');
+  assert.deepEqual(work.checkpoint.proposals[0].excludedOperationIndexes, [1]);
+  assert.deepEqual(work.checkpoint.proposals[0].selectedConflictChoices, { choice: 0 });
+});
+
+test('chat startup no longer deletes saved conversation or work state', () => {
+  const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
+  assert.doesNotMatch(entry, /localStorage\.removeItem\(['"]classEditorChatNext(?:Conversations|WorkState)-v1/);
+  assert.match(entry, /restoreLatestConversation\(\)/);
+});

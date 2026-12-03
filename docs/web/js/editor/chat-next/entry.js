@@ -1,12 +1,13 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-session-chat-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-session-persistence-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-agent-loop-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-rich-proposal-reply-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
+import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261203-proposal-chat-copy-v1';
 
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -106,7 +107,7 @@ function showResult(result) {
   if (result?.status === 'unsupported') return `この相談はまだ扱えません。${(result.unsupportedParts || []).join('、')}`;
   if (result?.status === 'scope_blocked') return '変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。';
   if (result?.status === 'awaiting_user') return result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。';
-  if (result?.status === 'proposal_review') return result.message || '変更案を作成しました。内容をプレビューで確認してください。';
+  if (result?.status === 'proposal_review') return formatProposalResponse(result);
   if (result?.status === 'stale') return result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。';
   if (result?.status === 'invalid_turn_plan') return `AIの計画を検証できませんでした。${(result.errors || []).join(' ')}`;
   return result?.message || '応答を処理できませんでした。';
@@ -120,6 +121,40 @@ async function newConsultation() {
   composer.setAssistantReply(false);
   status.textContent = '';
   composer.focus();
+}
+
+async function restoreLatestConversation() {
+  const conversations = await runtime.repositories.conversation.list();
+  const savedConversation = conversations.find((item) => item.status !== 'archived');
+  if (!savedConversation) return false;
+  conversation = savedConversation;
+  messages.replaceChildren();
+  savedConversation.messages.forEach((item) => appendMessage(item.role, item.text));
+  if (!savedConversation.messages.length) appendMessage('assistant', '新しい相談を始めます。依頼内容を入力してください。');
+  composer.setAssistantReply(savedConversation.messages.some((item) => item.role === 'assistant'));
+  const works = await runtime.repositories.work.list({ conversationId: conversation.id });
+  const resumable = works.find((item) => item.status === 'proposal_review' && item.checkpoint?.proposals?.length);
+  if (resumable) {
+    const proposals = resumable.checkpoint.proposals.map((item) => ({
+      ...item,
+      excludedOperationIndexes: new Set(item.excludedOperationIndexes || []),
+      selectedConflictChoices: item.selectedConflictChoices || {}
+    }));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'search-button';
+    button.textContent = `保存した変更案を再確認（${proposals.length}件）`;
+    button.addEventListener('click', () => {
+      void previewHost.show(proposals).catch((error) => {
+        status.textContent = `${error.message || '変更案を復元できませんでした。'} 最新データで依頼し直してください。`;
+        errorReporter.report(error, 'AIチャット 保存提案の復元');
+      });
+    });
+    const lastAssistant = [...messages.querySelectorAll('.ai-message:not(.is-user)')].at(-1);
+    (lastAssistant?.querySelector('.ai-message-body') || messages).append(button);
+  }
+  status.textContent = 'このタブで保存した会話を復元しました。変更案は現在のデータと一致する場合だけ再表示できます。';
+  return true;
 }
 
 function cancelRequest() {
@@ -243,10 +278,6 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
 }
 
 async function start() {
-  try {
-    localStorage.removeItem('classEditorChatNextConversations-v1');
-    localStorage.removeItem('classEditorChatNextWorkState-v1');
-  } catch { /* Browser storage may be unavailable; chat state still remains in memory only. */ }
   const configResponse = await fetch('web/data/config/ai-models.json', { cache: 'no-store' });
   if (!configResponse.ok) throw new Error('モデル設定ファイルを読み込めません。');
   const modelConfig = await configResponse.json();
@@ -499,8 +530,9 @@ async function start() {
   });
   updateApiGuidance();
   $('#ai-new-consultation').addEventListener('click', () => { void newConsultation().catch(showError); });
-  await newConsultation();
-  status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
+  const restored = await restoreLatestConversation();
+  if (!restored) await newConsultation();
+  if (!restored) status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
 }
 
 function showError(error) {

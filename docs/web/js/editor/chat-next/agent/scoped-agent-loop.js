@@ -48,7 +48,7 @@ export async function runScopedAgentLoop({
       maxOutputTokens, signal
     });
     const calls = functionCalls(response);
-    if (!calls.length) return { response, toolRounds };
+    if (!calls.length) return { response, toolRounds, input: requestInput };
     if (!toolsAvailable) {
       throw new Error('読み取り調査の上限後もAIが追加調査を要求したため、回答・変更案の作成を止めました。依頼を分けるか、対象範囲を見直してください。');
     }

@@ -15,3 +15,11 @@ export function createBrowserKeyValueStore(storage = browserLocalStorage()) {
     }
   });
 }
+
+function browserSessionStorage() {
+  try { return globalThis.sessionStorage; } catch { return null; }
+}
+
+export function createBrowserSessionKeyValueStore(storage = browserSessionStorage()) {
+  return createBrowserKeyValueStore(storage);
+}

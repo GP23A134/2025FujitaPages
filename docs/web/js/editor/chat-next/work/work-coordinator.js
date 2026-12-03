@@ -87,6 +87,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
           proposal: item.proposal,
           status: item.status,
           excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
+          selectedConflictChoices: item.selectedConflictChoices || {},
           editableIds: item.editableIds || [],
           availableIds: item.availableIds || [],
           operationPolicy: item.operationPolicy || null,

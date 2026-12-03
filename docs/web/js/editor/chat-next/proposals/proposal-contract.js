@@ -290,3 +290,19 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
 
   return { message: response.message, proposals: validated, alternativeGroups, blocked: errors, scopeRequests: [...scopeRequests.values()] };
 }
+
+export function createProposalValidationFailure(validation, workScope = null) {
+  if (validation?.scopeRequests?.length) return {
+    status: 'scope_blocked',
+    message: 'AIの変更案に、現在許可されていないクラス範囲が含まれていたため停止しました。対象範囲を選び直して依頼してください。',
+    scopeRequests: validation.scopeRequests,
+    checkpoint: { scope: workScope }
+  };
+  const reason = validation?.blocked?.[0]?.reason || '有効な変更操作を含む提案がありません。';
+  return {
+    status: 'failed',
+    errorCode: 'INVALID_PROPOSAL_RESPONSE',
+    message: `AIの変更案を安全に検証できませんでした（${reason}）。移動元と移動先を明記して、もう一度依頼してください。`,
+    checkpoint: { scope: workScope }
+  };
+}

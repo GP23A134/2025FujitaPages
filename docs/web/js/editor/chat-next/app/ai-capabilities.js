@@ -1,6 +1,7 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-agent-loop-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-rich-proposal-reply-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js';
-import { validateProposalResponse } from '../proposals/proposal-contract.js';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-invalid-proposal-stop-v1';
+import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-single-repair-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js';
 
@@ -122,42 +123,60 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
     const config = getApiRequestConfig();
     const scopedTools = createReadTools(editorContext, snapshot);
-    let agentResult;
-    try {
-      agentResult = await runScopedAgentLoop({
+    const proposalInput = [
+      { role: 'system', content: PROPOSAL_SYSTEM_PROMPT },
+      { role: 'user', content: JSON.stringify({
+        objective: work.objective,
+        policy: work.policy,
+        ...((message || '').trim() && (message || '').trim() !== work.objective ? { latestUserResponse: message.trim() } : {}),
+        operationTypes: plan.effectiveOperations,
+        scope: agentScopeSummary(snapshot)
+      }) }
+    ];
+    const requestProposal = ({ previousResponse, errors = [] } = {}) => {
+      const repairInput = previousResponse ? [
+        ...(previousResponse.input || proposalInput),
+        { role: 'assistant', content: extractText(previousResponse.response) || JSON.stringify(previousResponse.response) },
+        { role: 'user', content: JSON.stringify({
+          instruction: '直前の変更案はアプリの検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を使い、必須の説明と有効な変更操作を含むJSON変更案を一度だけ作り直してください。安全な操作が作れない場合は空の提案を返し、その理由をmessageに記載してください。',
+          validationErrors: errors
+        }) }
+      ] : proposalInput;
+      return runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
-        input: [
-          { role: 'system', content: PROPOSAL_SYSTEM_PROMPT },
-          { role: 'user', content: JSON.stringify({
-            objective: work.objective,
-            policy: work.policy,
-            ...((message || '').trim() && (message || '').trim() !== work.objective ? { latestUserResponse: message.trim() } : {}),
-            operationTypes: plan.effectiveOperations,
-            scope: agentScopeSummary(snapshot)
-          }) }
-        ],
+        input: repairInput,
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
-        maxOutputTokens: config.maxOutputTokens
+        maxOutputTokens: config.maxOutputTokens,
+        ...(previousResponse ? { maxToolRounds: Math.max(0, 5 - (previousResponse.toolRounds || 0)) } : {})
+      });
+    };
+    let generated;
+    try {
+      generated = await generateProposalWithSingleRepair({
+        generate: requestProposal,
+        validate: (response) => {
+          const raw = JSON.parse(requireText(response.response));
+          return validateProposalResponse(localizeReferences(raw, snapshot), {
+            editor: editorContext.editor,
+            referenceIds: snapshot.referenceIds,
+            changeIds: snapshot.editableIds,
+            allowedOperations: plan.effectiveOperations,
+            targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
+            dataVersion: snapshot.dataVersion
+          });
+        }
       });
     } catch (error) {
       if (error?.code === 'stale_scope') return { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message };
       throw error;
     }
+    const agentResult = generated.response;
     if (editorContext.getFingerprint() !== snapshot.fingerprint) {
       return { status: 'stale', checkpoint: { scope: work.scope || null }, message: '変更案を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
     }
-    const raw = JSON.parse(requireText(agentResult.response));
-    const localized = localizeReferences(raw, snapshot);
-    const result = validateProposalResponse(localized, {
-      editor: editorContext.editor,
-      referenceIds: snapshot.referenceIds,
-      changeIds: snapshot.editableIds,
-      allowedOperations: plan.effectiveOperations,
-      targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
-      dataVersion: snapshot.dataVersion
-    });
+    const result = generated.validation;
     const proposals = result.proposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
       excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
@@ -174,11 +193,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       pendingInteraction: { question: unanswered.proposal.questions[0].text, options: unanswered.proposal.questions[0].options.map((option) => option.label) },
       checkpoint: { scope: work.scope || null }
     };
-    if (!proposals.length) return {
-      status: 'awaiting_user',
-      pendingInteraction: { question: result.blocked[0]?.reason || result.message || '安全に検証できる変更案を作れませんでした。対象や変更内容を具体化してください。', options: [] },
-      checkpoint: { scope: work.scope || null }
-    };
+    if (!proposals.length) return createProposalValidationFailure(result, work.scope || null);
     return { status: 'proposal_review', message: result.message, proposals, blocked: result.blocked, scopeRequests: result.scopeRequests };
   }
 
