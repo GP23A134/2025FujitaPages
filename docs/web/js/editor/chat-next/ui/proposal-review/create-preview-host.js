@@ -1,4 +1,4 @@
-import { createProposalPreview } from './proposal-preview.js';
+import { createProposalPreview } from './proposal-preview.js?v=20261203-batch-jobs-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js';
 import { createProposalFormatters } from './proposal-formatters.js';
 

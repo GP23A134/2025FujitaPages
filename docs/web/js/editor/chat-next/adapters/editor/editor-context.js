@@ -26,7 +26,12 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     return { selectedIds: [], unresolved: distinct.map(({ id, label, type }) => ({ id, label, type })) };
   }
 
-  function createSnapshot({ message, referenceHierarchy = false, selectedIds = editor.selectedIds || [] }) {
+  function createSnapshot({
+    message,
+    referenceHierarchy = false,
+    selectedIds = editor.selectedIds || [],
+    includeDescendants = false
+  }) {
     const state = editor.getState();
     const targetResolution = resolveTargets(message, selectedIds);
     const editableIds = targetResolution.selectedIds;
@@ -49,6 +54,27 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         .forEach((item) => referenceIds.add(item.id));
     }
 
+    // Read-only review of a selected hierarchy may need its child classes. Keep
+    // those IDs reference-only so retrieval never expands the edit permission.
+    if (includeDescendants && editableIds.length) {
+      const childrenByParent = new Map();
+      state.relations.forEach(({ child, parent }) => {
+        if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+        childrenByParent.get(parent).push(child);
+      });
+      const queue = [...editableIds];
+      const visited = new Set(queue);
+      while (queue.length) {
+        const parentId = queue.shift();
+        for (const childId of childrenByParent.get(parentId) || []) {
+          if (visited.has(childId)) continue;
+          visited.add(childId);
+          referenceIds.add(childId);
+          queue.push(childId);
+        }
+      }
+    }
+
     const orderedIds = state.classes.map((item) => item.id).filter((id) => referenceIds.has(id));
     const opaqueIdByLocalId = new Map(orderedIds.map((id, index) => [id, `C${index + 1}`]));
     const localIdByOpaqueId = new Map([...opaqueIdByLocalId].map(([localId, opaqueId]) => [opaqueId, localId]));
@@ -64,8 +90,6 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         ...(Number.isFinite(state.counts?.[id]) ? { descendantTargetCount: state.counts[id] } : {})
       };
     });
-    const relationContext = state.relations.filter(({ child, parent }) => referenceIds.has(child) && referenceIds.has(parent))
-      .map(({ child, parent }) => ({ child: opaqueIdByLocalId.get(child), parent: opaqueIdByLocalId.get(parent) }));
     const editableOpaqueIds = editableIds.map((id) => opaqueIdByLocalId.get(id));
     const referenceOpaqueIds = [...referenceIds].map((id) => opaqueIdByLocalId.get(id)).filter(Boolean);
     const fingerprint = JSON.stringify(stableClassState(state));
@@ -82,14 +106,16 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
       referenceClasses: Object.freeze(orderedIds.map((id) => classesById.get(id)).filter(Boolean)),
       context: Object.freeze({
         classes: contextClasses,
-        relations: relationContext,
-        editableIds: editableOpaqueIds,
-        referenceIds: referenceOpaqueIds,
-        referenceHierarchy: referenceHierarchy === true
+        referenceHierarchy: referenceHierarchy === true,
+        ...(includeDescendants ? { descendantContext: true } : {})
       }),
       unresolvedTargets: Object.freeze(targetResolution.unresolved),
       fingerprint,
       dataVersion,
+      retrieval: Object.freeze({
+        stages: Object.freeze(['scope', ...(includeDescendants ? ['selected_descendants'] : []), ...(referenceHierarchy ? ['hierarchy_candidates'] : [])]),
+        truncated: false
+      }),
       scope: Object.freeze({
         rootIds: Object.freeze(editableIds),
         editableIds: Object.freeze(editableIds),
@@ -101,5 +127,42 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     });
   }
 
-  return Object.freeze({ editor, createSnapshot, getFingerprint: () => JSON.stringify(stableClassState(editor.getState())) });
+  return Object.freeze({
+    editor,
+    createSnapshot,
+    getFingerprint: () => JSON.stringify(stableClassState(editor.getState())),
+    retrieveForPlan({ plan, uiSnapshot, message }) {
+      const base = uiSnapshot?.scopeSnapshot;
+      if (!base) return { ...uiSnapshot, retrievalVerification: { status: 'unavailable' } };
+      const needsHierarchy = plan?.dataNeeds?.hierarchyIndex === true
+        || plan?.dataNeeds?.selectedClassDetails === true
+        || plan?.dataNeeds?.parentContext !== 'none'
+        || plan?.scopeNeeds?.referenceBeyondSelection === true;
+      if (!needsHierarchy) return { ...uiSnapshot, retrievalVerification: { status: 'not_required' } };
+      const before = getFingerprint();
+      const expanded = createSnapshot({
+        message,
+        selectedIds: base.editableIds,
+        referenceHierarchy: uiSnapshot.referenceParents === true || uiSnapshot.referenceIntermediate === true,
+        includeDescendants: plan?.dataNeeds?.hierarchyIndex === true || plan?.dataNeeds?.selectedClassDetails === true
+      });
+      const after = getFingerprint();
+      if (before !== after || expanded.fingerprint !== after) {
+        return { ...uiSnapshot, retrievalVerification: { status: 'stale' } };
+      }
+      return {
+        ...uiSnapshot,
+        scopeSnapshot: expanded,
+        expandedScopeSnapshot: expanded.context.referenceHierarchy ? expanded : null,
+        scopeContext: expanded.context,
+        retrievalVerification: {
+          status: 'verified',
+          stages: expanded.retrieval.stages,
+          classCount: expanded.context.classes.length,
+          truncated: expanded.retrieval.truncated,
+          fingerprint: expanded.fingerprint
+        }
+      };
+    }
+  });
 }

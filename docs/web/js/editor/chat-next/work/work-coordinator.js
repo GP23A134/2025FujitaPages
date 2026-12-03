@@ -11,6 +11,13 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       requestedOperations: plan.requestedOperations,
       effectiveOperations: plan.effectiveOperations,
       scope: workContext.scope || null,
+      checkpoint: {
+        stage: workContext.retrievalVerification?.status === 'verified' ? 'retrieval_verified' : 'proposal_generation',
+        cursor: 0,
+        completedIds: [],
+        remainingIds: workContext.scope?.editableIds || [],
+        dataVersion: workContext.scope?.dataVersion || ''
+      },
       status: 'running',
       createdAt: now(),
       updatedAt: now()
@@ -47,6 +54,13 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
   async function run(work, input) {
     const started = await workRepository.update({ id: work.id, patch: {
       status: 'running',
+      checkpoint: {
+        stage: 'proposal_generation',
+        cursor: work.checkpoint?.cursor || 0,
+        completedIds: work.checkpoint?.completedIds || [],
+        remainingIds: work.checkpoint?.remainingIds || work.scope?.editableIds || [],
+        dataVersion: work.scope?.dataVersion || ''
+      },
       ...(input.workContext?.scope ? { scope: input.workContext.scope } : {}),
       updatedAt: now()
     } });
@@ -60,9 +74,30 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       if (!['awaiting_user', 'proposal_review', 'unsupported', 'interrupted', 'stale', 'failed'].includes(status)) {
         throw new Error(`提案作成機能が不正な状態を返しました: ${String(result.status)}`);
       }
+      const checkpoint = result?.checkpoint || {
+        stage: status === 'proposal_review' ? 'proposal_review' : status,
+        cursor: status === 'proposal_review' ? work.scope?.editableIds?.length || 0 : 0,
+        completedIds: status === 'proposal_review' ? work.scope?.editableIds || [] : [],
+        remainingIds: status === 'proposal_review' ? [] : work.scope?.editableIds || [],
+        dataVersion: work.scope?.dataVersion || ''
+      };
+      if (status === 'proposal_review') {
+        checkpoint.proposals = (result.proposals || []).map((item) => ({
+          type: item.type,
+          proposal: item.proposal,
+          status: item.status,
+          excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
+          editableIds: item.editableIds || [],
+          availableIds: item.availableIds || [],
+          operationPolicy: item.operationPolicy || null,
+          baseFingerprint: item.baseFingerprint || '',
+          baseDataHash: item.baseDataHash || '',
+          executionJob: item.executionJob || null
+        }));
+      }
       const saved = await workRepository.update({ id: work.id, patch: {
         status,
-        checkpoint: result?.checkpoint || null,
+        checkpoint,
         pendingInteraction: result?.pendingInteraction || null,
         updatedAt: now()
       } });

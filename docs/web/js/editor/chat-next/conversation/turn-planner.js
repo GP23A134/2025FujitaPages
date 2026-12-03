@@ -1,9 +1,7 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261203-instance-data-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261203-token-control-v1';
 
-const MAX_SUMMARY = 4000;
-const MAX_MESSAGE_COUNT = 8;
-const MAX_MESSAGE_LENGTH = 1200;
+const RECENT_CONTEXT_MESSAGES = 6;
 
 function extractText(response) {
   const text = response?.output?.flatMap((item) => item.content || [])
@@ -14,18 +12,17 @@ function extractText(response) {
 
 export function buildTurnInput({ message, conversationState, uiSnapshot }) {
   let relevantSource = Array.isArray(conversationState?.relevantMessages)
-    ? conversationState.relevantMessages.slice(-MAX_MESSAGE_COUNT).flatMap((item) => {
+    ? conversationState.relevantMessages.slice(-RECENT_CONTEXT_MESSAGES).flatMap((item) => {
       if (!['user', 'assistant'].includes(item?.role) || typeof item.text !== 'string') return [];
-      return [{ role: item.role, text: item.text.slice(-MAX_MESSAGE_LENGTH) }];
+      return [{ role: item.role, text: item.text }];
     }) : [];
   const last = relevantSource.at(-1);
   if (last?.role === 'user' && last.text.trim() === String(message || '').trim()) relevantSource = relevantSource.slice(0, -1);
   const activeWork = conversationState?.activeWork;
   const pending = conversationState?.pendingInteraction;
   return {
-    message: String(message || '').trim().slice(-MAX_MESSAGE_LENGTH),
-    conversationSummary: typeof conversationState?.aiSummary === 'string'
-      ? conversationState.aiSummary.slice(-MAX_SUMMARY) : '',
+    message: String(message || '').trim(),
+    conversationSummary: activeWork ? '' : typeof conversationState?.aiSummary === 'string' ? conversationState.aiSummary : '',
     relevantMessages: relevantSource,
     activeWork: activeWork ? {
       objective: typeof activeWork.objective === 'string' ? activeWork.objective.slice(0, 1000) : '',
@@ -36,11 +33,6 @@ export function buildTurnInput({ message, conversationState, uiSnapshot }) {
       question: typeof pending.question === 'string' ? pending.question.slice(0, 1200) : '',
       options: Array.isArray(pending.options) ? pending.options.slice(0, 4).map((option) => String(option.label || '').slice(0, 300)) : []
     } : null,
-    scopeControls: {
-      hasSelection: Array.isArray(uiSnapshot?.selectedIds) && uiSnapshot.selectedIds.length > 0,
-      referenceParents: uiSnapshot?.referenceParents === true,
-      referenceIntermediate: uiSnapshot?.referenceIntermediate === true
-    },
     scopeContext: uiSnapshot?.scopeContext || null
   };
 }
@@ -59,6 +51,7 @@ export function createTurnPlanner({ client, getApiRequestConfig }) {
         { role: 'system', content: TURN_PLAN_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify(buildTurnInput({ message, conversationState, uiSnapshot })) }
       ],
+      maxOutputTokens: config.maxOutputTokens,
       textFormat: { type: 'json_schema', name: 'class_editor_turn_plan', strict: true, schema: TURN_PLAN_SCHEMA }
     });
     try { return JSON.parse(extractText(response)); }

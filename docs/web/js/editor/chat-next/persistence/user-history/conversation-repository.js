@@ -3,7 +3,6 @@ import { createRecordId } from '../ids.js';
 const STORAGE_KEY = 'classEditorChatNextConversations-v1';
 const MAX_CONVERSATIONS = 100;
 const MAX_MESSAGES = 500;
-const MAX_MESSAGE_LENGTH = 20000;
 
 function normalizeConversation(value) {
   if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !value.id) return null;
@@ -12,7 +11,7 @@ function normalizeConversation(value) {
     return [{
       id: typeof message.id === 'string' ? message.id : createRecordId('message'),
       role: message.role,
-      text: message.text.slice(0, MAX_MESSAGE_LENGTH),
+      text: message.text,
       workId: typeof message.workId === 'string' ? message.workId : null,
       createdAt: Number.isFinite(message.createdAt) ? message.createdAt : Date.now()
     }];

@@ -1,5 +1,5 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261203-instance-data-v1';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261203-instance-data-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261203-token-control-v1';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261203-token-control-v1';
 
 function hasHandler(value, method) {
   return typeof value === 'function' || typeof value?.[method] === 'function';

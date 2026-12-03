@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-instance-data-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-token-control-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js';
 import { validateProposalResponse } from '../proposals/proposal-contract.js';
 
@@ -41,12 +41,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       || plan.scopeNeeds?.referenceBeyondSelection
       ? expandedScopeSnapshot || scopeSnapshot : scopeSnapshot;
     const config = getApiRequestConfig();
+    const recentMessages = (conversationState.relevantMessages || [])
+      .filter((item) => !(item?.role === 'user' && item.text?.trim() === message.trim()))
+      .slice(-6);
     const response = await client.request({
       apiKey: config.apiKey, model: config.model, signal,
       input: [
         { role: 'system', content: DISCUSSION_SYSTEM_PROMPT },
-        { role: 'user', content: JSON.stringify({ message, summary: conversationState.aiSummary || '', recentMessages: conversationState.relevantMessages || [], scope: responseScope?.context || null, request: plan.summary }) }
-      ], maxOutputTokens: 3000
+        { role: 'user', content: JSON.stringify({ message, summary: conversationState.aiSummary || '', recentMessages, scope: responseScope?.context || null, request: plan.summary }) }
+      ],
+      maxOutputTokens: config.maxOutputTokens
     });
     return { status: 'responded', message: requireText(response) };
   }
@@ -69,10 +73,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       apiKey: config.apiKey, model: config.model, signal,
       input: [
         { role: 'system', content: PROPOSAL_SYSTEM_PROMPT },
-        { role: 'user', content: JSON.stringify({ objective: work.objective, policy: work.policy, latestUserResponse: message || '', operationTypes: plan.effectiveOperations, scope: snapshot.context }) }
+        { role: 'user', content: JSON.stringify({
+          objective: work.objective,
+          policy: work.policy,
+          ...((message || '').trim() && (message || '').trim() !== work.objective ? { latestUserResponse: message.trim() } : {}),
+          operationTypes: plan.effectiveOperations,
+          scope: snapshot.context
+        }) }
       ],
       textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
-      maxOutputTokens: 12000
+      maxOutputTokens: config.maxOutputTokens
     });
     const raw = JSON.parse(requireText(response));
     const localized = localizeReferences(raw, snapshot);

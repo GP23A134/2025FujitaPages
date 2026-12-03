@@ -1,5 +1,68 @@
 import { composeProposalOperations, conflictChoicesComplete } from '../../domain/proposal-engine.js';
 
+function partitionIndependentOperations(operations, relations = []) {
+  if (!Array.isArray(operations) || operations.length <= 1) return [operations || []];
+  const parent = operations.map((_, index) => index);
+  const find = (index) => parent[index] === index ? index : (parent[index] = find(parent[index]));
+  const union = (left, right) => { const a = find(left); const b = find(right); if (a !== b) parent[b] = a; };
+  const childrenByParent = new Map();
+  relations.forEach(({ child, parent: parentId }) => {
+    if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+    childrenByParent.get(parentId).push(child);
+  });
+  const subtreeIds = (rootId) => {
+    const ids = new Set(rootId ? [rootId] : []);
+    const queue = [...ids];
+    while (queue.length) {
+      for (const childId of childrenByParent.get(queue.shift()) || []) {
+        if (ids.has(childId)) continue;
+        ids.add(childId);
+        queue.push(childId);
+      }
+    }
+    return ids;
+  };
+  const accesses = operations.map((operation) => {
+    const writes = new Set();
+    const reads = new Set();
+    if (operation.type === 'addClass') {
+      if (operation.temporaryId) writes.add(operation.temporaryId);
+      if (operation.parentId) reads.add(operation.parentId);
+    } else if (operation.type === 'moveClass') {
+      subtreeIds(operation.classId).forEach((id) => writes.add(id));
+      if (operation.destinationId) reads.add(operation.destinationId);
+    } else if (operation.type === 'moveChildren') {
+      subtreeIds(operation.from).forEach((id) => writes.add(id));
+      if (operation.to) reads.add(operation.to);
+    } else if (operation.type === 'deleteClass') {
+      subtreeIds(operation.classId).forEach((id) => writes.add(id));
+    } else if (operation.type === 'promoteClass') {
+      subtreeIds(operation.classId).forEach((id) => writes.add(id));
+    } else if (operation.type === 'renameClass') {
+      if (operation.classId) writes.add(operation.classId);
+    }
+    return { writes, reads };
+  });
+  for (let left = 0; left < operations.length; left += 1) {
+    for (let right = left + 1; right < operations.length; right += 1) {
+      const a = accesses[left]; const b = accesses[right];
+      const writesOverlap = [...a.writes].some((id) => b.writes.has(id));
+      const readWriteOverlap = [...a.writes].some((id) => b.reads.has(id))
+        || [...b.writes].some((id) => a.reads.has(id));
+      if (writesOverlap || readWriteOverlap) union(left, right);
+    }
+  }
+  const components = new Map();
+  operations.forEach((operation, index) => {
+    const key = find(index);
+    if (!components.has(key)) components.set(key, []);
+    components.get(key).push({ index, operation });
+  });
+  return [...components.values()]
+    .sort((a, b) => a[0].index - b[0].index)
+    .map((items) => items.sort((a, b) => a.index - b.index));
+}
+
 // 提案のプレビュー、操作の選択、対象クラスへの移動・適用を担当します。
 // 呼び出し元が検証した提案を表示し、適用操作は利用者の明示操作後にだけ実行します。
 export const createProposalPreview = ({
@@ -1179,9 +1242,11 @@ export const createProposalPreview = ({
       && previewPlan?.proposalItem === proposalItem
       && previewPlan.operationSignature === operationSignature
       && previewPlan.expectedFingerprint === expectedFingerprint;
+    const hasCompletedBatches = (proposalItem.executionJob?.completedOperationIndexes || []).length > 0;
     const proposedCandidate = isApplied ? proposalItem.appliedPreviewSnapshot.after
       : canReuseProposedCandidate ? previewPlan.proposedCandidate
-        : editor.applyOperations(operations, expectedFingerprint, proposalItem.editableIds, proposalItem.availableIds, proposalItem.operationPolicy);
+        : editor.applyOperations(hasCompletedBatches ? activeOperations : operations, expectedFingerprint,
+          proposalItem.editableIds, proposalItem.availableIds, proposalItem.operationPolicy);
     const candidate = isApplied || activeOperations.length === operations.length ? proposedCandidate
       : editor.applyOperations(activeOperations, expectedFingerprint, proposalItem.editableIds, proposalItem.availableIds, proposalItem.operationPolicy);
     const expectedBaseHash = isApplied ? '' : previewBaseHash;
@@ -1540,7 +1605,8 @@ export const createProposalPreview = ({
     await verifyLoadedDataVersion();
     const currentHash = await currentDataHash();
     if (currentHash !== plan.expectedBaseHash) throw new Error('提案の作成後にデータが変更されました。最新データで提案し直してください。');
-    const candidate = editor.applyOperations(plan.operations, plan.expectedFingerprint, currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
+    const candidateOperations = plan.operations.filter((_, index) => !currentProposal.excludedOperationIndexes.has(index));
+    const candidate = editor.applyOperations(candidateOperations, plan.expectedFingerprint, currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
     if (typeof currentProposal.agentApply === 'function') {
       const operationIndexes = currentProposal.proposal.operations
         .map((_, index) => index)
@@ -1560,15 +1626,99 @@ export const createProposalPreview = ({
     const proposalStatusesBefore = conversationItems.filter((item) => item.type === 'proposal')
       .map((item) => ({ item, status: item.status }));
     const beforeSnapshot = editor.getState();
-    currentProposal.appliedPreviewSnapshot = {
-      before: { classes: beforeSnapshot.classes.map((item) => ({ ...item })), relations: beforeSnapshot.relations.map((item) => ({ ...item })), counts: beforeSnapshot.counts },
-      after: { classes: candidate.classes.map((item) => ({ ...item })), relations: candidate.relations.map((item) => ({ ...item })), idRemaps: new Map(candidate.idRemaps || []) }
-    };
-    const editHistory = editor.commitCandidate(candidate, {
-      aiProposalId: currentProposal.id,
-      aiProposalItem: currentProposal,
-      proposalStatusesBefore
-    });
+    const activeIndexes = plan.operations.map((_, index) => index)
+      .filter((index) => !currentProposal.excludedOperationIndexes.has(index));
+    const activeEntries = candidateOperations.map((operation, index) => ({ operation, originalIndex: activeIndexes[index] }));
+    const chunks = partitionIndependentOperations(candidateOperations, editor.getState().relations)
+      .map((entries) => entries.map((entry) => ({ operation: entry.operation, originalIndex: activeIndexes[entry.index] })));
+    let editHistory;
+    if (chunks.length > 1) {
+      const existingJob = currentProposal.executionJob || {};
+      const completed = new Set(existingJob.completedOperationIndexes || []);
+      const batchCount = chunks.length;
+      currentProposal.executionJob = {
+        status: 'running',
+        batchCount,
+        totalOperations: activeEntries.length + completed.size,
+        operationIndexes: existingJob.operationIndexes || [...new Set([...activeIndexes, ...completed])],
+        completedOperationIndexes: [...completed],
+        nextBatchIndex: existingJob.nextBatchIndex || 0,
+        expectedFingerprint: plan.expectedFingerprint
+      };
+      await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
+      if (stateFingerprint() !== plan.expectedFingerprint) throw new Error('分割適用を開始する前に編集データが変わりました。');
+      const batchBase = editor.getState();
+      let expectedJobFingerprint = plan.expectedFingerprint;
+      try {
+        for (let batchIndex = 0; batchIndex < chunks.length; batchIndex += 1) {
+          const batch = chunks[batchIndex].filter((entry) => !completed.has(entry.originalIndex));
+          if (!batch.length) continue;
+          if (stateFingerprint() !== expectedJobFingerprint) throw new Error('分割適用中に編集データが変わったため停止しました。');
+          currentProposal.executionJob = {
+            ...currentProposal.executionJob,
+            status: 'running',
+            nextBatchIndex: batchIndex,
+            expectedFingerprint: expectedJobFingerprint
+          };
+          await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
+          if (stateFingerprint() !== expectedJobFingerprint) throw new Error('次の分割を適用する前に編集データが変わりました。');
+          const chunkCandidate = editor.applyOperations(batch.map((entry) => entry.operation), expectedJobFingerprint,
+            currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
+          editHistory = editor.commitCandidate(chunkCandidate, {
+            aiProposalId: currentProposal.id,
+            aiProposalItem: currentProposal,
+            aiProposalBatchIndex: batchIndex,
+            aiProposalBatchCount: batchCount,
+            proposalStatusesBefore
+          });
+          batch.forEach((entry) => {
+            completed.add(entry.originalIndex);
+            currentProposal.excludedOperationIndexes.add(entry.originalIndex);
+          });
+          currentProposal.executionJob = {
+            ...currentProposal.executionJob,
+            completedOperationIndexes: [...completed].sort((a, b) => a - b),
+            nextBatchIndex: batchIndex + 1,
+            expectedFingerprint: stateFingerprint()
+          };
+          expectedJobFingerprint = currentProposal.executionJob.expectedFingerprint;
+          setStatus?.(`変更を分割適用しています… ${completed.size}/${currentProposal.executionJob.totalOperations}件`);
+          await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+      } catch (error) {
+        currentProposal.executionJob = {
+          ...currentProposal.executionJob,
+          status: 'interrupted',
+          completedOperationIndexes: [...completed].sort((a, b) => a - b),
+          expectedFingerprint: stateFingerprint()
+        };
+        currentProposal.status = 'pending';
+        currentProposal.baseDataHash = await currentDataHash();
+        const completionNote = `${completed.size}件を適用済みです。残りの操作だけを再確認してください。`;
+        if (!currentProposal.proposal.uncertainties.includes(completionNote)) currentProposal.proposal.uncertainties.push(completionNote);
+        await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
+        try { await showPreview(currentProposal); } catch { /* Keep the interruption report as the primary error. */ }
+        throw new Error(`分割適用を中断しました。${completed.size}件を適用済みです。プレビューを再開して残りを続けられます。${error?.message ? ` ${error.message}` : ''}`);
+      }
+      const afterSnapshot = editor.getState();
+      currentProposal.appliedPreviewSnapshot = {
+        before: { classes: batchBase.classes.map((item) => ({ ...item })), relations: batchBase.relations.map((item) => ({ ...item })), counts: batchBase.counts },
+        after: { classes: afterSnapshot.classes.map((item) => ({ ...item })), relations: afterSnapshot.relations.map((item) => ({ ...item })), idRemaps: new Map() }
+      };
+      currentProposal.executionJob = { ...currentProposal.executionJob, status: 'completed', expectedFingerprint: stateFingerprint() };
+      await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
+    } else {
+      currentProposal.appliedPreviewSnapshot = {
+        before: { classes: beforeSnapshot.classes.map((item) => ({ ...item })), relations: beforeSnapshot.relations.map((item) => ({ ...item })), counts: beforeSnapshot.counts },
+        after: { classes: candidate.classes.map((item) => ({ ...item })), relations: candidate.relations.map((item) => ({ ...item })), idRemaps: new Map(candidate.idRemaps || []) }
+      };
+      editHistory = editor.commitCandidate(candidate, {
+        aiProposalId: currentProposal.id,
+        aiProposalItem: currentProposal,
+        proposalStatusesBefore
+      });
+    }
     currentProposal.status = 'applied';
     const proposalGroup = getCurrentConversation().items.find((item) => item.type === 'proposal'
       && (currentProposal.responseGroupId

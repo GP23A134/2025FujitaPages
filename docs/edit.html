@@ -290,6 +290,12 @@
         <label for="ai-model">モデル</label>
         <select id="ai-model" class="edit-settings-select" aria-describedby="ai-model-description"></select>
         <p id="ai-model-description" class="edit-settings-note">モデル候補は設定ファイルで管理します。</p>
+        <label for="ai-max-output-tokens">API出力上限（トークン、任意）</label>
+        <input id="ai-max-output-tokens" class="edit-settings-select" type="number" min="1" step="1" inputmode="numeric" placeholder="未設定なら指定なし" aria-describedby="ai-max-output-tokens-description" />
+        <p id="ai-max-output-tokens-description" class="edit-settings-note">空欄ではAPI出力上限を指定しません。数値を設定すると、各依頼にその上限を送信します。</p>
+        <label for="ai-max-input-characters">1回の入力上限（文字数、任意）</label>
+        <input id="ai-max-input-characters" class="edit-settings-select" type="number" min="1" step="1" inputmode="numeric" placeholder="未設定なら指定なし" aria-describedby="ai-max-input-characters-description" />
+        <p id="ai-max-input-characters-description" class="edit-settings-note">初期値は1200文字です。超過する依頼文は送信前に止めます。空欄なら上限なしです。選択クラス情報や会話履歴には適用しません。</p>
         <button type="button" id="ai-test-connection" class="search-button secondary-search-button">API接続を確認</button>
         <p class="edit-settings-note">接続確認では選択中のモデルへ短いテスト依頼を送信します。API利用料が発生する場合があります。</p>
         <p id="ai-settings-status" class="ai-status" role="status" aria-live="polite"></p>
@@ -537,6 +543,6 @@
     <!-- ダイアログDOMの後に、データ読み込みとAIチャットを初期化する。 -->
     <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2"></script>
     <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module"></script>
-    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261203-instance-data-v1" data-app-type="module"></script>
+    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261203-token-control-v1" data-app-type="module"></script>
   </body>
 </html>

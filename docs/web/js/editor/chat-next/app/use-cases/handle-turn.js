@@ -13,6 +13,7 @@ export function createHandleTurn({
   pendingAnswerHandler,
   workCoordinator,
   authorizeRequestedOperations = async () => [],
+  retrieveContextForPlan = async ({ uiSnapshot }) => uiSnapshot,
   createWorkContext = async ({ conversationState }) => ({ conversationId: conversationState.id })
 }) {
   if (typeof planTurn !== 'function' || typeof getConversationState !== 'function') {
@@ -48,23 +49,27 @@ export function createHandleTurn({
     // options for preview. It does not authorize applying them; the editor scope,
     // proposal validator, and explicit preview approval still gate every change.
     const reorganizationOperations = ['move_target_class', 'move_middle_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
-    const missingMoveOperation = routedPlan?.turnDisposition === 'start_work'
-      && Array.isArray(routedPlan.changeOperations) && routedPlan.changeOperations.length === 0
-      && /移動案|移動先/u.test(message);
-    const structuralMoveRequest = /移動案|クラス.{0,8}移動/u.test(message)
-      && (routedPlan?.changeOperations?.includes('move_target_class') || missingMoveOperation);
+    const structuralMoveRequest = routedPlan?.turnDisposition === 'start_work'
+      && routedPlan.changeOperations?.includes('move_target_class');
     const plannedWork = routedPlan?.turnDisposition === 'start_work'
       && Array.isArray(routedPlan.changeOperations)
       && routedPlan.changeOperations.length === 0
-      && (routedPlan.reorganizationStyle === 'rebuild_subclasses' || missingMoveOperation)
-      ? { ...routedPlan, changeOperations: routedPlan.reorganizationStyle === 'rebuild_subclasses'
-        ? reorganizationOperations : ['move_target_class'] }
+      && routedPlan.reorganizationStyle === 'rebuild_subclasses'
+      ? { ...routedPlan, changeOperations: reorganizationOperations }
       : routedPlan;
     const plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
       ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
       : plannedWork;
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
+
+    if (plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
+      || plan.dataNeeds.parentContext !== 'none' || plan.scopeNeeds.referenceBeyondSelection) {
+      uiSnapshot = await retrieveContextForPlan({ plan, uiSnapshot, message, conversationState });
+      if (uiSnapshot?.retrievalVerification?.status === 'stale') {
+        return { status: 'stale', message: '情報取得中にクラス階層が変わったため、最新状態で依頼し直してください。', plan };
+      }
+    }
 
     if (plan.status === 'unsupported') {
       return { status: 'unsupported', unsupportedParts: plan.unsupportedParts, plan };

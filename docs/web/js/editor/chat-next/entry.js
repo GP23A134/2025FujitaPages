@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-instance-data-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-token-control-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
-import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-hierarchy-contract-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-instance-data-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js';
+import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-token-control-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-token-control-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 
@@ -12,6 +12,8 @@ const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
 const keyInput = $('#ai-api-key');
 const modelSelect = $('#ai-model');
+const maxOutputTokensInput = $('#ai-max-output-tokens');
+const maxInputCharactersInput = $('#ai-max-input-characters');
 const settingsDialog = $('#ai-chat-settings-dialog');
 const currentModel = $('#ai-current-model');
 const fullGraphScope = $('#ai-full-graph-scope');
@@ -38,6 +40,51 @@ function reportErrorNotice(error) {
   if (!assistantErrorNotice || !assistantErrorMessage || error?.name === 'AbortError') return;
   assistantErrorMessage.textContent = error?.message || String(error || 'チャットでエラーが発生しました。');
   assistantErrorNotice.hidden = false;
+}
+
+function serializeProposalCheckpoint(item) {
+  return {
+    type: item.type,
+    proposal: item.proposal,
+    status: item.status,
+    excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
+    selectedConflictChoices: item.selectedConflictChoices || {},
+    editableIds: item.editableIds || [],
+    availableIds: item.availableIds || [],
+    operationPolicy: item.operationPolicy || null,
+    baseFingerprint: item.baseFingerprint || '',
+    baseDataHash: item.baseDataHash || '',
+    executionJob: item.executionJob || null
+  };
+}
+
+function countInputCharacters(value) {
+  return Array.from(String(value || '')).length;
+}
+
+function attachBatchCheckpoint(proposals, workId) {
+  proposals.forEach((item) => {
+    item.onBatchCheckpoint = async (executionJob) => {
+      const work = await runtime.repositories.work.get({ conversationId: conversation.id, workId });
+      if (!work) throw new Error('分割作業の保存先が見つかりません。');
+      const completed = executionJob.completedOperationIndexes || [];
+      const allIndexes = executionJob.operationIndexes || item.proposal.operations.map((_, index) => index);
+      const savedProposals = proposals.map((proposal) => serializeProposalCheckpoint(proposal));
+      const updated = await runtime.repositories.work.update({ id: workId, patch: {
+        status: 'running',
+        checkpoint: {
+          ...(work.checkpoint || {}),
+          stage: executionJob.status === 'completed' ? 'batch_complete' : 'batch_apply',
+          cursor: completed.length,
+          completedIds: completed.map((index) => `operation-${index}`),
+          remainingIds: allIndexes.filter((index) => !completed.includes(index)).map((index) => `operation-${index}`),
+          dataVersion: work.scope?.dataVersion || '',
+          proposals: savedProposals
+        }
+      } });
+      if (!updated) throw new Error('分割作業のチェックポイントを保存できませんでした。');
+    };
+  });
 }
 
 $('#assistant-error-notice-close')?.addEventListener('click', () => {
@@ -82,6 +129,65 @@ async function newConsultation() {
   composer.focus();
 }
 
+async function restoreLatestWork() {
+  const conversations = await runtime.repositories.conversation.list();
+  for (const candidate of conversations) {
+    const works = await runtime.repositories.work.list({ conversationId: candidate.id });
+    const resumable = works.find((work) => ['running', 'awaiting_user', 'proposal_review', 'interrupted'].includes(work.status));
+    if (!resumable) continue;
+    conversation = candidate;
+    messages.replaceChildren();
+    candidate.messages.forEach((item) => appendMessage(item.role, item.text));
+    if (resumable.status === 'awaiting_user' && resumable.pendingInteraction?.question) {
+      appendMessage('assistant', `作業を再開できます。確認事項: ${resumable.pendingInteraction.question}`);
+    } else {
+      appendMessage('assistant', `保存済みの作業を再開できます（${resumable.status === 'proposal_review' ? '変更案の確認待ち' : '途中から再開可能'}）。続きの指示を入力してください。`);
+    }
+    composer.setAssistantReply(true);
+    status.textContent = '保存された作業を読み込みました。続きの指示を入力できます。';
+    const savedBatchProposal = resumable.checkpoint?.proposals?.find((item) => item.executionJob);
+    if (savedBatchProposal?.executionJob?.expectedFingerprint
+      && savedBatchProposal.executionJob.expectedFingerprint !== editorContext.getFingerprint()) {
+      await runtime.repositories.work.update({ id: resumable.id, patch: {
+        status: 'stale',
+        checkpoint: { ...(resumable.checkpoint || {}), stage: 'stale_data_changed' }
+      } });
+      appendMessage('assistant', '分割作業の保存時と現在の編集データが異なるため、自動再開を止めました。現在のデータを確認して、残りの変更を新しい依頼として作成してください。');
+      status.textContent = '保存時と現在のデータが異なるため、作業を再開できません。';
+      return true;
+    }
+    const savedExecution = savedBatchProposal?.executionJob;
+    if (savedExecution?.status === 'completed'
+      || (savedExecution?.totalOperations > 0
+        && savedExecution.completedOperationIndexes?.length >= savedExecution.totalOperations)) {
+      await runtime.repositories.work.update({ id: resumable.id, patch: {
+        status: 'completed',
+        checkpoint: { ...(resumable.checkpoint || {}), stage: 'completed' }
+      } });
+      appendMessage('assistant', '分割変更はすべて適用済みです。');
+      status.textContent = '保存された分割変更の完了を確認しました。';
+      return true;
+    }
+    if (['proposal_review', 'running'].includes(resumable.status) && resumable.checkpoint?.proposals?.length) {
+      const proposals = resumable.checkpoint.proposals.map((item) => ({
+        ...item,
+        excludedOperationIndexes: new Set([
+          ...(item.excludedOperationIndexes || []),
+          ...(item.executionJob?.completedOperationIndexes || [])
+        ]),
+        baseDataHash: ''
+      }));
+      attachBatchCheckpoint(proposals, resumable.id);
+      void previewHost.show(proposals).catch((error) => {
+        status.textContent = error.message || '保存された変更案を再表示できませんでした。';
+      });
+    }
+    composer.focus();
+    return true;
+  }
+  return false;
+}
+
 function cancelRequest() {
   if (!busy || !activeController) return;
   const request = activeRequestText;
@@ -93,6 +199,13 @@ function cancelRequest() {
 }
 
 async function sendMessage(message, { showUserMessage = true } = {}) {
+  const maxInputCharacters = runtime?.apiPreferencesRepository.read().maxInputCharacters;
+  const inputCharacters = countInputCharacters(message);
+  if (maxInputCharacters && inputCharacters > maxInputCharacters) {
+    status.textContent = `依頼文が設定上限を超えています（${inputCharacters}/${maxInputCharacters}文字）。短くするか、AIチャット設定の上限を調整してください。`;
+    composer.focus();
+    return;
+  }
   if (!keyInput.value.trim()) {
     status.textContent = 'AIチャット設定からAPIキーを入力してください。';
     settingsDialog.showModal();
@@ -144,6 +257,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       }];
     }
     if (result?.status === 'proposal_review' && Array.isArray(result.proposals) && result.proposals.length) {
+      if (result.workId) attachBatchCheckpoint(result.proposals, result.workId);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'search-button';
@@ -213,6 +327,14 @@ async function start() {
     return option;
   }));
   modelSelect.value = modelConfig.models.some((model) => model.id === savedPreferences.model) ? savedPreferences.model : modelConfig.defaultModel;
+  if (Number.isSafeInteger(savedPreferences.maxOutputTokens) && savedPreferences.maxOutputTokens > 0) {
+    maxOutputTokensInput.value = String(savedPreferences.maxOutputTokens);
+  }
+  if (Number.isSafeInteger(savedPreferences.maxInputCharacters) && savedPreferences.maxInputCharacters > 0) {
+    maxInputCharactersInput.value = String(savedPreferences.maxInputCharacters);
+  } else if (savedPreferences.maxInputCharacters === undefined) {
+    maxInputCharactersInput.value = '1200';
+  }
   const updateModelLabel = () => {
     const selected = modelConfig.models.find((model) => model.id === modelSelect.value);
     currentModel.textContent = selected ? `使用モデル：${selected.label || selected.id}` : 'モデル未選択';
@@ -244,7 +366,8 @@ async function start() {
         message, selectedIds: savedScope.editableIds,
         referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
           || savedScope.referenceHierarchy === true
-          || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
+          || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
+        includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
       });
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
@@ -262,7 +385,19 @@ async function start() {
         workId: conversationState.activeWorkId,
         message,
         plan: executablePlan,
-        workContext: { conversationId: conversationState.id, scope: scopeSnapshot.scope, scopeSnapshot, expandedScopeSnapshot },
+        workContext: {
+          conversationId: conversationState.id,
+          scope: scopeSnapshot.scope,
+          scopeSnapshot,
+          expandedScopeSnapshot,
+          retrievalVerification: {
+            status: 'verified',
+            stages: scopeSnapshot.retrieval.stages,
+            classCount: scopeSnapshot.context.classes.length,
+            truncated: scopeSnapshot.retrieval.truncated,
+            fingerprint: scopeSnapshot.fingerprint
+          }
+        },
         signal
       });
     },
@@ -275,13 +410,15 @@ async function start() {
           selectedIds: savedScope.editableIds,
           referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
             || savedScope.referenceHierarchy === true
-            || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
+            || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
+          includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
         });
       }
       if (!scopeSnapshot?.editableIds?.length || plan.scopeNeeds?.changeBeyondSelection) return [];
       const supported = new Set(['move_target_class', 'move_middle_class', 'move_top_class', 'promote_middle_class', 'delete_middle_class', 'delete_top_class', 'add_top_class', 'add_middle_class', 'rename_top_class', 'rename_middle_class', 'rename_target_class']);
       return requestedOperations.filter((operation) => supported.has(operation));
     },
+    retrieveContextForPlan: (input) => editorContext.retrieveForPlan(input),
     createWorkContext: async ({ conversationState, uiSnapshot, plan }) => ({
       ...(() => {
         const savedScope = conversationState.activeWork?.scope;
@@ -290,13 +427,21 @@ async function start() {
             selectedIds: savedScope.editableIds,
             referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
               || savedScope.referenceHierarchy === true
-              || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
+            || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
+          includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
           });
           return {
             conversationId: conversationState.id,
             scope: savedScope,
             scopeSnapshot,
             expandedScopeSnapshot: scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null,
+            retrievalVerification: {
+              status: 'verified',
+              stages: scopeSnapshot.retrieval.stages,
+              classCount: scopeSnapshot.context.classes.length,
+              truncated: scopeSnapshot.retrieval.truncated,
+              fingerprint: scopeSnapshot.fingerprint
+            },
             scopeIsStale: Boolean((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
               || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature))
           };
@@ -306,6 +451,7 @@ async function start() {
           scope: uiSnapshot?.expandedScopeSnapshot?.scope || uiSnapshot?.scopeSnapshot?.scope || null,
           scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
           expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null,
+          retrievalVerification: uiSnapshot?.retrievalVerification || { status: 'not_required' },
           scopeIsStale: false
         };
       })()
@@ -313,7 +459,27 @@ async function start() {
     onUsage: (detail) => window.dispatchEvent(new CustomEvent('assistant-api-usage', { detail }))
   });
   runtimeReference = runtime;
-  previewHost = createPreviewHost({ editor: editorContext.editor, setStatus: (value) => { status.textContent = value || ''; } });
+  previewHost = createPreviewHost({
+    editor: editorContext.editor,
+    setStatus: (value) => { status.textContent = value || ''; },
+    onApplied: async ({ currentProposal } = {}) => {
+      if (!conversation?.id) return;
+      const works = await runtimeReference.repositories.work.list({ conversationId: conversation.id });
+      const work = works.find((item) => ['proposal_review', 'running'].includes(item.status));
+      if (!work) return;
+      await runtimeReference.repositories.work.update({ id: work.id, patch: {
+        status: 'completed',
+        checkpoint: {
+          ...(work.checkpoint || {}),
+          stage: 'completed',
+          cursor: work.checkpoint?.remainingIds?.length ? work.checkpoint.cursor : work.checkpoint?.cursor || 0,
+          remainingIds: [],
+          proposals: (work.checkpoint?.proposals || []).map((item) => item.proposal?.id === currentProposal?.proposal?.id
+            ? serializeProposalCheckpoint({ ...currentProposal, status: 'applied' }) : item)
+        }
+      } });
+    }
+  });
   capabilities = createAiCapabilities({
     client: runtimeReference.client,
     getApiRequestConfig: runtimeReference.getApiRequestConfig,
@@ -335,9 +501,29 @@ async function start() {
   questionView = createQuestionView(null, { dock: interactionDock, messages });
   modelSelect.addEventListener('change', () => {
     updateModelLabel();
-    runtime.apiPreferencesRepository.save({ provider: 'openai', model: modelSelect.value });
+    saveApiPreferences();
     updateApiGuidance();
   });
+  function saveApiPreferences() {
+    const raw = maxOutputTokensInput.value.trim();
+    const maxOutputTokens = raw ? Number(raw) : null;
+    const rawInputCharacters = maxInputCharactersInput.value.trim();
+    const maxInputCharacters = rawInputCharacters ? Number(rawInputCharacters) : null;
+    if (raw && (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1)
+      || rawInputCharacters && (!Number.isSafeInteger(maxInputCharacters) || maxInputCharacters < 1)) {
+      settingsStatus.textContent = '出力上限と入力上限には1以上の整数を入力してください。';
+      return false;
+    }
+    runtime.apiPreferencesRepository.save({
+      provider: 'openai', model: modelSelect.value,
+      ...(maxOutputTokens ? { maxOutputTokens } : {}),
+      maxInputCharacters
+    });
+    settingsStatus.textContent = '';
+    return true;
+  }
+  maxOutputTokensInput.addEventListener('change', saveApiPreferences);
+  maxInputCharactersInput.addEventListener('change', saveApiPreferences);
   const openSettings = () => { settingsDialog.showModal(); keyInput.focus(); };
   $('#ai-open-settings').addEventListener('click', openSettings);
   $('#ai-chat-settings').addEventListener('click', openSettings);
@@ -358,7 +544,7 @@ async function start() {
         apiKey: config.apiKey,
         model: config.model,
         input: [{ role: 'user', content: 'Reply with OK.' }],
-        maxOutputTokens: 16
+        maxOutputTokens: config.maxOutputTokens
       });
       settingsStatus.textContent = `接続を確認しました（${config.model}）。短いテスト依頼を送信しました。`;
     } catch (error) {
@@ -370,8 +556,10 @@ async function start() {
   });
   updateApiGuidance();
   $('#ai-new-consultation').addEventListener('click', () => { void newConsultation().catch(showError); });
-  await newConsultation();
-  status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
+  if (!await restoreLatestWork()) {
+    await newConsultation();
+    status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
+  }
 }
 
 function showError(error) {

@@ -1,4 +1,4 @@
-import { normalizeApiPreferences, toPersistedApiPreferences } from '../../settings/api/api-settings.js';
+import { normalizeApiPreferences, toPersistedApiPreferences } from '../../settings/api/api-settings.js?v=20261203-token-control-v1';
 
 const DEFAULT_KEY = 'classEditorChatNextApiPreferences-v1';
 

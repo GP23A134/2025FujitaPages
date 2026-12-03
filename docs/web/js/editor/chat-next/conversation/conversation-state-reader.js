@@ -1,5 +1,4 @@
 const ACTIVE_WORK_STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'interrupted']);
-const MAX_RELEVANT_MESSAGES = 8;
 
 export function createConversationStateReader({ conversationRepository, workRepository }) {
   if (!conversationRepository || typeof conversationRepository.get !== 'function'
@@ -19,7 +18,7 @@ export function createConversationStateReader({ conversationRepository, workRepo
     return Object.freeze({
       id: conversation.id,
       aiSummary: activeWork ? [activeWork.objective, activeWork.policy].filter(Boolean).join('\n') : '',
-      relevantMessages: linkedMessages.slice(-MAX_RELEVANT_MESSAGES).map(({ role, text }) => ({ role, text })),
+      relevantMessages: linkedMessages.map(({ role, text }) => ({ role, text })),
       activeWorkId: activeWork?.id || null,
       activeWork: activeWork ? {
         objective: activeWork.objective,

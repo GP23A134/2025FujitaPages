@@ -5,7 +5,7 @@ const STORAGE_KEY = 'classEditorChatNextWorkState-v1';
 const STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'unsupported', 'completed', 'interrupted', 'stale', 'failed']);
 const safeText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const safeIds = (value) => Array.isArray(value)
-  ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))].slice(0, 500) : [];
+  ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))] : [];
 
 function normalizeWork(record) {
   if (!record || typeof record !== 'object' || typeof record.id !== 'string' || !record.id
@@ -33,7 +33,17 @@ function normalizeWork(record) {
       cursor: Number.isSafeInteger(record.checkpoint.cursor) && record.checkpoint.cursor >= 0 ? record.checkpoint.cursor : 0,
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
-      dataVersion: safeText(record.checkpoint.dataVersion, 256)
+      dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      proposals: (() => {
+        if (!Array.isArray(record.checkpoint.proposals)) return [];
+        try {
+          const serialized = JSON.stringify(record.checkpoint.proposals);
+          const parsed = JSON.parse(serialized);
+          return Array.isArray(parsed)
+            ? parsed.filter((item) => item && typeof item === 'object' && item.proposal && typeof item.proposal === 'object')
+            : [];
+        } catch { return []; }
+      })()
     } : null,
     pendingInteraction: record.pendingInteraction && typeof record.pendingInteraction === 'object'
       && typeof record.pendingInteraction.question === 'string' ? {
