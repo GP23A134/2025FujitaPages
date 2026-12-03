@@ -6,7 +6,7 @@ import { createWorkRepository } from '../persistence/ai-state/work-repository.js
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-token-control-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261203-batch-jobs-v1';
-import { createChatApplication } from './bootstrap.js?v=20261203-initial-plan-reply-v1';
+import { createChatApplication } from './bootstrap.js?v=20261203-selected-level-moves-v1';
 
 export function createBrowserChatRuntime({
   getApiKey,

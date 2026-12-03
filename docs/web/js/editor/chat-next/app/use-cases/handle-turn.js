@@ -45,18 +45,60 @@ export function createHandleTurn({
         unsupportedParts: []
       }
       : receivedPlan;
+    const selectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
+      .filter((item) => item.access === 'editable');
+    const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
+    const selectedMoveOperations = [...new Set(selectedEditableClasses
+      .map((item) => selectedMoveOperationByType[item.type])
+      .filter(Boolean))];
+    const selectedHierarchyLevels = [...new Set(selectedEditableClasses.map((item) => ({
+      top: '上位', middle: '中間', class: '末端'
+    }[item.type])).filter(Boolean))];
+    const selectedHierarchyMoveRequest = !conversationState.activeWork
+      && selectedEditableClasses.length > 0
+      && selectedMoveOperations.length > 0
+      && selectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
+      && /選択/u.test(message)
+      && /移動|移し|移す|移せ/u.test(message);
+    const selectionAwarePlan = selectedHierarchyMoveRequest ? {
+      ...routedPlan,
+      turnDisposition: 'start_work',
+      status: 'ready',
+      taskType: 'change',
+      structureMode: 'existing',
+      reorganizationStyle: 'targeted_adjustment',
+      summary: '選択したクラスの移動案を作成する。',
+      reply: `選択中の${selectedHierarchyLevels.join('・')}クラス${selectedEditableClasses.length}件を確認し、既存の階層への移動案を作成します。`,
+      executionBrief: {
+        ...routedPlan.executionBrief,
+        objective: '選択した上位・中間・末端クラスを既存の階層内で移動する案を作成する。',
+        successCriteria: ['選択したクラスを対象にする', '既存の階層を移動先として提案する'],
+        expectedResult: '選択したクラスの移動先を示す変更案'
+      },
+      changeOperations: selectedMoveOperations,
+      questions: [],
+      unsupportedParts: [],
+      dataNeeds: {
+        ...routedPlan.dataNeeds,
+        hierarchyIndex: true,
+        selectedClassDetails: true,
+        parentContext: 'ancestor_chain',
+        instanceContext: 'none'
+      },
+      scopeNeeds: { ...routedPlan.scopeNeeds, changeBeyondSelection: false }
+    } : routedPlan;
     // A broad subclass-reorganization request authorizes drafting common structural
     // options for preview. It does not authorize applying them; the editor scope,
     // proposal validator, and explicit preview approval still gate every change.
     const reorganizationOperations = ['move_target_class', 'move_middle_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
-    const structuralMoveRequest = routedPlan?.turnDisposition === 'start_work'
-      && routedPlan.changeOperations?.includes('move_target_class');
-    const plannedWork = routedPlan?.turnDisposition === 'start_work'
-      && Array.isArray(routedPlan.changeOperations)
-      && routedPlan.changeOperations.length === 0
-      && routedPlan.reorganizationStyle === 'rebuild_subclasses'
-      ? { ...routedPlan, changeOperations: reorganizationOperations }
-      : routedPlan;
+    const structuralMoveRequest = selectionAwarePlan?.turnDisposition === 'start_work'
+      && selectionAwarePlan.changeOperations?.some((operation) => ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation));
+    const plannedWork = selectionAwarePlan?.turnDisposition === 'start_work'
+      && Array.isArray(selectionAwarePlan.changeOperations)
+      && selectionAwarePlan.changeOperations.length === 0
+      && selectionAwarePlan.reorganizationStyle === 'rebuild_subclasses'
+      ? { ...selectionAwarePlan, changeOperations: reorganizationOperations }
+      : selectionAwarePlan;
     const plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
       ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
       : plannedWork;

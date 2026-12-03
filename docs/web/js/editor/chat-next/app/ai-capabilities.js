@@ -1,12 +1,13 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-adaptive-retrieval-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-proposal-user-text-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-bounded-proposals-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-single-repair-v1';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-adaptive-retrieval-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-complete-scope-retrieval-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
+const PROPOSAL_OUTPUT_RULES = '確認質問への回答履歴をすべて指示として考慮し、直近の「AIの判断で進めて」は直前までに合意した対象範囲を縮小しないでください。全件の再分類を求められた場合は、確認なしに一部だけを未整理として残さず、合意した分類軸で対象全体を提案してください。分類根拠が弱いクラスは、理由を示して保留にしてください。利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明してください。内部の検証エラーや修復・再生成の経緯は説明せず、確認した事実・提案・理由だけを述べてください。';
 
 function requireText(response) {
   const text = extractText(response);
@@ -16,8 +17,26 @@ function requireText(response) {
 
 function localizeReferences(response, context) {
   const value = JSON.parse(JSON.stringify(response));
-  for (const proposal of value.proposals || []) {
-    for (const operation of proposal.operations || []) {
+  const labelsByOpaqueId = new Map((context.context?.classes || []).map(({ id, label }) => [id, label]));
+  const localizeText = (text) => typeof text === 'string'
+    ? text.replace(/\bC\d+\b/gu, (id) => labelsByOpaqueId.get(id) || id)
+    : text;
+  value.message = localizeText(value.message);
+  for (const proposal of Array.isArray(value.proposals) ? value.proposals : []) {
+    if (!proposal || typeof proposal !== 'object') continue;
+    for (const key of ['title', 'summary', 'reason']) proposal[key] = localizeText(proposal[key]);
+    if (Array.isArray(proposal.uncertainties)) proposal.uncertainties = proposal.uncertainties.map(localizeText);
+    if (Array.isArray(proposal.questions)) {
+      proposal.questions.forEach((question) => {
+        if (!question || typeof question !== 'object') return;
+        question.text = localizeText(question.text);
+        if (Array.isArray(question.options)) question.options.forEach((option) => {
+          if (option && typeof option === 'object') option.label = localizeText(option.label);
+        });
+      });
+    }
+    for (const operation of Array.isArray(proposal.operations) ? proposal.operations : []) {
+      if (!operation || typeof operation !== 'object') continue;
       for (const key of ['target', 'newParent']) {
         const ref = operation[key];
         if (ref?.kind === 'existing_class') {
@@ -63,11 +82,6 @@ function createReadTools(editorContext, snapshot) {
   return scopedTools;
 }
 
-function toolRoundBudget(snapshot) {
-  const classCount = snapshot?.context?.classes?.length || 0;
-  return Math.min(12, Math.max(5, 4 + Math.ceil(classCount / 40)));
-}
-
 export function createAiCapabilities({ client, getApiRequestConfig, editorContext, getCurrentDataHash }) {
   async function respond({ conversationState, message, plan, signal, scopeSnapshot, expandedScopeSnapshot }) {
     if (plan.dataNeeds.instanceContext === 'instance_content') {
@@ -96,8 +110,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ],
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
-        maxOutputTokens: config.maxOutputTokens,
-        maxToolRounds: toolRoundBudget(agentSnapshot)
+        maxOutputTokens: config.maxOutputTokens
       });
       if (agentSnapshot && editorContext.getFingerprint() !== agentSnapshot.fingerprint) {
         return { status: 'stale', message: '回答を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
@@ -129,12 +142,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
     const config = getApiRequestConfig();
     const scopedTools = createReadTools(editorContext, snapshot);
-    const maxToolRounds = toolRoundBudget(snapshot);
     const proposalInput = [
-      { role: 'system', content: PROPOSAL_SYSTEM_PROMPT },
+      { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}` },
       { role: 'user', content: JSON.stringify({
         objective: work.objective,
         policy: work.policy,
+        clarificationHistory: (workContext.clarificationHistory || []).slice(-12).map(({ role, text }) => ({
+          role: role === 'assistant' ? 'assistant' : 'user',
+          text: String(text || '').slice(0, 1600)
+        })),
         ...((message || '').trim() && (message || '').trim() !== work.objective ? { latestUserResponse: message.trim() } : {}),
         operationTypes: plan.effectiveOperations,
         scope: agentScopeSummary(snapshot)
@@ -155,8 +171,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
-        maxOutputTokens: config.maxOutputTokens,
-        maxToolRounds: Math.max(0, maxToolRounds - (previousResponse?.toolRounds || 0))
+        maxOutputTokens: config.maxOutputTokens
       });
     };
     let generated;

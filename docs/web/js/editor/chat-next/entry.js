@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-initial-plan-reply-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-selected-level-moves-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-adaptive-retrieval-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-preserve-clarification-scope-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v2';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-inline-proposal-v2';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -89,14 +89,17 @@ function attachBatchCheckpoint(proposals, workId) {
 function appendMessage(role, text) {
   const article = document.createElement('article');
   article.className = `ai-message${role === 'user' ? ' is-user' : ''}`;
-  const label = document.createElement('strong');
-  label.textContent = role === 'user' ? 'あなた' : 'AI';
   const body = document.createElement('p');
   body.textContent = text;
   const bodyContainer = document.createElement('div');
   bodyContainer.className = 'ai-message-body';
   bodyContainer.append(body);
-  article.append(label, bodyContainer);
+  if (role === 'user') {
+    const label = document.createElement('strong');
+    label.textContent = 'あなた';
+    article.append(label);
+  }
+  article.append(bodyContainer);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -128,12 +131,10 @@ function finishProgressIndicator(text = '') {
 function appendProposalMessage(result) {
   const article = document.createElement('article');
   article.className = 'ai-message';
-  const label = document.createElement('strong');
-  label.textContent = 'AI';
   const body = document.createElement('div');
   body.className = 'ai-message-body';
   proposalResponseView.render(result, body);
-  article.append(label, body);
+  article.append(body);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -212,7 +213,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     const expandedScopeSnapshot = referenceHierarchy
       ? editorContext.createSnapshot({ message, referenceHierarchy: true, selectedIds: scopeSnapshot.editableIds })
       : null;
-    await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'user', text: message });
+    const activeWork = (await runtime.repositories.work.list({ conversationId: conversation.id }))
+      .find((work) => ['running', 'awaiting_user', 'interrupted', 'proposal_review'].includes(work.status));
+    const activeWorkId = activeWork?.id || null;
+    await runtime.repositories.conversation.appendMessage({
+      conversationId: conversation.id, role: 'user', text: message, workId: activeWorkId
+    });
     const result = await runtime.app.handleTurn({
       conversationId: conversation.id,
       message,
@@ -230,7 +236,9 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           appendMessage('assistant', text);
           updateProgressIndicator('対象範囲を確認しています…');
           try {
-            await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'assistant', text });
+            await runtime.repositories.conversation.appendMessage({
+              conversationId: conversation.id, role: 'assistant', text, workId: activeWorkId
+            });
           } catch (error) {
             errorReporter.report(error, 'AIチャット 初回応答保存');
           }
@@ -261,7 +269,9 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     if (result?.status === 'proposal_review' && Array.isArray(result.proposals) && result.proposals.length) {
       if (result.workId) attachBatchCheckpoint(result.proposals, result.workId);
     }
-    await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'assistant', text: answer });
+    await runtime.repositories.conversation.appendMessage({
+      conversationId: conversation.id, role: 'assistant', text: answer, workId: result?.workId || activeWorkId
+    });
     composer.setAssistantReply(true);
     status.textContent = '';
   } catch (error) {
@@ -387,6 +397,9 @@ async function start() {
           scope: scopeSnapshot.scope,
           scopeSnapshot,
           expandedScopeSnapshot,
+          clarificationHistory: (conversationState.relevantMessages || [])
+            .filter((item) => !(item.role === 'user' && item.text?.trim() === message.trim()))
+            .slice(-12),
           retrievalVerification: {
             status: 'verified',
             stages: scopeSnapshot.retrieval.stages,

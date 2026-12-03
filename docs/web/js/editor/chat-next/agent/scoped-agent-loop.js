@@ -1,6 +1,5 @@
 const outputItems = (response) => Array.isArray(response?.output) ? response.output : [];
 const functionCalls = (response) => outputItems(response).filter((item) => item?.type === 'function_call');
-export const DEFAULT_AGENT_TOOL_ROUNDS = 6;
 
 function parseArguments(call) {
   const value = JSON.parse(call.arguments || '{}');
@@ -25,8 +24,7 @@ export async function runScopedAgentLoop({
   executeTool,
   textFormat,
   maxOutputTokens,
-  signal,
-  maxToolRounds = DEFAULT_AGENT_TOOL_ROUNDS
+  signal
 }) {
   let requestInput = [...input];
   let toolRounds = 0;
@@ -36,11 +34,8 @@ export async function runScopedAgentLoop({
 
   while (true) {
     if (signal?.aborted) throw signal.reason || Object.assign(new Error('処理が中断されました。'), { name: 'AbortError' });
-    const toolsAvailable = !forceFinal && toolRounds < maxToolRounds;
-    const boundedInput = toolsAvailable ? requestInput : [
-      ...requestInput,
-      { role: 'user', content: `この調査では最大${maxToolRounds}回まで読み取りツールを使えます。これまでに取得した情報を確認し、追加調査を止めて回答または指定形式の提案をまとめてください。未確認の範囲を明示し、推測で補わないでください。` }
-    ];
+    const toolsAvailable = !forceFinal;
+    const boundedInput = requestInput;
     const response = await client.request({
       apiKey, model, input: boundedInput,
       ...(toolsAvailable ? { tools } : {}),
