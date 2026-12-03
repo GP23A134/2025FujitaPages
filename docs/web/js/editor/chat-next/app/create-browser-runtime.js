@@ -25,12 +25,13 @@ export function createBrowserChatRuntime({
   const getConversationState = createConversationStateReader({ conversationRepository, workRepository });
   const client = createOpenAIClient(fetchImpl ? { fetchImpl } : {});
   const workCoordinator = createWorkCoordinator({ workRepository, buildProposal });
+  const getApiRequestConfig = () => createApiRequestConfig({
+    preferences: apiPreferencesRepository.read(),
+    apiKey: getApiKey()
+  });
   const app = createChatApplication({
     client,
-    getApiRequestConfig: () => createApiRequestConfig({
-      preferences: apiPreferencesRepository.read(),
-      apiKey: getApiKey()
-    }),
+    getApiRequestConfig,
     getConversationState,
     discussionResponder,
     pendingAnswerHandler,
@@ -41,6 +42,9 @@ export function createBrowserChatRuntime({
   return Object.freeze({
     app,
     repositories: Object.freeze({ conversation: conversationRepository, work: workRepository }),
-    apiPreferencesRepository
+    apiPreferencesRepository,
+    client,
+    getApiRequestConfig,
+    workCoordinator
   });
 }

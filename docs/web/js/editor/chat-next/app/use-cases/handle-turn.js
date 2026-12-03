@@ -39,7 +39,11 @@ export function createHandleTurn({
       const needsData = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
         || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none';
       if (!needsData && plan.reply.trim()) return { status: 'responded', message: plan.reply, plan };
-      return invoke(discussionResponder, 'respond', { conversationState, message, plan, signal });
+      return invoke(discussionResponder, 'respond', {
+        conversationState, message, plan, signal,
+        scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
+        expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null
+      });
     }
     if (plan.turnDisposition === 'answer_pending') {
       return invoke(pendingAnswerHandler, 'answer', {

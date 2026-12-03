@@ -24,7 +24,8 @@ function normalizeWork(record) {
       rootIds: safeIds(record.scope.rootIds),
       editableIds: safeIds(record.scope.editableIds),
       referenceIds: safeIds(record.scope.referenceIds),
-      dataVersion: safeText(record.scope.dataVersion, 256)
+      dataVersion: safeText(record.scope.dataVersion, 256),
+      stateSignature: safeText(record.scope.stateSignature, 64)
     } : null,
     checkpoint: record.checkpoint && typeof record.checkpoint === 'object' ? {
       stage: safeText(record.checkpoint.stage, 100),

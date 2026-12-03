@@ -40,7 +40,8 @@ export function buildTurnInput({ message, conversationState, uiSnapshot }) {
       hasSelection: Array.isArray(uiSnapshot?.selectedIds) && uiSnapshot.selectedIds.length > 0,
       referenceParents: uiSnapshot?.referenceParents === true,
       referenceIntermediate: uiSnapshot?.referenceIntermediate === true
-    }
+    },
+    scopeContext: uiSnapshot?.scopeContext || null
   };
 }
 

@@ -26,7 +26,8 @@ export function createConversationStateReader({ conversationRepository, workRepo
         policy: activeWork.policy,
         status: activeWork.status,
         requestedOperations: activeWork.requestedOperations,
-        effectiveOperations: activeWork.effectiveOperations
+        effectiveOperations: activeWork.effectiveOperations,
+        scope: activeWork.scope
       } : null,
       pendingInteraction: activeWork?.pendingInteraction || null
     });

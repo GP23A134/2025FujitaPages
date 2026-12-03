@@ -1,0 +1,78 @@
+import { createProposalPreview } from './proposal-preview.js';
+import { createProposalPreviewController } from './proposal-preview-controller.js';
+import { createProposalFormatters } from './proposal-formatters.js';
+
+const stableState = (editor) => {
+  const state = editor.getState();
+  return {
+    classes: state.classes.map(({ id, type, label }) => ({ id, type, label })),
+    relations: state.relations.map(({ child, parent }) => ({ child, parent }))
+  };
+};
+
+export function createPreviewHost({ editor, setStatus, onApplied }) {
+  const dialog = document.getElementById('ai-preview-dialog');
+  if (!dialog) throw new Error('変更案プレビュー画面が見つかりません。');
+  const conversation = { items: [] };
+  const fingerprint = () => JSON.stringify(stableState(editor));
+  const digest = async (value) => {
+    if (!globalThis.crypto?.subtle) throw new Error('安全なデータ版を確認できません。HTTPSまたはlocalhostで開いてください。');
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  };
+  const dataVersion = async () => {
+    const state = stableState(editor);
+    const version = window.appData?.workspaceMeta?.kind === 'uploaded'
+      ? `uploaded-${await digest(JSON.stringify(window.appData.workspaceMeta.importedData || window.appData))}`
+      : window.appData?.classDataVersion || null;
+    if (!version) throw new Error('編集データの版を取得できません。');
+    return digest(JSON.stringify({ version, state }));
+  };
+  const verifyVersion = async () => {
+    if (window.appData?.workspaceMeta?.kind === 'uploaded') return;
+    const response = await fetch('web/data/generated/class-data.js', { cache: 'no-store' });
+    if (!response.ok) throw new Error('公開データの版を確認できません。');
+    const source = await response.text();
+    const match = source.match(/"classDataVersion"\s*:\s*"([a-f0-9]{64})"/i);
+    if (!match || match[1] !== window.appData?.classDataVersion) throw new Error('データ版が更新されています。再読み込みしてから依頼してください。');
+  };
+  const labels = () => new Map(editor.getState().classes.map((item) => [item.id, item.label]));
+  const types = () => new Map(editor.getState().classes.map((item) => [item.id, item.type]));
+  const reportError = (error) => { setStatus(error?.message || 'プレビューに失敗しました。'); };
+  const formatters = createProposalFormatters({ labelFor: (id) => labels().get(id) || id, getClassType: (id) => types().get(id) });
+  const renderLegend = (operations) => {
+    const host = document.getElementById('ai-preview-type-legend');
+    if (host) host.replaceChildren(...formatters.renderOperationCountBadges(operations, 'ai-preview-type-legend-item'));
+  };
+  const preview = createProposalPreview({
+    editor, previewDialog: dialog, closePreview: () => controller.closePreview(),
+    getCurrentConversation: () => conversation, getClassLabelsById: labels, getClassTypesById: types,
+    getTemporaryLabelsById: () => new Map(conversation.items.flatMap((item) => item.proposal.operations || [])
+      .filter((operation) => operation.type === 'addClass').map((operation) => [operation.temporaryId, operation.label])),
+    operationLabel: formatters.operationLabel, labelFor: (id) => labels().get(id) || id,
+    renderPreviewTypeLegend: renderLegend, reportPreviewError: reportError,
+    stateFingerprint: fingerprint, currentDataHash: dataVersion, verifyLoadedDataVersion: verifyVersion,
+    renderConversation: () => {}, setStatus
+  });
+  let controller;
+  controller = createProposalPreviewController({
+    previewDialog: dialog, proposalPreview: preview, getBridge: () => null, renderConversation: () => {},
+    setStatus, reportPreviewError: reportError,
+    applyLegacyProposal: async () => {
+      const result = await preview.applyCurrentProposal();
+      if (result) { setStatus('変更案を適用しました。'); onApplied?.(result); }
+    }
+  });
+  return Object.freeze({
+    async show(items) {
+      conversation.items = items;
+      const hash = await dataVersion();
+      items.forEach((item) => { item.baseDataHash ||= hash; });
+      await preview.showPreview(items[0]);
+      dialog.showModal();
+    },
+    getCurrentDataHash: dataVersion,
+    clear() { preview.clear(); conversation.items = []; },
+    close: () => controller.closePreview()
+  });
+}
