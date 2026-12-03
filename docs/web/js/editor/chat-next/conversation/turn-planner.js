@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261203-initial-plan-reply-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261203-structure-mode-v1';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 
@@ -27,6 +27,8 @@ export function buildTurnInput({ message, conversationState, uiSnapshot }) {
     activeWork: activeWork ? {
       objective: typeof activeWork.objective === 'string' ? activeWork.objective.slice(0, 1000) : '',
       policy: typeof activeWork.policy === 'string' ? activeWork.policy.slice(0, 1500) : '',
+      structureMode: activeWork.structureMode || 'existing',
+      reorganizationStyle: activeWork.reorganizationStyle || 'not_applicable',
       status: typeof activeWork.status === 'string' ? activeWork.status : ''
     } : null,
     pendingInteraction: pending ? {

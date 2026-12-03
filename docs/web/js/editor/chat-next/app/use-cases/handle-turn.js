@@ -59,6 +59,7 @@ export function createHandleTurn({
       && selectedMoveOperations.length > 0
       && selectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
       && /選択/u.test(message)
+      && !/再編|再設計|組み直/u.test(message)
       && /移動|移し|移す|移せ/u.test(message);
     const selectionAwarePlan = selectedHierarchyMoveRequest ? {
       ...routedPlan,
@@ -87,18 +88,30 @@ export function createHandleTurn({
       },
       scopeNeeds: { ...routedPlan.scopeNeeds, changeBeyondSelection: false }
     } : routedPlan;
+    const asksForReorganization = /再編|再設計|組み直/u.test(message);
+    const ordinaryMoveRequest = /移動|移し|移す|移せ/u.test(message) && !asksForReorganization;
+    const structureAwarePlan = asksForReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+      ? { ...selectionAwarePlan, structureMode: 'design', reorganizationStyle: 'rebuild_subclasses' }
+      : ordinaryMoveRequest && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+        ? {
+          ...selectionAwarePlan,
+          structureMode: 'existing',
+          reorganizationStyle: 'targeted_adjustment',
+          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) =>
+            ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation))
+        }
+        : selectionAwarePlan;
     // A broad subclass-reorganization request authorizes drafting common structural
     // options for preview. It does not authorize applying them; the editor scope,
     // proposal validator, and explicit preview approval still gate every change.
-    const reorganizationOperations = ['move_target_class', 'move_middle_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
-    const structuralMoveRequest = selectionAwarePlan?.turnDisposition === 'start_work'
-      && selectionAwarePlan.changeOperations?.some((operation) => ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation));
-    const plannedWork = selectionAwarePlan?.turnDisposition === 'start_work'
-      && Array.isArray(selectionAwarePlan.changeOperations)
-      && selectionAwarePlan.changeOperations.length === 0
-      && selectionAwarePlan.reorganizationStyle === 'rebuild_subclasses'
-      ? { ...selectionAwarePlan, changeOperations: reorganizationOperations }
-      : selectionAwarePlan;
+    const reorganizationOperations = ['move_target_class', 'move_middle_class', 'move_top_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
+    const structuralMoveRequest = structureAwarePlan?.turnDisposition === 'start_work'
+      && structureAwarePlan.changeOperations?.some((operation) => ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation));
+    const plannedWork = structureAwarePlan?.turnDisposition === 'start_work'
+      && Array.isArray(structureAwarePlan.changeOperations)
+      && structureAwarePlan.structureMode === 'design'
+      ? { ...structureAwarePlan, changeOperations: [...new Set([...structureAwarePlan.changeOperations, ...reorganizationOperations])] }
+      : structureAwarePlan;
     const plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
       ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
       : plannedWork;

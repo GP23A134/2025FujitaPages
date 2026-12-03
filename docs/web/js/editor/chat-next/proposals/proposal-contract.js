@@ -75,11 +75,34 @@ function toEditorOperation(operation, byId, temporaryIds, targetRenameEnabled) {
   throw new Error('未対応の提案操作です。');
 }
 
-export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null }) {
+export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null, structureMode = 'existing' }) {
   const errors = [];
   const scopeRequests = new Map();
   if (!record(response) || !only(response, ['message', 'proposals', 'alternativeGroups'])) throw new Error('変更案の応答形式が不正です。');
   if (!nonempty(response.message) || !Array.isArray(response.proposals) || !Array.isArray(response.alternativeGroups)) throw new Error('変更案の必須項目がありません。');
+  if (structureMode === 'design') {
+    const proposalByDestination = new Map();
+    for (const proposal of response.proposals) {
+      const operations = Array.isArray(proposal?.operations) ? proposal.operations : [];
+      const additions = operations.filter((operation) => ['add_top_class', 'add_middle_class'].includes(operation?.type));
+      const moves = operations.filter((operation) => typeof operation?.type === 'string' && operation.type.startsWith('move_'));
+      if (additions.length > 1) throw new Error('再編案では、追加クラス1件ごとに提案を分けてください。');
+      const destinations = new Set(moves.map((operation) => operation.newParent?.kind === 'existing_class'
+        ? `existing:${operation.newParent.classId}`
+        : operation.newParent?.kind === 'temporary_class' ? `temporary:${operation.newParent.tempId}` : 'invalid'));
+      if (destinations.size > 1) throw new Error('再編案では、移動先の親クラスごとに提案を分けてください。');
+      if (additions.length) {
+        const addedDestination = `temporary:${additions[0].tempId}`;
+        if (!moves.length || destinations.size !== 1 || !destinations.has(addedDestination)) {
+          throw new Error('追加クラスの提案には、そのクラスを移動先にする移動操作をまとめてください。');
+        }
+      }
+      const destination = destinations.values().next().value;
+      if (!destination) continue;
+      if (proposalByDestination.has(destination)) throw new Error('同じ親クラスへの移動は1つの提案にまとめてください。');
+      proposalByDestination.set(destination, proposal?.id || '(提案ID未指定)');
+    }
+  }
   const state = editor.getState();
   const byId = new Map(state.classes.map((item) => [item.id, item]));
   const baseFingerprint = JSON.stringify({ classes: state.classes, relations: state.relations });

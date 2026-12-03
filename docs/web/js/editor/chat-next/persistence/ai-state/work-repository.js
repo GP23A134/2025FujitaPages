@@ -50,6 +50,9 @@ function normalizeWork(record) {
     conversationId: record.conversationId,
     objective: safeText(record.objective, 1200),
     policy: safeText(record.policy, 2400),
+    structureMode: ['existing', 'design'].includes(record.structureMode) ? record.structureMode : 'existing',
+    reorganizationStyle: ['not_applicable', 'undetermined', 'targeted_adjustment', 'rebuild_subclasses'].includes(record.reorganizationStyle)
+      ? record.reorganizationStyle : 'not_applicable',
     requestedOperations: Array.isArray(record.requestedOperations)
       ? [...new Set(record.requestedOperations.filter((item) => CHANGE_OPERATIONS.includes(item)))] : [],
     effectiveOperations: Array.isArray(record.effectiveOperations)

@@ -23,6 +23,8 @@ export function createConversationStateReader({ conversationRepository, workRepo
       activeWork: activeWork ? {
         objective: activeWork.objective,
         policy: activeWork.policy,
+        structureMode: activeWork.structureMode,
+        reorganizationStyle: activeWork.reorganizationStyle,
         status: activeWork.status,
         requestedOperations: activeWork.requestedOperations,
         effectiveOperations: activeWork.effectiveOperations,

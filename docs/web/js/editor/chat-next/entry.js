@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-selected-level-moves-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-structure-mode-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-preserve-clarification-scope-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-parent-grouped-reorg-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v2';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-inline-proposal-v2';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';

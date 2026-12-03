@@ -1,6 +1,6 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-proposal-user-text-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-bounded-proposals-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-parent-grouped-reorg-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-single-repair-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-complete-scope-retrieval-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
@@ -142,11 +142,19 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
     const config = getApiRequestConfig();
     const scopedTools = createReadTools(editorContext, snapshot);
+    const structureMode = work.structureMode || plan.structureMode || 'existing';
+    const reorganizationStyle = work.reorganizationStyle || plan.reorganizationStyle || 'not_applicable';
+    const structureInstructions = structureMode === 'design'
+      ? '再編モードです。現在の構成をそのまま前提にせず、依頼範囲に合う新しい構成を設計してください。提案は移動先の親クラスごとに分け、1提案につき移動先の親クラスを1つだけ扱ってください。同じ親クラスへ移動する対象は1提案にまとめてください。新しい中間クラスが必要なら、そのクラスの追加と、その配下へ移す対象の移動を同じ提案に含めてください。追加クラスが複数必要なら追加クラスごとに別の提案に分けてください。既存クラスを使う方が適切な部分は再利用できます。'
+      : '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。';
     const proposalInput = [
       { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}` },
       { role: 'user', content: JSON.stringify({
         objective: work.objective,
         policy: work.policy,
+        structureMode,
+        reorganizationStyle,
+        structureInstructions,
         clarificationHistory: (workContext.clarificationHistory || []).slice(-12).map(({ role, text }) => ({
           role: role === 'assistant' ? 'assistant' : 'user',
           text: String(text || '').slice(0, 1600)
@@ -185,6 +193,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,
             allowedOperations: plan.effectiveOperations,
+            structureMode,
             targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
             dataVersion: snapshot.dataVersion
           });
