@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-core-controls-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-hierarchy-contract-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
-import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-editor-context-fix-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-core-controls-v1';
+import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-hierarchy-contract-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-hierarchy-contract-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
@@ -62,7 +62,7 @@ function appendMessage(role, text) {
 
 function showResult(result) {
   if (result?.status === 'responded') return result.message;
-  if (result?.status === 'needs_clarification') return result.questions.map((item) => typeof item === 'string' ? item : item.question || JSON.stringify(item)).join('\n');
+  if (result?.status === 'needs_clarification') return result.questions.map((item) => typeof item === 'string' ? item : item.text || item.question || JSON.stringify(item)).join('\n');
   if (result?.status === 'unsupported') return `この相談はまだ扱えません。${(result.unsupportedParts || []).join('、')}`;
   if (result?.status === 'scope_blocked') return '変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。';
   if (result?.status === 'awaiting_user') return result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。';
@@ -174,6 +174,11 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   if (followupQuestions?.length) {
     void questionView.ask(followupQuestions).then((answers) => {
       if (!answers?.length) return;
+      const acceptsParentReference = answers.some((answer) => {
+        const question = followupQuestions.find((item) => item.id === answer.questionId);
+        return /親クラス|上位・中間クラス/u.test(question?.text || '') && /はい|参照する|含める/u.test(answer.text || '');
+      });
+      if (acceptsParentReference && fullGraphScope.getAttribute('aria-checked') !== 'true') fullGraphScope.click();
       if (answers.some((answer) => answer.optionId === 'enable-hierarchy-reference')
         && fullGraphScope.getAttribute('aria-checked') !== 'true') fullGraphScope.click();
       const answerText = answers.map((answer) => {
@@ -238,7 +243,8 @@ async function start() {
       const scopeSnapshot = editorContext.createSnapshot({
         message, selectedIds: savedScope.editableIds,
         referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
-          || savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
+          || savedScope.referenceHierarchy === true
+          || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
       });
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
@@ -268,7 +274,8 @@ async function start() {
         scopeSnapshot = editorContext.createSnapshot({
           selectedIds: savedScope.editableIds,
           referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
-            || savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
+            || savedScope.referenceHierarchy === true
+            || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
         });
       }
       if (!scopeSnapshot?.editableIds?.length || plan.scopeNeeds?.changeBeyondSelection) return [];
@@ -282,7 +289,8 @@ async function start() {
           const scopeSnapshot = editorContext.createSnapshot({
             selectedIds: savedScope.editableIds,
             referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
-              || savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
+              || savedScope.referenceHierarchy === true
+              || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
           });
           return {
             conversationId: conversationState.id,

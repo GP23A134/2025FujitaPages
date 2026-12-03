@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-hierarchy-contract-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js';
 import { validateProposalResponse } from '../proposals/proposal-contract.js';
 
@@ -34,8 +34,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return { status: 'responded', message: '個別インスタンスの内容は安全な画面APIから取得できないため回答できません。クラス名や階層についてなら回答できます。' };
     }
     if (!expandedScopeSnapshot
-      && (plan.dataNeeds.hierarchyIndex || plan.dataNeeds.parentContext !== 'none'
-        || plan.scopeNeeds?.referenceBeyondSelection)) {
+      && (plan.dataNeeds.hierarchyIndex || plan.scopeNeeds?.referenceBeyondSelection)) {
       return { status: 'responded', message: '選択範囲外の階層を参照する必要があります。上位・中間クラスの参照スイッチをONにするか、対象クラスを選択して依頼してください。' };
     }
     const responseScope = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.parentContext !== 'none'

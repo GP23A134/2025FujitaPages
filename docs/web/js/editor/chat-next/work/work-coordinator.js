@@ -27,6 +27,23 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
     return run(work, { message, plan, workContext, signal });
   }
 
+  async function awaitUser({ conversationId, plan, workContext, pendingInteraction, requestedOperations, effectiveOperations }) {
+    const work = await workRepository.create({
+      conversationId,
+      objective: plan.executionBrief.objective,
+      policy: plan.summary,
+      requestedOperations,
+      effectiveOperations,
+      scope: workContext.scope || null,
+      status: 'awaiting_user',
+      pendingInteraction,
+      createdAt: now(),
+      updatedAt: now()
+    });
+    if (!work || typeof work.id !== 'string' || !work.id) throw new Error('確認待ち作業を保存できませんでした。');
+    return work;
+  }
+
   async function run(work, input) {
     const started = await workRepository.update({ id: work.id, patch: {
       status: 'running',
@@ -61,5 +78,5 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
     }
   }
 
-  return Object.freeze({ startWork, continueWork });
+  return Object.freeze({ startWork, continueWork, awaitUser });
 }

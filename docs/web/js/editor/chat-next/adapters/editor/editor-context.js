@@ -32,27 +32,21 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     const editableIds = targetResolution.selectedIds;
     const classesById = new Map(state.classes.map((item) => [item.id, item]));
     const parentByChild = new Map(state.relations.map(({ child, parent }) => [child, parent]));
-    const childrenByParent = new Map();
-    state.relations.forEach(({ child, parent }) => {
-      if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
-      childrenByParent.get(parent).push(child);
-    });
     const referenceIds = new Set(editableIds);
+    // Always include the current ancestor path as read-only context. The switch
+    // controls additional destination candidates, not access to the edit target.
+    editableIds.forEach((id) => {
+      let current = id;
+      const seen = new Set();
+      while (parentByChild.has(current) && !seen.has(current)) {
+        seen.add(current);
+        current = parentByChild.get(current);
+        referenceIds.add(current);
+      }
+    });
     if (referenceHierarchy) {
       state.classes.filter((item) => item.type === 'top' || item.type === 'middle')
         .forEach((item) => referenceIds.add(item.id));
-      editableIds.forEach((id) => {
-        let current = id;
-        const seen = new Set();
-        while (parentByChild.has(current) && !seen.has(current)) {
-          seen.add(current);
-          const parentId = parentByChild.get(current);
-          referenceIds.add(parentId);
-          (childrenByParent.get(parentId) || []).forEach((siblingId) => referenceIds.add(siblingId));
-          current = parentId;
-        }
-        (childrenByParent.get(id) || []).forEach((childId) => referenceIds.add(childId));
-      });
     }
 
     const orderedIds = state.classes.map((item) => item.id).filter((id) => referenceIds.has(id));
@@ -64,7 +58,9 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         id: opaqueIdByLocalId.get(id),
         type: item.type,
         label: item.label,
-        ...(referenceHierarchy && parentByChild.has(id) ? { parentId: opaqueIdByLocalId.get(parentByChild.get(id)) || null } : {}),
+        access: editableIds.includes(id) ? 'editable' : 'reference_only',
+        ...(parentByChild.has(id) && referenceIds.has(parentByChild.get(id))
+          ? { parentId: opaqueIdByLocalId.get(parentByChild.get(id)) } : {}),
         ...(Number.isFinite(state.counts?.[id]) ? { descendantTargetCount: state.counts[id] } : {})
       };
     });
@@ -85,9 +81,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
       selectedClasses: Object.freeze(editableIds.map((id) => classesById.get(id)).filter(Boolean)),
       referenceClasses: Object.freeze(orderedIds.map((id) => classesById.get(id)).filter(Boolean)),
       context: Object.freeze({
-        selectedClasses: editableIds.map((id) => classesById.get(id)).filter(Boolean)
-          .map((item) => ({ id: opaqueIdByLocalId.get(item.id), type: item.type, label: item.label })),
-        referenceClasses: contextClasses,
+        classes: contextClasses,
         relations: relationContext,
         editableIds: editableOpaqueIds,
         referenceIds: referenceOpaqueIds,
@@ -100,6 +94,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         rootIds: Object.freeze(editableIds),
         editableIds: Object.freeze(editableIds),
         referenceIds: Object.freeze([...referenceIds]),
+        referenceHierarchy: referenceHierarchy === true,
         dataVersion,
         stateSignature: signatureFor(fingerprint)
       })

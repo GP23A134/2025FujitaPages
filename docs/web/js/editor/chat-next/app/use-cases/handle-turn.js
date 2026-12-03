@@ -25,25 +25,79 @@ export function createHandleTurn({
 
     const conversationState = await getConversationState({ conversationId });
     const receivedPlan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const pendingQuestion = String(conversationState.pendingInteraction?.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+    const normalizedMessage = message.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+    const quotesPendingQuestion = pendingQuestion.length > 0 && normalizedMessage.includes(pendingQuestion);
+    const answeredPendingQuestion = conversationState.activeWork?.status === 'awaiting_user'
+      && conversationState.pendingInteraction
+      && receivedPlan?.turnDisposition !== 'answer_pending'
+      && (quotesPendingQuestion || (receivedPlan?.turnDisposition === 'respond'
+        && Array.isArray(receivedPlan.changeOperations) && receivedPlan.changeOperations.length > 0));
+    const routedPlan = answeredPendingQuestion
+      ? {
+        ...receivedPlan,
+        turnDisposition: 'answer_pending',
+        status: 'ready',
+        taskType: 'change',
+        changeOperations: [],
+        questions: [],
+        unsupportedParts: []
+      }
+      : receivedPlan;
     // A broad subclass-reorganization request authorizes drafting common structural
     // options for preview. It does not authorize applying them; the editor scope,
     // proposal validator, and explicit preview approval still gate every change.
     const reorganizationOperations = ['move_target_class', 'move_middle_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
-    const plan = receivedPlan?.turnDisposition === 'start_work'
-      && receivedPlan?.status !== 'needs_clarification'
-      && Array.isArray(receivedPlan.changeOperations)
-      && receivedPlan.changeOperations.length === 0
-      && receivedPlan.reorganizationStyle === 'rebuild_subclasses'
-      ? { ...receivedPlan, changeOperations: reorganizationOperations }
-      : receivedPlan;
+    const missingMoveOperation = routedPlan?.turnDisposition === 'start_work'
+      && Array.isArray(routedPlan.changeOperations) && routedPlan.changeOperations.length === 0
+      && /移動案|移動先/u.test(message);
+    const plan = routedPlan?.turnDisposition === 'start_work'
+      && Array.isArray(routedPlan.changeOperations)
+      && routedPlan.changeOperations.length === 0
+      && (routedPlan.reorganizationStyle === 'rebuild_subclasses' || missingMoveOperation)
+      ? { ...routedPlan, changeOperations: routedPlan.reorganizationStyle === 'rebuild_subclasses'
+        ? reorganizationOperations : ['move_target_class'] }
+      : routedPlan;
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
 
-    if (plan.status === 'needs_clarification') {
-      return { status: 'needs_clarification', questions: plan.questions, plan };
-    }
     if (plan.status === 'unsupported') {
       return { status: 'unsupported', unsupportedParts: plan.unsupportedParts, plan };
+    }
+    if (plan.status === 'needs_clarification') {
+      if (plan.turnDisposition === 'start_work' && plan.changeOperations.length > 0) {
+        const requestedOperations = [...new Set(plan.changeOperations)];
+        const effectiveOperations = await authorizeRequestedOperations({ conversationState, plan, requestedOperations, uiSnapshot });
+        if (!Array.isArray(effectiveOperations)) throw new TypeError('操作許可判定は操作配列を返す必要があります。');
+        const uniqueEffectiveOperations = [...new Set(effectiveOperations)];
+        if (uniqueEffectiveOperations.some((operation) => !requestedOperations.includes(operation))) {
+          throw new Error('許可判定が依頼されていない操作を追加しました。');
+        }
+        if (!uniqueEffectiveOperations.length) return { status: 'scope_blocked', requestedOperations, blockedOperations: requestedOperations, plan };
+        const executablePlan = Object.freeze({
+          ...plan,
+          requestedOperations: Object.freeze(requestedOperations),
+          effectiveOperations: Object.freeze(uniqueEffectiveOperations),
+          blockedOperations: Object.freeze(requestedOperations.filter((operation) => !uniqueEffectiveOperations.includes(operation)))
+        });
+        const workContext = await createWorkContext({ conversationState, plan: executablePlan, uiSnapshot });
+        const question = plan.questions[0];
+        const pendingInteraction = {
+          id: question.id,
+          question: question.text,
+          options: (question.options || []).map((option) => option.label)
+        };
+        const work = await invoke(workCoordinator, 'awaitUser', {
+          conversationId,
+          plan: executablePlan,
+          workContext,
+          pendingInteraction,
+          requestedOperations,
+          effectiveOperations: uniqueEffectiveOperations
+        });
+        return { status: 'awaiting_user', pendingInteraction, workId: work.id, plan };
+      }
+      return { status: 'needs_clarification', questions: plan.questions, plan };
     }
 
     if (plan.turnDisposition === 'respond') {

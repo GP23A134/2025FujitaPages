@@ -24,6 +24,7 @@ function normalizeWork(record) {
       rootIds: safeIds(record.scope.rootIds),
       editableIds: safeIds(record.scope.editableIds),
       referenceIds: safeIds(record.scope.referenceIds),
+      referenceHierarchy: typeof record.scope.referenceHierarchy === 'boolean' ? record.scope.referenceHierarchy : null,
       dataVersion: safeText(record.scope.dataVersion, 256),
       stateSignature: safeText(record.scope.stateSignature, 64)
     } : null,

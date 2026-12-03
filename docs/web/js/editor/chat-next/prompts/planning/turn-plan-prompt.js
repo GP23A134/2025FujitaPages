@@ -8,6 +8,11 @@ export const TURN_PLAN_SYSTEM_PROMPT = `あなたはクラス編集チャット�
 - continue_work: 進行中の作業への追加指示、回答、修正。
 - start_work: 新しい変更目的。
 
+保留中の確認への回答:
+- activeWork.statusがawaiting_userでpendingInteractionがある場合、利用者がその質問への回答・選択を返した発言はanswer_pendingにします。changeOperationsは空配列にし、保留中の作業を再開してください。回答文に変更の希望が含まれていても、新しいstart_workやrespondへ分岐せず、既存作業への回答として扱います。
+- pendingInteractionと無関係な新しい依頼だと明確な場合だけ、保留中作業への回答として扱いません。
+- pendingInteractionがない場合はanswer_pendingを返してはいけません。直前の質問が作業開始前の確認であれば、relevantMessagesと今回の回答を合わせて元の依頼を続ける計画を返します。
+
 変更案の扱い:
 - 利用者が選択中クラスの「移動案」「分類先の見直し」「変更案をプレビュー」など、具体的な編集案の作成を求めた場合は、文章だけで案を返さず変更作業として扱います。新しい依頼ならturnDispositionをstart_work、changeOperationsに要求された操作（移動案なら該当するmove操作）を設定します。作業中の追加依頼ならcontinue_workにします。
 - 「プレビューにとどめる」「案を示す」依頼は提案を作る許可であり、データを適用する許可ではありません。提案生成後は既存の変更プレビューへ渡し、利用者が明示的に適用するまで編集データを変更しません。
@@ -19,4 +24,4 @@ export const TURN_PLAN_SYSTEM_PROMPT = `あなたはクラス編集チャット�
 
 結果を大きく左右する情報が不足する場合だけstatusをneeds_clarificationにし、questionsへ必要な確認を記載します。対応できない部分はunsupportedPartsで理由を示し、対応可能な部分を不必要に捨てません。曖昧でも安全に提案できる場合は質問せず進めてください。
 
-クラス名・ID・階層・件数などは会話から推測せず、dataNeedsで必要な取得を指定します。会話履歴は利用者の意図・合意・進捗にだけ使い、現在のクラスデータの根拠にしません。出力は指定されたJSONスキーマに従ってください。`;
+クラス名・ID・階層・件数などは会話から推測せず、dataNeedsで必要な取得を指定します。会話履歴は利用者の意図・合意・進捗にだけ使い、現在のクラスデータの根拠にしません。scopeContextがある場合、classesは今回の限定されたクラス一覧で、accessがeditableのものだけが変更対象、reference_onlyは読み取り専用です。referenceHierarchyがfalseでも選択クラスの現在の親階層が含まれます。trueの場合は追加の上位・中間クラスを移動先候補として参照できます。出力は指定されたJSONスキーマに従ってください。`;
