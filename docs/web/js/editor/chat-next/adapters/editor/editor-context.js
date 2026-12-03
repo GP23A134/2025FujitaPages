@@ -127,10 +127,14 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     });
   }
 
+  function getFingerprint() {
+    return JSON.stringify(stableClassState(editor.getState()));
+  }
+
   return Object.freeze({
     editor,
     createSnapshot,
-    getFingerprint: () => JSON.stringify(stableClassState(editor.getState())),
+    getFingerprint,
     retrieveForPlan({ plan, uiSnapshot, message }) {
       const base = uiSnapshot?.scopeSnapshot;
       if (!base) return { ...uiSnapshot, retrievalVerification: { status: 'unavailable' } };

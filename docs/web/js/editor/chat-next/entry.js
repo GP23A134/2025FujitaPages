@@ -1,11 +1,12 @@
 import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-session-chat-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
-import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-token-control-v1';
+import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-agent-loop-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
+import { createErrorReporter } from './diagnostics/error-reporter.js';
 
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -22,8 +23,11 @@ const settingsStatus = $('#ai-settings-status');
 const modelDescription = $('#ai-model-description');
 const testConnectionButton = $('#ai-test-connection');
 const interactionDock = $('#assistant-interaction-dock');
-const assistantErrorNotice = $('#assistant-error-notice');
-const assistantErrorMessage = $('#assistant-error-notice-message');
+const errorReporter = createErrorReporter({
+  notice: $('#assistant-error-notice'),
+  messageElement: $('#assistant-error-notice-message'),
+  closeButton: $('#assistant-error-notice-close')
+});
 let runtime;
 let composer;
 let conversation;
@@ -35,12 +39,6 @@ let capabilities;
 let previewHost;
 let questionView;
 let usageSummary;
-
-function reportErrorNotice(error) {
-  if (!assistantErrorNotice || !assistantErrorMessage || error?.name === 'AbortError') return;
-  assistantErrorMessage.textContent = error?.message || String(error || 'チャットでエラーが発生しました。');
-  assistantErrorNotice.hidden = false;
-}
 
 function serializeProposalCheckpoint(item) {
   return {
@@ -86,11 +84,6 @@ function attachBatchCheckpoint(proposals, workId) {
     };
   });
 }
-
-$('#assistant-error-notice-close')?.addEventListener('click', () => {
-  assistantErrorNotice.hidden = true;
-  assistantErrorMessage.textContent = '';
-});
 
 function appendMessage(role, text) {
   const article = document.createElement('article');
@@ -204,11 +197,15 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       button.className = 'search-button';
       button.textContent = `変更案のプレビューを再表示（${result.proposals.length}件）`;
       button.addEventListener('click', () => {
-        void previewHost.show(result.proposals).catch((error) => { status.textContent = error.message || 'プレビューを開けませんでした。'; });
+        void previewHost.show(result.proposals).catch((error) => {
+          status.textContent = error.message || 'プレビューを開けませんでした。';
+          errorReporter.report(error, 'AIチャット プレビュー');
+        });
       });
       messages.lastElementChild?.querySelector('.ai-message-body')?.append(button);
       void previewHost.show(result.proposals).catch((error) => {
         status.textContent = error.message || 'プレビューを開けませんでした。';
+        errorReporter.report(error, 'AIチャット プレビュー');
       });
     }
     await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'assistant', text: answer });
@@ -217,7 +214,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   } catch (error) {
     if (error?.name !== 'AbortError') {
       status.textContent = error?.message || 'AIへの送信に失敗しました。';
-      reportErrorNotice(error);
+      errorReporter.report(error, 'AIチャット 送信');
     }
   } finally {
     activeController = null;
@@ -241,7 +238,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         return `${question?.text || '確認事項'}\n回答: ${answer.text}`;
       }).join('\n\n');
       void sendMessage(answerText, { showUserMessage: false });
-    }).catch(reportErrorNotice);
+    }).catch((error) => errorReporter.report(error, 'AIチャット 確認質問'));
   }
 }
 
@@ -495,6 +492,7 @@ async function start() {
     } catch (error) {
       settingsStatus.textContent = `接続を確認できませんでした: ${(error?.message || '通信エラー').slice(0, 300)}`;
       settingsStatus.classList.add('is-error');
+      errorReporter.report(error, 'AIチャット API接続確認');
     } finally {
       updateApiGuidance();
     }
@@ -508,7 +506,7 @@ async function start() {
 function showError(error) {
   status.textContent = error?.message || 'チャットを初期化できませんでした。';
   status.classList.add('is-error');
-  reportErrorNotice(error);
+  errorReporter.report(error, 'AIチャット 初期化');
 }
 
 start().catch(showError);
