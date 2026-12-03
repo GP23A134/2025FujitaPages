@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-hierarchy-contract-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-instance-data-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js';
 import { validateProposalResponse } from '../proposals/proposal-contract.js';
 
@@ -57,7 +57,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     if (!snapshot?.editableIds?.length) return { status: 'awaiting_user', pendingInteraction: { question: '変更対象を選択してから、もう一度依頼してください。', options: [] } };
     if (plan.scopeNeeds?.changeBeyondSelection) return { status: 'awaiting_user', pendingInteraction: { question: '選択範囲を超える変更が必要です。対象を選び直して、範囲を明示して依頼してください。', options: [] } };
     if (plan.scopeNeeds?.referenceBeyondSelection && !snapshot.context.referenceHierarchy) return { status: 'awaiting_user', pendingInteraction: { question: '選択範囲外のクラス参照が必要です。上位・中間クラスの参照スイッチをONにしてから依頼してください。', options: [] } };
-    if (plan.dataNeeds?.instanceContext === 'instance_content') return { status: 'awaiting_user', pendingInteraction: { question: '個別インスタンスの内容を必要とする操作は現在扱えません。', options: [] } };
+    if (plan.dataNeeds?.instanceContext === 'instance_content') return {
+      status: 'unsupported',
+      unsupportedParts: ['個別インスタンスの内容を必要とする操作は現在扱えません。クラス階層の構造変更案は、個別インスタンス情報なしで作成してください。']
+    };
     if (editorContext.getFingerprint() !== snapshot.fingerprint) {
       return { status: 'stale', checkpoint: { scope: work.scope || null } };
     }

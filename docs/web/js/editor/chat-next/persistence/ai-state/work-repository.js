@@ -2,7 +2,7 @@ import { CHANGE_OPERATIONS } from '../../conversation/turn-plan.js';
 import { createRecordId } from '../ids.js';
 
 const STORAGE_KEY = 'classEditorChatNextWorkState-v1';
-const STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'completed', 'interrupted', 'stale', 'failed']);
+const STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'unsupported', 'completed', 'interrupted', 'stale', 'failed']);
 const safeText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const safeIds = (value) => Array.isArray(value)
   ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))].slice(0, 500) : [];

@@ -51,13 +51,18 @@ export function createHandleTurn({
     const missingMoveOperation = routedPlan?.turnDisposition === 'start_work'
       && Array.isArray(routedPlan.changeOperations) && routedPlan.changeOperations.length === 0
       && /移動案|移動先/u.test(message);
-    const plan = routedPlan?.turnDisposition === 'start_work'
+    const structuralMoveRequest = /移動案|クラス.{0,8}移動/u.test(message)
+      && (routedPlan?.changeOperations?.includes('move_target_class') || missingMoveOperation);
+    const plannedWork = routedPlan?.turnDisposition === 'start_work'
       && Array.isArray(routedPlan.changeOperations)
       && routedPlan.changeOperations.length === 0
       && (routedPlan.reorganizationStyle === 'rebuild_subclasses' || missingMoveOperation)
       ? { ...routedPlan, changeOperations: routedPlan.reorganizationStyle === 'rebuild_subclasses'
         ? reorganizationOperations : ['move_target_class'] }
       : routedPlan;
+    const plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
+      ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
+      : plannedWork;
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
 
