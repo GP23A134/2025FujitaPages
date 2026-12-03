@@ -40,7 +40,7 @@ function wait(ms, signal, sleepImpl) {
   });
 }
 
-export function createOpenAIClient({ fetchImpl = fetch, sleepImpl = null, random = Math.random, maxRetries = DEFAULT_MAX_RETRIES } = {}) {
+export function createOpenAIClient({ fetchImpl = fetch, sleepImpl = null, random = Math.random, maxRetries = DEFAULT_MAX_RETRIES, onUsage = null } = {}) {
   async function request({ apiKey, model, input, textFormat, tools, maxOutputTokens, signal, onRetry, beforeRetry }) {
     if (typeof apiKey !== 'string' || !apiKey.trim()) throw new TypeError('OpenAI APIキーを入力してください。');
     if (typeof model !== 'string' || !model.trim()) throw new TypeError('AIモデルを選択してください。');
@@ -60,7 +60,10 @@ export function createOpenAIClient({ fetchImpl = fetch, sleepImpl = null, random
           signal
         });
         const body = await response.json().catch(() => ({}));
-        if (response.ok) return body;
+        if (response.ok) {
+          try { onUsage?.({ model, usage: body?.usage || null }); } catch { /* Usage display must not interrupt a successful response. */ }
+          return body;
+        }
         const message = body?.error?.message || `OpenAI APIへの接続に失敗しました（HTTP ${response.status}）。`;
         const error = new Error(message);
         error.status = response.status;

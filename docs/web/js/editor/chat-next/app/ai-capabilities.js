@@ -52,7 +52,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     return { status: 'responded', message: requireText(response) };
   }
 
-  async function buildProposal({ work, plan, signal, workContext }) {
+  async function buildProposal({ work, plan, message, signal, workContext }) {
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
     const snapshot = workContext.expandedScopeSnapshot || workContext.scopeSnapshot;
     if (!snapshot?.editableIds?.length) return { status: 'awaiting_user', pendingInteraction: { question: '変更対象を選択してから、もう一度依頼してください。', options: [] } };
@@ -67,7 +67,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       apiKey: config.apiKey, model: config.model, signal,
       input: [
         { role: 'system', content: PROPOSAL_SYSTEM_PROMPT },
-        { role: 'user', content: JSON.stringify({ objective: work.objective, policy: work.policy, operationTypes: plan.effectiveOperations, scope: snapshot.context }) }
+        { role: 'user', content: JSON.stringify({ objective: work.objective, policy: work.policy, latestUserResponse: message || '', operationTypes: plan.effectiveOperations, scope: snapshot.context }) }
       ],
       textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
       maxOutputTokens: 12000

@@ -151,7 +151,6 @@
               </div>
               <div class="held-panel-header-actions">
                 <div class="ai-history-anchor" hidden>
-                  <button type="button" id="ai-chat-settings" class="held-panel-icon-button ai-history-button" aria-label="AIチャット設定" title="AIチャット設定">設定</button>
                   <button type="button" id="ai-show-history" class="held-panel-icon-button ai-history-button" aria-expanded="false" aria-controls="ai-history-popover" title="過去の相談">履歴</button>
                   <div id="ai-history-popover" class="ai-history-popover" hidden>
                     <h3>過去の相談</h3>
@@ -199,7 +198,7 @@
               <div id="assistant-interaction-dock" class="assistant-interaction-dock" aria-label="確認事項・範囲追加の操作" hidden></div>
               <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
               <div id="assistant-results" class="assistant-results" aria-live="polite"></div>
-              <p id="ai-key-guidance" class="ai-key-guidance">AIチャットを使うにはOpenAI APIキーが必要です。AIチャット設定でキーを入力してください。キーは保存されず、このページを閉じると消去されます。<button type="button" id="ai-open-settings" class="ai-settings-inline-link">AIチャット設定を開く</button></p>
+              <p id="ai-key-guidance" class="ai-key-guidance">AIチャットを使うには<a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI PlatformでAPIキーを作成</a>し、AIチャット設定に入力してください。キーは保存されず、このページを閉じると消去されます。<button type="button" id="ai-open-settings" class="ai-settings-inline-link">AIチャット設定を開く</button></p>
               <p id="ai-usage-summary" class="ai-usage-summary" aria-live="polite"><span class="ai-usage-label">合計</span><strong class="ai-usage-cost">$0.000000</strong><span class="ai-usage-detail">入力 0 / 出力 0 tokens</span><span class="ai-usage-requests">送信 0回</span></p>
               <div id="assistant-error-notice" class="assistant-error-notice" role="alert" aria-live="assertive" aria-atomic="true" hidden>
                 <span id="assistant-error-notice-message" class="assistant-error-notice-message"></span>
@@ -219,6 +218,7 @@
                     </div>
                     <div class="ai-chat-composer-submit">
                       <span id="ai-current-model" class="ai-current-model" aria-live="polite">モデルを読み込み中</span>
+                      <button type="button" id="ai-chat-settings" class="held-panel-icon-button ai-history-button" aria-label="AIチャット設定" title="AIチャット設定">設定</button>
                       <button id="ai-send" type="submit" class="search-button" aria-label="送信" title="送信">↑</button>
                     </div>
                   </div>
@@ -537,6 +537,6 @@
     <!-- ダイアログDOMの後に、データ読み込みとAIチャットを初期化する。 -->
     <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2"></script>
     <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module"></script>
-    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261203-chat-next-ui-v1" data-app-type="module"></script>
+    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261203-chat-next-core-controls-v1" data-app-type="module"></script>
   </body>
 </html>

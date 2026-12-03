@@ -1,9 +1,11 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-core-controls-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
-import { createEditorContext } from './adapters/editor/editor-context.js';
-import { createAiCapabilities } from './app/ai-capabilities.js';
+import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-editor-context-fix-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-core-controls-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js';
+import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
+import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -17,6 +19,9 @@ const keyGuidance = $('#ai-key-guidance');
 const settingsStatus = $('#ai-settings-status');
 const modelDescription = $('#ai-model-description');
 const testConnectionButton = $('#ai-test-connection');
+const interactionDock = $('#assistant-interaction-dock');
+const assistantErrorNotice = $('#assistant-error-notice');
+const assistantErrorMessage = $('#assistant-error-notice-message');
 let runtime;
 let composer;
 let conversation;
@@ -26,6 +31,19 @@ let activeRequestText = '';
 let editorContext;
 let capabilities;
 let previewHost;
+let questionView;
+let usageSummary;
+
+function reportErrorNotice(error) {
+  if (!assistantErrorNotice || !assistantErrorMessage || error?.name === 'AbortError') return;
+  assistantErrorMessage.textContent = error?.message || String(error || 'チャットでエラーが発生しました。');
+  assistantErrorNotice.hidden = false;
+}
+
+$('#assistant-error-notice-close')?.addEventListener('click', () => {
+  assistantErrorNotice.hidden = true;
+  assistantErrorMessage.textContent = '';
+});
 
 function appendMessage(role, text) {
   const article = document.createElement('article');
@@ -74,7 +92,7 @@ function cancelRequest() {
   status.textContent = '処理を中止しました。依頼文を入力欄に戻しました。';
 }
 
-async function sendMessage(message) {
+async function sendMessage(message, { showUserMessage = true } = {}) {
   if (!keyInput.value.trim()) {
     status.textContent = 'AIチャット設定からAPIキーを入力してください。';
     settingsDialog.showModal();
@@ -88,7 +106,8 @@ async function sendMessage(message) {
   busy = true;
   status.textContent = '依頼内容を整理しています…';
   composer.clearInput();
-  appendMessage('user', message);
+  if (showUserMessage) appendMessage('user', message);
+  let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
     const scopeSnapshot = editorContext.createSnapshot({ message, referenceHierarchy: false, selectedIds: window.classEditorAI?.selectedIds || [] });
@@ -101,7 +120,7 @@ async function sendMessage(message) {
       message,
       signal,
       uiSnapshot: {
-        selectedIds: window.classEditorAI?.selectedIds || [],
+        selectedIds: scopeSnapshot.editableIds,
         referenceParents: fullGraphScope.getAttribute('aria-checked') === 'true',
         referenceIntermediate: fullGraphScope.getAttribute('aria-checked') === 'true',
         scopeContext: scopeSnapshot.context,
@@ -111,6 +130,19 @@ async function sendMessage(message) {
     });
     const answer = showResult(result);
     appendMessage('assistant', answer);
+    if (result?.status === 'needs_clarification') followupQuestions = result.questions;
+    if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
+      const question = result.pendingInteraction.question;
+      const wantsHierarchyReference = !fullGraphScope || fullGraphScope.getAttribute('aria-checked') !== 'true'
+        ? /参照スイッチをON|選択範囲外のクラス参照/u.test(question) : false;
+      followupQuestions = [{
+        id: result.pendingInteraction.id || 'pending-answer',
+        text: question,
+        options: wantsHierarchyReference
+          ? [{ id: 'enable-hierarchy-reference', label: '上位・中間クラスを参照して続ける（変更対象は広げません）' }]
+          : (result.pendingInteraction.options || []).map((label, index) => ({ id: `pending-option-${index + 1}`, label }))
+      }];
+    }
     if (result?.status === 'proposal_review' && Array.isArray(result.proposals) && result.proposals.length) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -125,13 +157,28 @@ async function sendMessage(message) {
     composer.setAssistantReply(true);
     status.textContent = '';
   } catch (error) {
-    if (error?.name !== 'AbortError') status.textContent = error?.message || 'AIへの送信に失敗しました。';
+    if (error?.name !== 'AbortError') {
+      status.textContent = error?.message || 'AIへの送信に失敗しました。';
+      reportErrorNotice(error);
+    }
   } finally {
     activeController = null;
     activeRequestText = '';
     busy = false;
     composer.setBusy(false);
     composer.focus();
+  }
+  if (followupQuestions?.length) {
+    void questionView.ask(followupQuestions).then((answers) => {
+      if (!answers?.length) return;
+      if (answers.some((answer) => answer.optionId === 'enable-hierarchy-reference')
+        && fullGraphScope.getAttribute('aria-checked') !== 'true') fullGraphScope.click();
+      const answerText = answers.map((answer) => {
+        const question = followupQuestions.find((item) => item.id === answer.questionId);
+        return `${question?.text || '確認事項'}\n回答: ${answer.text}`;
+      }).join('\n\n');
+      void sendMessage(answerText, { showUserMessage: false });
+    }).catch(reportErrorNotice);
   }
 }
 
@@ -175,6 +222,7 @@ async function start() {
 
   editorContext = createEditorContext();
   let runtimeReference;
+  usageSummary = createUsageSummary({ element: $('#ai-usage-summary'), models: modelConfig.models });
   runtime = createBrowserChatRuntime({
     getApiKey: () => keyInput.value,
     discussionResponder: (input) => capabilities.respond(input),
@@ -186,7 +234,8 @@ async function start() {
       }
       const scopeSnapshot = editorContext.createSnapshot({
         message, selectedIds: savedScope.editableIds,
-        referenceHierarchy: savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
+        referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
+          || savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
       });
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
@@ -204,13 +253,21 @@ async function start() {
         workId: conversationState.activeWorkId,
         message,
         plan: executablePlan,
-        workContext: { conversationId: conversationState.id, scope: savedScope, scopeSnapshot, expandedScopeSnapshot },
+        workContext: { conversationId: conversationState.id, scope: scopeSnapshot.scope, scopeSnapshot, expandedScopeSnapshot },
         signal
       });
     },
     buildProposal: (input) => capabilities.buildProposal(input),
-    authorizeRequestedOperations: async ({ requestedOperations, plan, uiSnapshot }) => {
-      const scopeSnapshot = uiSnapshot?.scopeSnapshot || null;
+    authorizeRequestedOperations: async ({ conversationState, requestedOperations, plan, uiSnapshot }) => {
+      let scopeSnapshot = uiSnapshot?.scopeSnapshot || null;
+      const savedScope = conversationState.activeWork?.scope;
+      if (plan.turnDisposition === 'continue_work' && savedScope?.editableIds?.length) {
+        scopeSnapshot = editorContext.createSnapshot({
+          selectedIds: savedScope.editableIds,
+          referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
+            || savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
+        });
+      }
       if (!scopeSnapshot?.editableIds?.length || plan.scopeNeeds?.changeBeyondSelection) return [];
       const supported = new Set(['move_target_class', 'move_middle_class', 'move_top_class', 'promote_middle_class', 'delete_middle_class', 'delete_top_class', 'add_top_class', 'add_middle_class', 'rename_top_class', 'rename_middle_class', 'rename_target_class']);
       return requestedOperations.filter((operation) => supported.has(operation));
@@ -221,7 +278,8 @@ async function start() {
         if (plan.turnDisposition === 'continue_work' && savedScope && savedScope.editableIds?.length) {
           const scopeSnapshot = editorContext.createSnapshot({
             selectedIds: savedScope.editableIds,
-            referenceHierarchy: savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
+            referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
+              || savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true
           });
           return {
             conversationId: conversationState.id,
@@ -234,13 +292,14 @@ async function start() {
         }
         return {
           conversationId: conversationState.id,
-          scope: uiSnapshot?.scopeSnapshot?.scope || null,
+          scope: uiSnapshot?.expandedScopeSnapshot?.scope || uiSnapshot?.scopeSnapshot?.scope || null,
           scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
           expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null,
           scopeIsStale: false
         };
       })()
-    })
+    }),
+    onUsage: (detail) => window.dispatchEvent(new CustomEvent('assistant-api-usage', { detail }))
   });
   runtimeReference = runtime;
   previewHost = createPreviewHost({ editor: editorContext.editor, setStatus: (value) => { status.textContent = value || ''; } });
@@ -262,6 +321,7 @@ async function start() {
     onSubmit: sendMessage,
     onCancel: cancelRequest
   });
+  questionView = createQuestionView(null, { dock: interactionDock, messages });
   modelSelect.addEventListener('change', () => {
     updateModelLabel();
     runtime.apiPreferencesRepository.save({ provider: 'openai', model: modelSelect.value });
@@ -306,6 +366,7 @@ async function start() {
 function showError(error) {
   status.textContent = error?.message || 'チャットを初期化できませんでした。';
   status.classList.add('is-error');
+  reportErrorNotice(error);
 }
 
 start().catch(showError);

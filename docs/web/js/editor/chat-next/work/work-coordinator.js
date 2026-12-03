@@ -28,7 +28,11 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
   }
 
   async function run(work, input) {
-    const started = await workRepository.update({ id: work.id, patch: { status: 'running', updatedAt: now() } });
+    const started = await workRepository.update({ id: work.id, patch: {
+      status: 'running',
+      ...(input.workContext?.scope ? { scope: input.workContext.scope } : {}),
+      updatedAt: now()
+    } });
     if (!started) throw new Error('作業状態を開始状態として保存できませんでした。');
     try {
       const result = await buildProposal({ work, ...input });
