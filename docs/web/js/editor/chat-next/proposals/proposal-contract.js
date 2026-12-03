@@ -96,7 +96,7 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       if (!Array.isArray(raw.uncertainties) || raw.uncertainties.some((item) => !nonempty(item))
         || !Array.isArray(raw.questions) || raw.questions.some((question) => !record(question)
           || !only(question, ['id', 'text', 'options']) || !nonempty(question.id) || !nonempty(question.text)
-          || !Array.isArray(question.options) || question.options.length > 4
+          || !Array.isArray(question.options)
           || question.options.some((option, index) => !record(option) || !only(option, ['id', 'label'])
             || !nonempty(option.id) || !nonempty(option.label)
             || question.options.findIndex((item) => item?.id === option.id) !== index))) {
@@ -168,7 +168,7 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
   const alternativeGroups = [];
   for (const group of response.alternativeGroups) {
     if (!record(group) || !only(group, ['id', 'proposalIds']) || !nonempty(group.id) || groupIds.has(group.id)
-      || !Array.isArray(group.proposalIds) || group.proposalIds.length < 2 || group.proposalIds.length > 3) {
+      || !Array.isArray(group.proposalIds) || group.proposalIds.length < 2) {
       errors.push({ proposalId: null, reason: '代替案グループの形式が不正です。' });
       continue;
     }
@@ -263,16 +263,6 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       detectedConflicts.push({ id, proposalIds });
     }
   });
-  for (const group of detectedConflicts) {
-    if (group.proposalIds.length > 3) {
-      validated.filter((item) => group.proposalIds.includes(item.proposal.id)).forEach((item) => {
-        const index = validated.indexOf(item);
-        validated.splice(index, 1);
-        errors.push({ proposalId: item.proposal.id, reason: '競合する提案が4件以上あるため、安全に選択肢へまとめられず保留しました。' });
-      });
-      group.proposalIds = [];
-    }
-  }
   const usableConflictGroups = detectedConflicts.filter((group) => group.proposalIds.length >= 2);
   for (const group of usableConflictGroups) {
     group.proposalIds.forEach((id) => {

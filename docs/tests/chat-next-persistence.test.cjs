@@ -81,10 +81,13 @@ test('browser session storage survives repository recreation and retains convers
   assert.equal(Object.hasOwn(work.checkpoint.proposals[0].executionJob, 'expectedFingerprint'), false);
 });
 
-test('chat startup no longer deletes saved conversation or work state', () => {
+test('chat startup clears saved conversation and work state before starting a fresh consultation', () => {
   const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
-  assert.doesNotMatch(entry, /localStorage\.removeItem\(['"]classEditorChatNext(?:Conversations|WorkState)-v1/);
-  assert.match(entry, /restoreLatestConversation\(\)/);
+  assert.match(entry, /sessionStorage\.removeItem\('classEditorChatNextConversations-v1'\)/);
+  assert.match(entry, /sessionStorage\.removeItem\('classEditorChatNextWorkState-v1'\)/);
+  assert.doesNotMatch(entry, /restoreLatestConversation/);
+  assert.match(entry, /await newConsultation\(\)/);
+  assert.doesNotMatch(entry, /sessionStorage\.removeItem\('classEditorChatNextApiPreferences-v1'/);
 });
 
 test('work repository evicts older records when session storage reaches its quota', async () => {

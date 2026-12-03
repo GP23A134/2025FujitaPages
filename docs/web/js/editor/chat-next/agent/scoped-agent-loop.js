@@ -1,5 +1,3 @@
-export const MAX_AGENT_TOOL_ROUNDS = 5;
-
 const outputItems = (response) => Array.isArray(response?.output) ? response.output : [];
 const functionCalls = (response) => outputItems(response).filter((item) => item?.type === 'function_call');
 
@@ -26,8 +24,7 @@ export async function runScopedAgentLoop({
   executeTool,
   textFormat,
   maxOutputTokens,
-  signal,
-  maxToolRounds = MAX_AGENT_TOOL_ROUNDS
+  signal
 }) {
   let requestInput = [...input];
   let toolRounds = 0;
@@ -36,11 +33,8 @@ export async function runScopedAgentLoop({
 
   while (true) {
     if (signal?.aborted) throw signal.reason || Object.assign(new Error('処理が中断されました。'), { name: 'AbortError' });
-    const toolsAvailable = !forceFinal && toolRounds < maxToolRounds;
-    const boundedInput = toolsAvailable ? requestInput : [
-      ...requestInput,
-      { role: 'user', content: `読み取りツールはこの依頼で${maxToolRounds}往復まで利用できます。追加調査を行わず、これまでに取得した情報だけで回答または指定形式の変更案をまとめてください。不足があれば明示し、推測で補わないでください。` }
-    ];
+    const toolsAvailable = !forceFinal;
+    const boundedInput = requestInput;
     const response = await client.request({
       apiKey, model, input: boundedInput,
       ...(toolsAvailable ? { tools } : {}),
@@ -50,7 +44,7 @@ export async function runScopedAgentLoop({
     const calls = functionCalls(response);
     if (!calls.length) return { response, toolRounds, input: requestInput };
     if (!toolsAvailable) {
-      throw new Error('読み取り調査の上限後もAIが追加調査を要求したため、回答・変更案の作成を止めました。依頼を分けるか、対象範囲を見直してください。');
+      throw new Error('同じ読み取り要求が繰り返されたため、追加調査を停止しました。依頼内容または対象範囲を見直してください。');
     }
 
     toolRounds += 1;

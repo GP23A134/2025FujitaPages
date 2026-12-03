@@ -1,9 +1,9 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-rich-proposal-reply-v1';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-invalid-proposal-stop-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-unbounded-retrieval-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-unbounded-proposals-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-unbounded-proposals-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-single-repair-v1';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js';
-import { createScopedClassTools } from '../retrieval/scoped-class-tools.js';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-unbounded-retrieval-v1';
+import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-unbounded-retrieval-v1';
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
@@ -148,8 +148,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
-        maxOutputTokens: config.maxOutputTokens,
-        ...(previousResponse ? { maxToolRounds: Math.max(0, 5 - (previousResponse.toolRounds || 0)) } : {})
+        maxOutputTokens: config.maxOutputTokens
       });
     };
     let generated;

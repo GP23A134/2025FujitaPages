@@ -16,27 +16,27 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
   properties: {
     message: { type: 'string' },
     proposals: {
-      type: 'array', maxItems: 20, items: {
+      type: 'array', items: {
         type: 'object', additionalProperties: false,
         properties: {
           id: { type: 'string' },
           title: { type: 'string' },
           summary: { type: 'string' },
           reason: { type: 'string' },
-          uncertainties: { type: 'array', items: { type: 'string' }, maxItems: 8 },
+          uncertainties: { type: 'array', items: { type: 'string' } },
           questions: { type: 'array', items: {
             type: 'object', additionalProperties: false,
             properties: {
               id: { type: 'string' }, text: { type: 'string' },
-              options: { type: 'array', maxItems: 4, items: {
+              options: { type: 'array', items: {
                 type: 'object', additionalProperties: false,
                 properties: { id: { type: 'string' }, label: { type: 'string' } },
                 required: ['id', 'label']
               } }
             },
             required: ['id', 'text', 'options']
-          }, maxItems: 5 },
-          operations: { type: 'array', maxItems: 100, items: {
+          } },
+          operations: { type: 'array', items: {
             type: 'object', additionalProperties: false,
             properties: {
               type: { type: 'string', enum: [
@@ -55,9 +55,9 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
         required: ['id', 'title', 'summary', 'reason', 'uncertainties', 'questions', 'operations']
       }
     },
-    alternativeGroups: { type: 'array', maxItems: 20, items: {
+    alternativeGroups: { type: 'array', items: {
       type: 'object', additionalProperties: false,
-      properties: { id: { type: 'string' }, proposalIds: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'string' } } },
+      properties: { id: { type: 'string' }, proposalIds: { type: 'array', minItems: 2, items: { type: 'string' } } },
       required: ['id', 'proposalIds']
     } }
   },
