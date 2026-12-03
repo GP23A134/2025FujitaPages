@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-token-control-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-session-chat-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-token-control-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-token-control-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-agent-loop-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
@@ -114,7 +114,7 @@ function showResult(result) {
   if (result?.status === 'scope_blocked') return '変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。';
   if (result?.status === 'awaiting_user') return result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。';
   if (result?.status === 'proposal_review') return result.message || '変更案を作成しました。内容をプレビューで確認してください。';
-  if (result?.status === 'stale') return '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。';
+  if (result?.status === 'stale') return result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。';
   if (result?.status === 'invalid_turn_plan') return `AIの計画を検証できませんでした。${(result.errors || []).join(' ')}`;
   return result?.message || '応答を処理できませんでした。';
 }
@@ -127,65 +127,6 @@ async function newConsultation() {
   composer.setAssistantReply(false);
   status.textContent = '';
   composer.focus();
-}
-
-async function restoreLatestWork() {
-  const conversations = await runtime.repositories.conversation.list();
-  for (const candidate of conversations) {
-    const works = await runtime.repositories.work.list({ conversationId: candidate.id });
-    const resumable = works.find((work) => ['running', 'awaiting_user', 'proposal_review', 'interrupted'].includes(work.status));
-    if (!resumable) continue;
-    conversation = candidate;
-    messages.replaceChildren();
-    candidate.messages.forEach((item) => appendMessage(item.role, item.text));
-    if (resumable.status === 'awaiting_user' && resumable.pendingInteraction?.question) {
-      appendMessage('assistant', `作業を再開できます。確認事項: ${resumable.pendingInteraction.question}`);
-    } else {
-      appendMessage('assistant', `保存済みの作業を再開できます（${resumable.status === 'proposal_review' ? '変更案の確認待ち' : '途中から再開可能'}）。続きの指示を入力してください。`);
-    }
-    composer.setAssistantReply(true);
-    status.textContent = '保存された作業を読み込みました。続きの指示を入力できます。';
-    const savedBatchProposal = resumable.checkpoint?.proposals?.find((item) => item.executionJob);
-    if (savedBatchProposal?.executionJob?.expectedFingerprint
-      && savedBatchProposal.executionJob.expectedFingerprint !== editorContext.getFingerprint()) {
-      await runtime.repositories.work.update({ id: resumable.id, patch: {
-        status: 'stale',
-        checkpoint: { ...(resumable.checkpoint || {}), stage: 'stale_data_changed' }
-      } });
-      appendMessage('assistant', '分割作業の保存時と現在の編集データが異なるため、自動再開を止めました。現在のデータを確認して、残りの変更を新しい依頼として作成してください。');
-      status.textContent = '保存時と現在のデータが異なるため、作業を再開できません。';
-      return true;
-    }
-    const savedExecution = savedBatchProposal?.executionJob;
-    if (savedExecution?.status === 'completed'
-      || (savedExecution?.totalOperations > 0
-        && savedExecution.completedOperationIndexes?.length >= savedExecution.totalOperations)) {
-      await runtime.repositories.work.update({ id: resumable.id, patch: {
-        status: 'completed',
-        checkpoint: { ...(resumable.checkpoint || {}), stage: 'completed' }
-      } });
-      appendMessage('assistant', '分割変更はすべて適用済みです。');
-      status.textContent = '保存された分割変更の完了を確認しました。';
-      return true;
-    }
-    if (['proposal_review', 'running'].includes(resumable.status) && resumable.checkpoint?.proposals?.length) {
-      const proposals = resumable.checkpoint.proposals.map((item) => ({
-        ...item,
-        excludedOperationIndexes: new Set([
-          ...(item.excludedOperationIndexes || []),
-          ...(item.executionJob?.completedOperationIndexes || [])
-        ]),
-        baseDataHash: ''
-      }));
-      attachBatchCheckpoint(proposals, resumable.id);
-      void previewHost.show(proposals).catch((error) => {
-        status.textContent = error.message || '保存された変更案を再表示できませんでした。';
-      });
-    }
-    composer.focus();
-    return true;
-  }
-  return false;
 }
 
 function cancelRequest() {
@@ -305,6 +246,10 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
 }
 
 async function start() {
+  try {
+    localStorage.removeItem('classEditorChatNextConversations-v1');
+    localStorage.removeItem('classEditorChatNextWorkState-v1');
+  } catch { /* Browser storage may be unavailable; chat state still remains in memory only. */ }
   const configResponse = await fetch('web/data/config/ai-models.json', { cache: 'no-store' });
   if (!configResponse.ok) throw new Error('モデル設定ファイルを読み込めません。');
   const modelConfig = await configResponse.json();
@@ -556,10 +501,8 @@ async function start() {
   });
   updateApiGuidance();
   $('#ai-new-consultation').addEventListener('click', () => { void newConsultation().catch(showError); });
-  if (!await restoreLatestWork()) {
-    await newConsultation();
-    status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
-  }
+  await newConsultation();
+  status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
 }
 
 function showError(error) {
