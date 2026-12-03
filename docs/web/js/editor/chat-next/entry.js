@@ -4,7 +4,7 @@ import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-adaptive-retrieval-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-inline-proposal-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-inline-proposal-v2';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -213,10 +213,6 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     }
     if (result?.status === 'proposal_review' && Array.isArray(result.proposals) && result.proposals.length) {
       if (result.workId) attachBatchCheckpoint(result.proposals, result.workId);
-      void previewHost.show(result.proposals).catch((error) => {
-        status.textContent = error.message || 'プレビューを開けませんでした。';
-        errorReporter.report(error, 'AIチャット プレビュー');
-      });
     }
     await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'assistant', text: answer });
     composer.setAssistantReply(true);
