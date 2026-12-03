@@ -10,9 +10,17 @@ const stableState = (editor) => {
   };
 };
 
-export function createPreviewHost({ editor, setStatus, onApplied }) {
-  const dialog = document.getElementById('ai-preview-dialog');
-  if (!dialog) throw new Error('変更案プレビュー画面が見つかりません。');
+export async function createPreviewHost({ editor, setStatus, onApplied }) {
+  const mount = document.getElementById('chat-next-preview-mount');
+  if (!mount) throw new Error('新チャット用の提案プレビュー領域が見つかりません。');
+  const response = await fetch('web/js/editor/chat-next/ui/proposal-review/proposal-preview-dialog.html?v=20261203-chat-next-preview-v1', { cache: 'no-cache' });
+  if (!response.ok) throw new Error('新チャット用の提案プレビューを読み込めません。');
+  const template = document.createElement('template');
+  template.innerHTML = await response.text();
+  const dialogTemplate = template.content.querySelector('dialog#ai-preview-dialog');
+  if (!dialogTemplate) throw new Error('新チャット用の提案プレビュー形式が正しくありません。');
+  mount.replaceChildren(dialogTemplate);
+  const dialog = mount.querySelector('#ai-preview-dialog');
   const conversation = { items: [] };
   const fingerprint = () => JSON.stringify(stableState(editor));
   const digest = async (value) => {

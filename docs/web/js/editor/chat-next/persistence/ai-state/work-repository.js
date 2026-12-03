@@ -7,6 +7,40 @@ const safeText = (value, limit) => typeof value === 'string' ? value.trim().slic
 const safeIds = (value) => Array.isArray(value)
   ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))] : [];
 
+function normalizeProposalCheckpoint(item) {
+  if (!item || typeof item !== 'object' || !item.proposal || typeof item.proposal !== 'object') return null;
+  const source = item.proposal;
+  const proposal = {};
+  for (const key of ['id', 'title', 'summary', 'reason']) {
+    if (typeof source[key] === 'string') proposal[key] = source[key].slice(0, 4000);
+  }
+  for (const key of ['uncertainties', 'questions', 'operations', 'conflictGroups']) {
+    if (Array.isArray(source[key])) proposal[key] = source[key];
+  }
+  try { JSON.stringify(proposal); } catch { return null; }
+  const job = item.executionJob && typeof item.executionJob === 'object' ? item.executionJob : null;
+  return {
+    type: safeText(item.type, 40),
+    proposal,
+    status: safeText(item.status, 40),
+    excludedOperationIndexes: Array.isArray(item.excludedOperationIndexes)
+      ? item.excludedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
+    selectedConflictChoices: item.selectedConflictChoices && typeof item.selectedConflictChoices === 'object'
+      ? item.selectedConflictChoices : {},
+    operationPolicy: item.operationPolicy && typeof item.operationPolicy === 'object' ? item.operationPolicy : null,
+    baseDataHash: safeText(item.baseDataHash, 256),
+    executionJob: job ? {
+      status: safeText(job.status, 40),
+      batchCount: Number.isSafeInteger(job.batchCount) ? job.batchCount : 0,
+      totalOperations: Number.isSafeInteger(job.totalOperations) ? job.totalOperations : 0,
+      operationIndexes: Array.isArray(job.operationIndexes) ? job.operationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
+      completedOperationIndexes: Array.isArray(job.completedOperationIndexes)
+        ? job.completedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
+      nextBatchIndex: Number.isSafeInteger(job.nextBatchIndex) ? job.nextBatchIndex : 0
+    } : null
+  };
+}
+
 function normalizeWork(record) {
   if (!record || typeof record !== 'object' || typeof record.id !== 'string' || !record.id
     || typeof record.conversationId !== 'string' || !record.conversationId) return null;
@@ -36,13 +70,7 @@ function normalizeWork(record) {
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
       proposals: (() => {
         if (!Array.isArray(record.checkpoint.proposals)) return [];
-        try {
-          const serialized = JSON.stringify(record.checkpoint.proposals);
-          const parsed = JSON.parse(serialized);
-          return Array.isArray(parsed)
-            ? parsed.filter((item) => item && typeof item === 'object' && item.proposal && typeof item.proposal === 'object')
-            : [];
-        } catch { return []; }
+        return record.checkpoint.proposals.map(normalizeProposalCheckpoint).filter(Boolean);
       })()
     } : null,
     pendingInteraction: record.pendingInteraction && typeof record.pendingInteraction === 'object'
@@ -69,15 +97,30 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
       return Array.isArray(parsed) ? parsed.map(normalizeWork).filter(Boolean) : [];
     } catch { return []; }
   }
-  function writeAll(records) {
-    return storage.set(key, JSON.stringify(records.map(normalizeWork).filter(Boolean)));
+  function writeAll(records, preserveId = null) {
+    const pending = records.map(normalizeWork).filter(Boolean);
+    if (storage.set(key, JSON.stringify(pending))) return true;
+
+    // sessionStorage has a small per-origin quota. Old proposals can fill it even
+    // when the current proposal is modest, so evict the oldest work records and
+    // retry while keeping the record currently being written.
+    const discardable = pending
+      .filter((record) => record.id !== preserveId)
+      .sort((left, right) => left.updatedAt - right.updatedAt);
+    while (discardable.length) {
+      const discarded = discardable.shift();
+      const index = pending.findIndex((record) => record.id === discarded.id);
+      if (index >= 0) pending.splice(index, 1);
+      if (storage.set(key, JSON.stringify(pending))) return true;
+    }
+    return false;
   }
   return Object.freeze({
     async create(input) {
       const record = normalizeWork({ ...input, id: makeId(), createdAt: now(), updatedAt: now() });
       if (!record) throw new TypeError('作業記録に会話IDが必要です。');
       const records = readAll();
-      if (!writeAll([record, ...records])) throw new Error('作業状態を保存できませんでした。');
+      if (!writeAll([record, ...records], record.id)) throw new Error('作業状態を保存できませんでした。');
       return record;
     },
     async get({ conversationId, workId }) {
@@ -92,7 +135,7 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
       const index = records.findIndex((record) => record.id === id);
       if (index < 0) return false;
       records[index] = normalizeWork({ ...records[index], ...patch, id, updatedAt: now() });
-      return writeAll(records);
+      return writeAll(records, id);
     }
   });
 }

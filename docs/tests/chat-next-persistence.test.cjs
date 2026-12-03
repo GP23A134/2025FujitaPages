@@ -55,7 +55,9 @@ test('browser session storage survives repository recreation and retains convers
     scope: { editableIds: ['target-1'], dataVersion: 'data-version-1', stateSignature: 'signature-1' },
     checkpoint: { stage: 'proposal_review', proposals: [{
       type: 'move', status: 'pending', excludedOperationIndexes: [1], selectedConflictChoices: { choice: 0 },
-      baseDataHash: 'data-version-1', proposal: { id: 'proposal-1', operations: [{ type: 'moveClass' }] }
+      editableIds: ['target-1'], availableIds: ['target-1', 'target-2'], baseFingerprint: 'large-state-fingerprint',
+      baseDataHash: 'data-version-1', executionJob: { status: 'completed', expectedFingerprint: 'large-state-fingerprint' },
+      proposal: { id: 'proposal-1', title: '移動', summary: '概要', operations: [{ type: 'moveClass' }] }
     }] }
   });
 
@@ -68,13 +70,43 @@ test('browser session storage survives repository recreation and retains convers
   ]);
   assert.equal(work.status, 'proposal_review');
   assert.equal(work.checkpoint.proposals[0].proposal.id, 'proposal-1');
+  assert.equal(work.checkpoint.proposals[0].proposal.summary, '概要');
   assert.equal(work.checkpoint.proposals[0].baseDataHash, 'data-version-1');
   assert.deepEqual(work.checkpoint.proposals[0].excludedOperationIndexes, [1]);
   assert.deepEqual(work.checkpoint.proposals[0].selectedConflictChoices, { choice: 0 });
+  assert.deepEqual(work.scope.editableIds, ['target-1']);
+  assert.equal(Object.hasOwn(work.checkpoint.proposals[0], 'editableIds'), false);
+  assert.equal(Object.hasOwn(work.checkpoint.proposals[0], 'availableIds'), false);
+  assert.equal(Object.hasOwn(work.checkpoint.proposals[0], 'baseFingerprint'), false);
+  assert.equal(Object.hasOwn(work.checkpoint.proposals[0].executionJob, 'expectedFingerprint'), false);
 });
 
 test('chat startup no longer deletes saved conversation or work state', () => {
   const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
   assert.doesNotMatch(entry, /localStorage\.removeItem\(['"]classEditorChatNext(?:Conversations|WorkState)-v1/);
   assert.match(entry, /restoreLatestConversation\(\)/);
+});
+
+test('work repository evicts older records when session storage reaches its quota', async () => {
+  const nativeSessionStorage = createSessionStorage();
+  let maxCharacters = Infinity;
+  const quotaStorage = {
+    get(key) { return nativeSessionStorage.getItem(key); },
+    set(key, value) {
+      if (String(value).length > maxCharacters) return false;
+      nativeSessionStorage.setItem(key, value);
+      return true;
+    }
+  };
+  let nextId = 0;
+  const works = createWorkRepository({ storage: quotaStorage, makeId: () => `work-${++nextId}`, now: () => nextId });
+  const first = await works.create({ conversationId: 'conversation-1', status: 'failed' });
+  const second = await works.create({ conversationId: 'conversation-1', status: 'running' });
+  maxCharacters = JSON.stringify([second]).length + 20;
+
+  const saved = await works.update({ id: second.id, patch: { status: 'proposal_review' } });
+
+  assert.equal(saved, true);
+  assert.deepEqual((await works.list({ conversationId: 'conversation-1' })).map(({ id }) => id), [second.id]);
+  assert.equal((await works.get({ conversationId: 'conversation-1', workId: first.id })), null);
 });

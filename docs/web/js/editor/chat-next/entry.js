@@ -48,10 +48,7 @@ function serializeProposalCheckpoint(item) {
     status: item.status,
     excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
     selectedConflictChoices: item.selectedConflictChoices || {},
-    editableIds: item.editableIds || [],
-    availableIds: item.availableIds || [],
     operationPolicy: item.operationPolicy || null,
-    baseFingerprint: item.baseFingerprint || '',
     baseDataHash: item.baseDataHash || '',
     executionJob: item.executionJob || null
   };
@@ -137,9 +134,12 @@ async function restoreLatestConversation() {
   if (resumable) {
     const proposals = resumable.checkpoint.proposals.map((item) => ({
       ...item,
+      editableIds: resumable.scope?.editableIds || [],
+      availableIds: resumable.scope?.referenceIds || [],
       excludedOperationIndexes: new Set(item.excludedOperationIndexes || []),
       selectedConflictChoices: item.selectedConflictChoices || {}
     }));
+    attachBatchCheckpoint(proposals, resumable.id);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'search-button';
@@ -432,7 +432,7 @@ async function start() {
     onUsage: (detail) => window.dispatchEvent(new CustomEvent('assistant-api-usage', { detail }))
   });
   runtimeReference = runtime;
-  previewHost = createPreviewHost({
+  previewHost = await createPreviewHost({
     editor: editorContext.editor,
     setStatus: (value) => { status.textContent = value || ''; },
     onApplied: async ({ currentProposal } = {}) => {

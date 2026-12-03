@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="web/css/base.css?v=20261103-held-panel-parent-bound-v1" />
     <link rel="stylesheet" href="web/css/tree-structure.css?v=20261112-tree-action-buttons-v2" />
     <link rel="stylesheet" href="web/css/editor-panels.css?v=20261127-preview-fixed-navigation-v1" />
+    <link rel="stylesheet" href="web/js/editor/chat-next/ui/proposal-review/proposal-preview.css?v=20261203-chat-next-preview-v1" />
     <link rel="stylesheet" href="web/css/test-preferences.css?v=20261119-developer-settings-layout-v2" />
     <link rel="stylesheet" href="web/css/tree-appearance.css?v=20261113-target-connectors-v1" />
     <link rel="stylesheet" href="web/css/browse-responsive.css?v=20261127-preview-fixed-navigation-v1" />
@@ -379,121 +380,7 @@
       <div class="test-settings-actions"><button type="button" data-question-submit class="search-button">回答して再計画</button><button type="button" data-question-cancel class="search-button secondary-search-button">キャンセル</button></div>
     </dialog>
 
-    <!-- AI提案を確認し、適用する変更を選択する三段階プレビュー。 -->
-    <dialog id="ai-preview-dialog" class="ai-preview-dialog" aria-labelledby="ai-preview-title">
-      <div class="ai-preview-header">
-        <div class="ai-preview-title-row">
-          <h2 id="ai-preview-title">変更案のプレビュー</h2>
-          <span id="ai-preview-position" class="ai-preview-position" aria-live="polite"></span>
-        </div>
-        <button type="button" id="ai-preview-close" class="target-instance-dialog-close" aria-label="閉じる">×</button>
-      </div>
-      <nav id="ai-preview-navigation" class="ai-preview-navigation" aria-label="提案の切り替え">
-        <button type="button" id="ai-preview-previous" aria-label="前の提案"><svg class="ai-preview-navigation-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12l6 6" /></svg></button>
-        <button type="button" id="ai-preview-next" aria-label="次の提案"><svg class="ai-preview-navigation-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
-      </nav>
-      <div class="ai-preview-scroll-region">
-      <p id="ai-preview-impact" class="ai-preview-impact" role="status" aria-live="polite" hidden></p>
-      <section id="ai-preview-proposal-choices" class="ai-preview-proposal-choices" aria-labelledby="ai-preview-proposal-choices-title" hidden>
-        <div class="ai-preview-proposal-choices-heading">
-          <h3 id="ai-preview-proposal-choices-title">変更案を比較</h3>
-          <span id="ai-preview-proposal-choices-count"></span>
-        </div>
-        <p>案を選ぶと下のプレビューが切り替わります。選択しただけでは変更されず、各案は個別に適用できます。</p>
-        <div id="ai-preview-proposal-choices-list" class="ai-preview-proposal-choices-list" role="group" aria-label="変更案"></div>
-      </section>
-      <section id="ai-preview-overview-page" class="ai-preview-page">
-        <details class="ai-preview-proposal-section" open>
-          <summary id="ai-preview-proposal-heading">変更案の概要</summary>
-          <section class="ai-preview-proposal" aria-label="変更案の概要">
-            <div>
-              <h3>変更内容</h3>
-              <p id="ai-preview-summary"></p>
-            </div>
-            <div>
-              <h3>理由</h3>
-              <p id="ai-preview-reason"></p>
-            </div>
-            <div class="ai-preview-uncertainties">
-              <h3>不確かな点</h3>
-              <p id="ai-preview-uncertainties"></p>
-            </div>
-            <section id="ai-preview-conflict-selector" class="ai-preview-conflict-selector" aria-label="競合候補の選択" hidden>
-              <h3>競合する変更の候補</h3>
-              <div class="ai-preview-conflict-controls">
-                <div class="ai-preview-conflict-control-group">
-                  <span>競合箇所</span>
-                  <button type="button" id="ai-preview-conflict-previous-group" aria-label="前の競合箇所">‹</button>
-                  <span id="ai-preview-conflict-group-position" aria-live="polite"></span>
-                  <button type="button" id="ai-preview-conflict-next-group" aria-label="次の競合箇所">›</button>
-                </div>
-                <div class="ai-preview-conflict-control-group">
-                  <span>候補</span>
-                  <button type="button" id="ai-preview-conflict-previous-choice" aria-label="前の候補">‹</button>
-                  <span id="ai-preview-conflict-choice-position" aria-live="polite"></span>
-                  <button type="button" id="ai-preview-conflict-next-choice" aria-label="次の候補">›</button>
-                  <button type="button" id="ai-preview-conflict-select-choice" class="search-button">この候補を選択</button>
-                </div>
-              </div>
-              <p id="ai-preview-conflict-choice-summary"></p>
-              <p id="ai-preview-conflict-selection-status" role="status" aria-live="polite"></p>
-            </section>
-          </section>
-        </details>
-      </section>
-      <section id="ai-preview-change-page" class="ai-preview-page" hidden>
-        <p class="ai-preview-group-hint">移動先ごとに確認できます。対象クラスの移動先は一覧で変更でき、各変更を個別に適用・除外できます。</p>
-        <ul id="ai-preview-group-overview" class="ai-preview-group-overview" aria-label="移動先ごとの変更グループ"></ul>
-        <details id="ai-preview-change-list-details" class="ai-preview-change-list-details">
-          <summary id="ai-preview-group-title">
-            <span id="ai-preview-group-label">すべての変更</span>
-            <span id="ai-preview-type-legend" class="ai-preview-type-legend" role="list" aria-label="変更種類ごとの件数"></span>
-            <span class="ai-preview-selection-actions ai-preview-change-actions">
-              <button type="button" id="ai-preview-group-include">すべて適用</button>
-              <button type="button" id="ai-preview-group-exclude">すべて除外</button>
-            </span>
-          </summary>
-          <ul id="ai-preview-change-list" class="ai-preview-change-list"></ul>
-        </details>
-        <div class="ai-preview-columns is-loading">
-          <svg id="ai-preview-direction" class="ai-preview-direction" aria-hidden="true"></svg>
-          <section>
-            <div class="ai-preview-column-header"><h3>変更前</h3></div>
-            <div id="ai-preview-before" class="ai-preview-tree"></div>
-          </section>
-          <div class="ai-preview-arrow-lane" aria-hidden="true"></div>
-          <div id="ai-preview-add-origin" class="ai-preview-add-origin" hidden>＋ 追加</div>
-          <div id="ai-preview-delete-target" class="ai-preview-delete-target" hidden>− 削除</div>
-          <section>
-            <div class="ai-preview-column-header">
-              <h3>変更後</h3>
-              <button type="button" id="ai-preview-arrow-toggle" class="ai-preview-arrow-toggle" role="switch" aria-checked="true" aria-label="矢印表示">
-                <span>矢印表示</span><span class="ai-preview-arrow-toggle-state">ON</span><span class="ai-preview-arrow-toggle-track" aria-hidden="true"><span></span></span>
-              </button>
-            </div>
-            <div id="ai-preview-after" class="ai-preview-tree"></div>
-          </section>
-        </div>
-        <p class="ai-preview-note">色ラベルは変更の種類、括弧内は件数です。チェック状態は適用・除外を示します。対象クラスはクリック、上位クラスはチェックで切替できます。</p>
-      </section>
-      <section id="ai-preview-final-page" class="ai-preview-page" hidden>
-        <h3 class="ai-preview-page-heading">適用前の最終確認</h3>
-        <div class="ai-preview-selection-actions ai-preview-final-actions">
-          <button type="button" id="ai-preview-select-all">すべて適用</button>
-          <button type="button" id="ai-preview-exclude-all">すべて除外</button>
-        </div>
-        <ul id="ai-preview-final-change-list" class="ai-preview-change-list"></ul>
-        <p class="ai-preview-note">適用する変更だけが編集データに反映されます。</p>
-      </section>
-      </div>
-      <div class="ai-preview-page-navigation">
-        <button type="button" id="ai-preview-page-previous">前へ</button>
-        <span id="ai-preview-page-position" aria-live="polite"></span>
-        <button type="button" id="ai-preview-page-next" class="search-button">変更を確認</button>
-        <button type="button" id="ai-dismiss-proposal" class="ai-preview-dismiss">今回は見送る</button>
-        <button type="button" id="ai-apply-proposal" class="search-button" hidden>この変更を適用</button>
-      </div>
-    </dialog>
+    <div id="chat-next-preview-mount"></div>
     <!-- 保存・JSON書き出し前に階層の整合性を通知する。 -->
     <dialog id="edit-validation-dialog" class="edit-validation-dialog" aria-labelledby="edit-validation-title">
       <div class="ai-preview-header">
