@@ -20,7 +20,7 @@ export function createHandleTurn({
     throw new TypeError('計画作成と会話状態取得の依存が必要です。');
   }
 
-  return async function handleTurn({ conversationId, message, signal, uiSnapshot = null }) {
+  return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null }) {
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
@@ -63,12 +63,24 @@ export function createHandleTurn({
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
 
+    if (plan.status === 'ready' && ['start_work', 'continue_work'].includes(plan.turnDisposition)
+      && plan.reply.trim() && typeof onProgress === 'function') {
+      await onProgress({ type: 'work_acknowledgement', text: plan.reply.trim(), plan });
+    }
+
     if (plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
       || plan.dataNeeds.parentContext !== 'none' || plan.scopeNeeds.referenceBeyondSelection) {
       uiSnapshot = await retrieveContextForPlan({ plan, uiSnapshot, message, conversationState });
       if (uiSnapshot?.retrievalVerification?.status === 'stale') {
         return { status: 'stale', message: '情報取得中にクラス階層が変わったため、最新状態で依頼し直してください。', plan };
       }
+    }
+
+    if (plan.status === 'ready' && plan.turnDisposition === 'respond'
+      && (plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
+        || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none')
+      && typeof onProgress === 'function') {
+      await onProgress({ type: 'answer_generation', plan });
     }
 
     if (plan.status === 'unsupported') {
@@ -155,6 +167,8 @@ export function createHandleTurn({
       blockedOperations: Object.freeze(blockedOperations)
     });
     const workContext = await createWorkContext({ conversationState, plan: executablePlan, uiSnapshot });
+
+    if (typeof onProgress === 'function') await onProgress({ type: 'proposal_generation', plan: executablePlan });
 
     if (plan.turnDisposition === 'continue_work') {
       return invoke(workCoordinator, 'continueWork', {

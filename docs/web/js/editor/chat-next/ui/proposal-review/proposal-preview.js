@@ -220,7 +220,13 @@ export const createProposalPreview = ({
     });
     host.classList.add('tree');
     const targetCountFor = (item) => state.counts?.[item.id] || 0;
-    const countFor = (node) => node.targets.length + node.children.reduce((sum, child) => sum + countFor(child), 0);
+    const subtreeCountCache = new WeakMap();
+    const countFor = (node) => {
+      if (subtreeCountCache.has(node)) return subtreeCountCache.get(node);
+      const count = node.targets.length + node.children.reduce((sum, child) => sum + countFor(child), 0);
+      subtreeCountCache.set(node, count);
+      return count;
+    };
     const indexesFor = (id) => Array.from(options.operationIndexesByClass?.get(id) || []);
     const selectableIndexesFor = (id) => Array.from(options.selectableOperationIndexesByClass?.get(id) || []);
     const compareByCounterpart = (fallback) => (left, right) => {

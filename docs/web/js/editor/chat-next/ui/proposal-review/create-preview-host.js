@@ -1,4 +1,4 @@
-import { createProposalPreview } from './proposal-preview.js?v=20261203-batch-jobs-v1';
+import { createProposalPreview } from './proposal-preview.js?v=20261203-preview-tree-count-cache-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js';
 import { createProposalFormatters } from './proposal-formatters.js';
 
@@ -72,12 +72,9 @@ export async function createPreviewHost({ editor, setStatus, onApplied }) {
     }
   });
   return Object.freeze({
-    async show(items) {
+    show(items) {
       conversation.items = items;
-      const hash = await dataVersion();
-      items.forEach((item) => { item.baseDataHash ||= hash; });
-      await preview.showPreview(items[0]);
-      dialog.showModal();
+      return preview.showPreview(items[0]);
     },
     getCurrentDataHash: dataVersion,
     clear() { preview.clear(); conversation.items = []; },

@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-session-persistence-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-initial-plan-reply-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-adaptive-retrieval-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v2';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-inline-proposal-v2';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
@@ -36,6 +36,7 @@ let conversation;
 let busy = false;
 let activeController = null;
 let activeRequestText = '';
+let activeProgressIndicator = null;
 let editorContext;
 let capabilities;
 let previewHost;
@@ -100,6 +101,30 @@ function appendMessage(role, text) {
   messages.scrollTop = messages.scrollHeight;
 }
 
+function updateProgressIndicator(text) {
+  if (!activeProgressIndicator) {
+    activeProgressIndicator = document.createElement('div');
+    activeProgressIndicator.className = 'ai-thinking-indicator';
+    activeProgressIndicator.setAttribute('role', 'status');
+    activeProgressIndicator.setAttribute('aria-live', 'polite');
+  }
+  activeProgressIndicator.classList.remove('is-complete');
+  activeProgressIndicator.textContent = text;
+  messages.append(activeProgressIndicator);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function finishProgressIndicator(text = '') {
+  if (!activeProgressIndicator) return;
+  if (text) {
+    activeProgressIndicator.classList.add('is-complete');
+    activeProgressIndicator.textContent = text;
+  } else {
+    activeProgressIndicator.remove();
+  }
+  activeProgressIndicator = null;
+}
+
 function appendProposalMessage(result) {
   const article = document.createElement('article');
   article.className = 'ai-message';
@@ -127,6 +152,7 @@ function showResult(result) {
 
 async function newConsultation() {
   if (busy) return;
+  finishProgressIndicator();
   conversation = await runtime.repositories.conversation.create();
   messages.replaceChildren();
   appendMessage('assistant', '新しい相談を始めます。依頼内容を入力してください。');
@@ -149,7 +175,9 @@ function cancelRequest() {
   activeController = null;
   activeRequestText = '';
   composer.restoreInput(request);
+  finishProgressIndicator('処理を中止しました。');
   status.textContent = '処理を中止しました。依頼文を入力欄に戻しました。';
+  status.classList.remove('is-loading');
 }
 
 async function sendMessage(message, { showUserMessage = true } = {}) {
@@ -171,9 +199,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   const signal = activeController.signal;
   composer.setBusy(true);
   busy = true;
-  status.textContent = '依頼内容を整理しています…';
+  status.classList.remove('is-error');
+  status.classList.remove('is-loading');
+  status.textContent = '';
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
+  updateProgressIndicator('依頼内容を整理しています…');
   let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
@@ -193,11 +224,27 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         scopeContext: scopeSnapshot.context,
         scopeSnapshot,
         expandedScopeSnapshot
+      },
+      onProgress: async ({ type, text }) => {
+        if (type === 'work_acknowledgement' && text) {
+          appendMessage('assistant', text);
+          updateProgressIndicator('対象範囲を確認しています…');
+          try {
+            await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'assistant', text });
+          } catch (error) {
+            errorReporter.report(error, 'AIチャット 初回応答保存');
+          }
+        } else if (type === 'answer_generation') {
+          updateProgressIndicator('回答をまとめています…');
+        } else if (type === 'proposal_generation') {
+          updateProgressIndicator('変更案を作成しています…');
+        }
       }
     });
     const answer = showResult(result);
     if (result?.status === 'proposal_review') appendProposalMessage(result);
     else appendMessage('assistant', answer);
+    finishProgressIndicator();
     if (result?.status === 'needs_clarification') followupQuestions = result.questions;
     if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
       const question = result.pendingInteraction.question;
@@ -219,10 +266,15 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     status.textContent = '';
   } catch (error) {
     if (error?.name !== 'AbortError') {
+      finishProgressIndicator();
       status.textContent = error?.message || 'AIへの送信に失敗しました。';
+      status.classList.remove('is-loading');
+      status.classList.add('is-error');
       errorReporter.report(error, 'AIチャット 送信');
     }
   } finally {
+    status.classList.remove('is-loading');
+    finishProgressIndicator();
     activeController = null;
     activeRequestText = '';
     busy = false;
