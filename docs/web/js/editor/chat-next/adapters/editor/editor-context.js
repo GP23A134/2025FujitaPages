@@ -6,6 +6,7 @@ const signatureFor = (value) => {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
   return `${value.length}-${(hash >>> 0).toString(16)}`;
+};
 
 export function createEditorContext(editor = window.classEditorAI, getAppData = () => window.appData) {
   if (!editor || typeof editor.getState !== 'function' || typeof editor.applyOperations !== 'function') {

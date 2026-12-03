@@ -13,6 +13,10 @@ const modelSelect = $('#ai-model');
 const settingsDialog = $('#ai-chat-settings-dialog');
 const currentModel = $('#ai-current-model');
 const fullGraphScope = $('#ai-full-graph-scope');
+const keyGuidance = $('#ai-key-guidance');
+const settingsStatus = $('#ai-settings-status');
+const modelDescription = $('#ai-model-description');
+const testConnectionButton = $('#ai-test-connection');
 let runtime;
 let composer;
 let conversation;
@@ -158,8 +162,16 @@ async function start() {
     const selected = modelConfig.models.find((model) => model.id === modelSelect.value);
     currentModel.textContent = selected ? `使用モデル：${selected.label || selected.id}` : 'モデル未選択';
     currentModel.title = selected?.description || '';
+    modelDescription.textContent = selected?.description || '選択したモデルを次の依頼から使用します。';
   };
   updateModelLabel();
+  const updateApiGuidance = () => {
+    const hasKey = Boolean(keyInput.value.trim());
+    keyGuidance.hidden = hasKey;
+    testConnectionButton.disabled = !hasKey || !modelSelect.value;
+    if (hasKey && settingsStatus.textContent.startsWith('APIキーを入力')) settingsStatus.textContent = '';
+  };
+  keyInput.addEventListener('input', updateApiGuidance);
 
   editorContext = createEditorContext();
   let runtimeReference;
@@ -253,11 +265,39 @@ async function start() {
   modelSelect.addEventListener('change', () => {
     updateModelLabel();
     runtime.apiPreferencesRepository.save({ provider: 'openai', model: modelSelect.value });
+    updateApiGuidance();
   });
-  $('#ai-open-settings').addEventListener('click', () => settingsDialog.showModal());
-  $('#ai-chat-settings').addEventListener('click', () => settingsDialog.showModal());
+  const openSettings = () => { settingsDialog.showModal(); keyInput.focus(); };
+  $('#ai-open-settings').addEventListener('click', openSettings);
+  $('#ai-chat-settings').addEventListener('click', openSettings);
   $('#close-ai-chat-settings').addEventListener('click', () => settingsDialog.close());
   settingsDialog.addEventListener('click', (event) => { if (event.target === settingsDialog) settingsDialog.close(); });
+  testConnectionButton.addEventListener('click', async () => {
+    if (!keyInput.value.trim()) {
+      settingsStatus.textContent = 'OpenAI APIキーを入力してください。';
+      keyInput.focus();
+      return;
+    }
+    testConnectionButton.disabled = true;
+    settingsStatus.classList.remove('is-error');
+    settingsStatus.textContent = '選択中のモデルへ接続しています…';
+    try {
+      const config = runtime.getApiRequestConfig();
+      await runtime.client.request({
+        apiKey: config.apiKey,
+        model: config.model,
+        input: [{ role: 'user', content: 'Reply with OK.' }],
+        maxOutputTokens: 16
+      });
+      settingsStatus.textContent = `接続を確認しました（${config.model}）。短いテスト依頼を送信しました。`;
+    } catch (error) {
+      settingsStatus.textContent = `接続を確認できませんでした: ${(error?.message || '通信エラー').slice(0, 300)}`;
+      settingsStatus.classList.add('is-error');
+    } finally {
+      updateApiGuidance();
+    }
+  });
+  updateApiGuidance();
   $('#ai-new-consultation').addEventListener('click', () => { void newConsultation().catch(showError); });
   await newConsultation();
   status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';

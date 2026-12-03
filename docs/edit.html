@@ -199,7 +199,7 @@
               <div id="assistant-interaction-dock" class="assistant-interaction-dock" aria-label="確認事項・範囲追加の操作" hidden></div>
               <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
               <div id="assistant-results" class="assistant-results" aria-live="polite"></div>
-              <p id="ai-key-guidance" class="ai-key-guidance" hidden>AIチャットを使うにはAPIキーが必要です。<button type="button" id="ai-open-settings" class="ai-settings-inline-link">AIチャット設定</button>から入力してください。</p>
+              <p id="ai-key-guidance" class="ai-key-guidance">AIチャットを使うにはOpenAI APIキーが必要です。AIチャット設定でキーを入力してください。キーは保存されず、このページを閉じると消去されます。<button type="button" id="ai-open-settings" class="ai-settings-inline-link">AIチャット設定を開く</button></p>
               <p id="ai-usage-summary" class="ai-usage-summary" aria-live="polite"><span class="ai-usage-label">合計</span><strong class="ai-usage-cost">$0.000000</strong><span class="ai-usage-detail">入力 0 / 出力 0 tokens</span><span class="ai-usage-requests">送信 0回</span></p>
               <div id="assistant-error-notice" class="assistant-error-notice" role="alert" aria-live="assertive" aria-atomic="true" hidden>
                 <span id="assistant-error-notice-message" class="assistant-error-notice-message"></span>
@@ -290,6 +290,8 @@
         <label for="ai-model">モデル</label>
         <select id="ai-model" class="edit-settings-select" aria-describedby="ai-model-description"></select>
         <p id="ai-model-description" class="edit-settings-note">モデル候補は設定ファイルで管理します。</p>
+        <button type="button" id="ai-test-connection" class="search-button secondary-search-button">API接続を確認</button>
+        <p class="edit-settings-note">接続確認では選択中のモデルへ短いテスト依頼を送信します。API利用料が発生する場合があります。</p>
         <p id="ai-settings-status" class="ai-status" role="status" aria-live="polite"></p>
       </section>
     </dialog>
