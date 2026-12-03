@@ -24,7 +24,7 @@ function normalizeProposalCheckpoint(item) {
     proposal,
     status: safeText(item.status, 40),
     excludedOperationIndexes: Array.isArray(item.excludedOperationIndexes)
-      ? item.excludedOperationIndexes.filter(Number.isSafeInteger) : [],
+      ? item.excludedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
     selectedConflictChoices: item.selectedConflictChoices && typeof item.selectedConflictChoices === 'object'
       ? item.selectedConflictChoices : {},
     operationPolicy: item.operationPolicy && typeof item.operationPolicy === 'object' ? item.operationPolicy : null,
@@ -33,9 +33,9 @@ function normalizeProposalCheckpoint(item) {
       status: safeText(job.status, 40),
       batchCount: Number.isSafeInteger(job.batchCount) ? job.batchCount : 0,
       totalOperations: Number.isSafeInteger(job.totalOperations) ? job.totalOperations : 0,
-      operationIndexes: Array.isArray(job.operationIndexes) ? job.operationIndexes.filter(Number.isSafeInteger) : [],
+      operationIndexes: Array.isArray(job.operationIndexes) ? job.operationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
       completedOperationIndexes: Array.isArray(job.completedOperationIndexes)
-        ? job.completedOperationIndexes.filter(Number.isSafeInteger) : [],
+        ? job.completedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
       nextBatchIndex: Number.isSafeInteger(job.nextBatchIndex) ? job.nextBatchIndex : 0
     } : null
   };

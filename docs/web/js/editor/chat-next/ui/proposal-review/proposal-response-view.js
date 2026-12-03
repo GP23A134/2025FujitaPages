@@ -121,7 +121,10 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       if (renderedGroups.has(group.id)) return;
       renderedGroups.add(group.id);
       const alternatives = (group.proposalIds || []).map((id) => result.proposals.find((candidate) => candidate.proposal.id === id)).filter(Boolean);
-      if (alternatives.length < 2) { alternatives.forEach((candidate) => list.append(createRow(candidate, result.proposals.indexOf(candidate))); return; }
+      if (alternatives.length < 2) {
+        alternatives.forEach((candidate) => list.append(createRow(candidate, result.proposals.indexOf(candidate))));
+        return;
+      }
       const section = document.createElement('section');
       section.className = 'ai-proposal-alternative-group';
       const groupHeading = document.createElement('strong');

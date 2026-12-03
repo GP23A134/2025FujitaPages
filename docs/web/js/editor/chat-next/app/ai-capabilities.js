@@ -1,9 +1,9 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-unbounded-retrieval-v1';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-unbounded-proposals-v1';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-unbounded-proposals-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-adaptive-retrieval-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-bounded-proposals-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-single-repair-v1';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-unbounded-retrieval-v1';
-import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-unbounded-retrieval-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-adaptive-retrieval-v1';
+import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
@@ -63,6 +63,11 @@ function createReadTools(editorContext, snapshot) {
   return scopedTools;
 }
 
+function toolRoundBudget(snapshot) {
+  const classCount = snapshot?.context?.classes?.length || 0;
+  return Math.min(12, Math.max(5, 4 + Math.ceil(classCount / 40)));
+}
+
 export function createAiCapabilities({ client, getApiRequestConfig, editorContext, getCurrentDataHash }) {
   async function respond({ conversationState, message, plan, signal, scopeSnapshot, expandedScopeSnapshot }) {
     if (plan.dataNeeds.instanceContext === 'instance_content') {
@@ -91,7 +96,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ],
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
-        maxOutputTokens: config.maxOutputTokens
+        maxOutputTokens: config.maxOutputTokens,
+        maxToolRounds: toolRoundBudget(agentSnapshot)
       });
       if (agentSnapshot && editorContext.getFingerprint() !== agentSnapshot.fingerprint) {
         return { status: 'stale', message: '回答を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
@@ -123,6 +129,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
     const config = getApiRequestConfig();
     const scopedTools = createReadTools(editorContext, snapshot);
+    const maxToolRounds = toolRoundBudget(snapshot);
     const proposalInput = [
       { role: 'system', content: PROPOSAL_SYSTEM_PROMPT },
       { role: 'user', content: JSON.stringify({
@@ -148,7 +155,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
-        maxOutputTokens: config.maxOutputTokens
+        maxOutputTokens: config.maxOutputTokens,
+        maxToolRounds: Math.max(0, maxToolRounds - (previousResponse?.toolRounds || 0))
       });
     };
     let generated;
