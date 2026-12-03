@@ -147,11 +147,14 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'search-button';
-      button.textContent = `変更案をプレビュー（${result.proposals.length}件）`;
+      button.textContent = `変更案のプレビューを再表示（${result.proposals.length}件）`;
       button.addEventListener('click', () => {
         void previewHost.show(result.proposals).catch((error) => { status.textContent = error.message || 'プレビューを開けませんでした。'; });
       });
       messages.lastElementChild?.querySelector('.ai-message-body')?.append(button);
+      void previewHost.show(result.proposals).catch((error) => {
+        status.textContent = error.message || 'プレビューを開けませんでした。';
+      });
     }
     await runtime.repositories.conversation.appendMessage({ conversationId: conversation.id, role: 'assistant', text: answer });
     composer.setAssistantReply(true);

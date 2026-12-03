@@ -24,7 +24,18 @@ export function createHandleTurn({
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     const conversationState = await getConversationState({ conversationId });
-    const plan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const receivedPlan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    // A broad subclass-reorganization request authorizes drafting common structural
+    // options for preview. It does not authorize applying them; the editor scope,
+    // proposal validator, and explicit preview approval still gate every change.
+    const reorganizationOperations = ['move_target_class', 'move_middle_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
+    const plan = receivedPlan?.turnDisposition === 'start_work'
+      && receivedPlan?.status !== 'needs_clarification'
+      && Array.isArray(receivedPlan.changeOperations)
+      && receivedPlan.changeOperations.length === 0
+      && receivedPlan.reorganizationStyle === 'rebuild_subclasses'
+      ? { ...receivedPlan, changeOperations: reorganizationOperations }
+      : receivedPlan;
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
 
