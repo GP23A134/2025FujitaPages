@@ -58,4 +58,4 @@
 - [閲覧画面](web/js/browse/)
 - [編集画面](web/js/editor/)
 - [AIチャットの構成](web/js/editor/chat/)
-- [新AI処理](web/js/editor/chat/agent/)
+- [新AI処理](web/js/editor/chat/assistant/)

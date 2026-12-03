@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat/agent/application/id-set.js'), 'utf8')
+const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat/assistant/application/id-set.js'), 'utf8')
   .replace(/^export /gm, '').concat('\nmodule.exports = { sameIdSet };');
 const sandboxModule = { exports: {} };
 vm.runInNewContext(source, { module: sandboxModule, exports: sandboxModule.exports, JSON, Set, Array });

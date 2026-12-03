@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const root = path.join(__dirname, '../web/js/editor/chat/agent');
+const root = path.join(__dirname, '../web/js/editor/chat/assistant');
 function load(relativePath, exportNames, stubs = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
     .replace(/^import .*;\s*$/gm, '')
@@ -14,8 +14,8 @@ function load(relativePath, exportNames, stubs = {}) {
   vm.runInNewContext(source, { module: sandboxModule, exports: sandboxModule.exports, Object, Set, Map, Math, Error, TypeError, RangeError, ...stubs });
   return sandboxModule.exports;
 }
-const { createToolRegistry } = load('agent-runtime/tool-registry.js', 'createToolRegistry');
-const { createEditorDataReader } = load('features/data-retrieval/editor-data-reader.js', 'createEditorDataReader', { createToolRegistry });
+const { createToolRegistry } = load('runtime/tool-registry.js', 'createToolRegistry');
+const { createEditorDataReader } = load('retrieval/editor-data-reader.js', 'createEditorDataReader', { createToolRegistry });
 
 function fixture(scope, pageLimit = 100, idLimit = pageLimit, selectedIds = []) {
   let version = 'v1';

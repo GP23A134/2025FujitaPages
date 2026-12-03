@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createTaskState, authorizeTaskAction, recordTaskAction, recordTaskCriterion, stopTask, resumeTask, completeTask } = require('../web/js/editor/chat/agent/application/task-state.js');
+const { createTaskState, authorizeTaskAction, recordTaskAction, recordTaskCriterion, stopTask, resumeTask, completeTask } = require('../web/js/editor/chat/assistant/application/task-state.js');
 
 const task = (overrides = {}) => createTaskState({
   id: 'task-1', objective: '対象を確認する', completionCriteria: ['全対象を確認'],

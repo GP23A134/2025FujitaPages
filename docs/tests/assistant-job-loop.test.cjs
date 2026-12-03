@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { runJobLoop } = require('../web/js/editor/chat/agent/application/job-loop.js');
+const { runJobLoop } = require('../web/js/editor/chat/assistant/application/job-loop.js');
 
 const phase = (execute) => ({
   id: 'work',

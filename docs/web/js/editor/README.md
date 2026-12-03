@@ -10,15 +10,13 @@
 | `panels.js` | 保持パネルと選択中クラスの操作 |
 | `tree.js` | 編集用ツリー、検索、件数絞り込み |
 | `events.js` | 保存、Undo/Redo、画面イベントとAI向けデータAPI |
-| `chat/ui/` | 現行チャットの画面、履歴、提案表示 |
-| `chat/agent/` | 新AIチャットの計画・取得・提案検証 |
-| `chat/domain/` | 共有提案ロジック |
-| `chat/integration/` | AI処理と画面の接続アダプター、チャット間契約 |
-| `chat/compat/legacy-ai/` | 読み込まれない旧AI送信コード |
+| `chat-next/` | 現在起動する新チャットの相談処理と保存/API設定境界 |
+| `chat/` | 旧チャット一式。移行元として保管し、画面からは起動しない |
+
 
 ## 読み込み順
 
-`edit.html`は`shared/tree.js`の後に`state.js`、`panels.js`、`tree.js`、`events.js`を読み込みます。AIは`chat/ui/chat-host.js`と`chat/agent/entry.js`をES moduleの入口として読み込みます。詳しくは[チャット構成README](chat/README.md)と[AI処理README](chat/agent/README.md)を参照してください。
+`edit.html`は`shared/tree.js`の後に`state.js`、`panels.js`、`tree.js`、`events.js`を読み込みます。AI相談は`chat-next/entry.js`が起動します。旧`chat/`は移行元として保管し、現在の画面からは読み込みません。新構成の責務は[chat-next README](chat-next/README.md)、旧構成の記録は[旧チャット構成README](chat/README.md)を参照してください。
 
 ## 編集画面の操作
 

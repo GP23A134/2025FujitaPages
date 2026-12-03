@@ -7,6 +7,7 @@ export const createConversationView = ({
     getCurrentConversation,
     isSending,
     activateConversation,
+    onConversationRename = () => {},
     persistSavedConversations,
     setStatus
   }) => {
@@ -145,7 +146,7 @@ export const createConversationView = ({
             conversation.titleIsCustom = previousCustomTitle;
             conversation.updatedAt = previousUpdatedAt;
             setStatus(result.message || '相談名を保存できませんでした。', 'error');
-          }
+          } else onConversationRename(conversation);
           updateHistoryList();
         });
         row.append(button, renameButton, saveButton);

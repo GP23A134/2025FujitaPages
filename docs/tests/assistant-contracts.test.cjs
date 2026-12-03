@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 
 const loadModule = (relativePath, exports, prelude = '') => {
-  const sourcePath = path.join(__dirname, '../web/js/editor/chat/agent', relativePath);
+  const sourcePath = path.join(__dirname, '../web/js/editor/chat/assistant', relativePath);
   const source = `${prelude}\n${fs.readFileSync(sourcePath, 'utf8')}`
     .replace(/^import .*;\s*$/gm, '')
     .replace(/^export /gm, '')
@@ -15,8 +15,8 @@ const loadModule = (relativePath, exports, prelude = '') => {
   return sandboxModule.exports;
 };
 
-const { buildPlanInput } = loadModule('features/planning/plan-input.js', 'buildPlanInput');
-const planContract = loadModule('features/planning/plan-contract.js', 'validatePlan, CHANGE_OPERATIONS, PLAN_STATUSES');
+const { buildPlanInput } = loadModule('planning/plan-input.js', 'buildPlanInput');
+const planContract = loadModule('planning/plan-contract.js', 'validatePlan, CHANGE_OPERATIONS, PLAN_STATUSES');
 const validPlan = () => ({
   status: 'ready', taskType: 'change', summary: 'クラス階層を整理する',
   executionBrief: { objective: '分類を整理する', successCriteria: ['階層ルールを守る'], expectedResult: '検証済み提案' },
@@ -85,7 +85,7 @@ test('the new chat system is the default and can be turned off', () => {
 });
 
 test('planning service sends only the prepared request and counts and validates the response', async () => {
-  const serviceSourcePath = path.join(__dirname, '../web/js/editor/chat/agent/features/planning/planning-service.js');
+  const serviceSourcePath = path.join(__dirname, '../web/js/editor/chat/assistant/planning/planning-service.js');
   const source = fs.readFileSync(serviceSourcePath, 'utf8')
     .replace(/^import .*;\s*$/gm, '')
     .replace(/^export /gm, '')

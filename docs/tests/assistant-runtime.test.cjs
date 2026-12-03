@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const { TextEncoder } = require('node:util');
 
-const base = path.join(__dirname, '../web/js/editor/chat/agent');
+const base = path.join(__dirname, '../web/js/editor/chat/assistant');
 function load(relativePath, exportNames, stubs = {}) {
   const source = fs.readFileSync(path.join(base, relativePath), 'utf8')
     .replace(/^import .*;\s*$/gm, '')
@@ -16,11 +16,11 @@ function load(relativePath, exportNames, stubs = {}) {
   return sandboxModule.exports;
 }
 
-const { createToolRegistry } = load('agent-runtime/tool-registry.js', 'createToolRegistry');
-const { createPermissionGuard } = load('agent-runtime/permission-guard.js', 'createPermissionGuard');
-const { createBudgetGuard, estimateInputTokens } = load('agent-runtime/budget-guard.js', 'createBudgetGuard, estimateInputTokens');
-const { createToolDispatcher } = load('agent-runtime/tool-dispatcher.js', 'createToolDispatcher');
-const { createAgentRunLoop } = load('agent-runtime/run-loop.js', 'createAgentRunLoop');
+const { createToolRegistry } = load('runtime/tool-registry.js', 'createToolRegistry');
+const { createPermissionGuard } = load('runtime/permission-guard.js', 'createPermissionGuard');
+const { createBudgetGuard, estimateInputTokens } = load('runtime/budget-guard.js', 'createBudgetGuard, estimateInputTokens');
+const { createToolDispatcher } = load('runtime/tool-dispatcher.js', 'createToolDispatcher');
+const { createAgentRunLoop } = load('runtime/run-loop.js', 'createAgentRunLoop');
 const baseState = { counters: { responseRounds: 0, retrievalCalls: 0, replans: 0, inputTokensReserved: 0, inputTokensActual: 0 } };
 
 test('tool registry exposes only registered functions and rejects duplicates', () => {

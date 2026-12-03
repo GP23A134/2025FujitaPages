@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const sourcePath = path.join(__dirname, '../web/js/editor/chat/agent/features/progress/progress-view.js');
+const sourcePath = path.join(__dirname, '../web/js/editor/chat/ui/assistant/progress/progress-view.js');
 const source = fs.readFileSync(sourcePath, 'utf8').replace(/^import \{ CHAT_EVENTS \} from .*;\s*$/m, '')
   .replace(/^export /gm, '')
   .concat('\nmodule.exports = { createProgressView };');

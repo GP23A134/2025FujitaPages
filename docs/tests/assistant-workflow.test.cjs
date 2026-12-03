@@ -9,7 +9,7 @@ const workflowLogs = [];
 const agentRunResponseQueue = [];
 const agentProgressQueue = [];
 
-const base = path.join(__dirname, '../web/js/editor/chat/agent');
+const base = path.join(__dirname, '../web/js/editor/chat/assistant');
 function evaluate(relativePath, exportNames, stubs = {}) {
   const source = fs.readFileSync(path.join(base, relativePath), 'utf8')
     .replace(/^import .*;\s*$/gm, '')
@@ -27,7 +27,9 @@ function evaluate(relativePath, exportNames, stubs = {}) {
   return sandboxModule.exports;
 }
 const { createConversationState, transitionConversation } = evaluate('application/conversation-state.js', 'createConversationState, transitionConversation');
-const { buildPlanInput } = evaluate('features/planning/plan-input.js', 'buildPlanInput');
+const { buildPlanInput } = evaluate('planning/plan-input.js', 'buildPlanInput');
+const { verifyAgentRetrieval } = evaluate('retrieval/retrieval-evidence.js', 'verifyAgentRetrieval');
+const workflowPolicy = evaluate('application/workflow-policy.js', 'correctMoveProposalPlan, formatAnswers, hasHierarchyDeletion, structureModeOf, usesBatchedTargetMove');
 const { createTaskController } = evaluate('application/task-controller.js', 'createTaskController');
 const taskStateModule = evaluate('application/task-state.js', 'createTaskState, normalizeTaskState, recordTaskAction, recordTaskCriterion, stopTask, completeTask, resumeTask, proposeTaskAction, authorizeTaskAction');
 const readerOptions = [];
@@ -35,6 +37,7 @@ const agentRunOptions = [];
 const targetMoveProcessorOptions = [];
 const { createAssistantWorkflow } = evaluate('application/workflow.js', 'createAssistantWorkflow', {
   createConversationState, transitionConversation, buildPlanInput, ...taskStateModule,
+  verifyAgentRetrieval, ...workflowPolicy,
   createTaskController,
   createDataIdCodec: () => ({}),
   createIdMaskedClient: (client) => client,
@@ -271,14 +274,14 @@ test('scope intent in a plan does not request an unrestricted scope expansion', 
 
 test('workflow errors expose their source module in the console and error event', async () => {
   const planningError = Object.assign(new Error('計画検証に失敗しました'), {
-    code: 'INVALID_PLAN', sourceModule: 'features/planning/plan-contract.js'
+    code: 'INVALID_PLAN', sourceModule: 'planning/plan-contract.js'
   });
   const { workflow, events } = harness([planningError]);
   const result = await workflow.start({ request: '調べて', apiKey: 'secret-api-key', model: 'model-x' });
   assert.equal(result.status, 'failed');
   const errorEvent = events.find((event) => event.type === 'error');
-  assert.equal(errorEvent.error.sourceModule, 'features/planning/plan-contract.js');
-  assert.ok(workflowLogs.some(([label]) => label.includes('features/planning/plan-contract.js')));
+  assert.equal(errorEvent.error.sourceModule, 'planning/plan-contract.js');
+  assert.ok(workflowLogs.some(([label]) => label.includes('planning/plan-contract.js')));
 });
 
 test('clarification answers update the request and trigger a counted replan', async () => {

@@ -1,10 +1,10 @@
 // 移行中のチャット画面ホストです。履歴表示、旧プレビュー画面、新AIとの互換接続を担当します。
-// AI依頼の計画・通信・実行は agent/entry.js と agent/application/workflow.js が担当します。
+// AI依頼の計画・通信・実行は assistant/entry.js と assistant/application/workflow.js が担当します。
 import { filterPromptExamples } from './prompt-examples.js?v=20261126-prompt-conversation-flow-v1';
 import { createResponseHandler } from '../domain/proposals/proposal-engine.js?v=20261126-shared-proposal-engine-v1';
-import { createConversationStore } from './conversation/conversation-store.js?v=20261126-legacy-history-store-v1';
+import { createConversationStore } from '../persistence/user-history/conversation-store.js?v=20261203-user-history-location-v1';
 import { createConversationView } from './conversation/conversation-view.js?v=20261126-conversation-view-v1';
-import { createProposalPreview } from '../agent/features/proposals/proposal-preview.js?v=20261127-preview-fixed-navigation-v1';
+import { createProposalPreview } from './proposals/proposal-preview.js?v=20261202-ui-module-layout-v1';
 import { createRequestProgress } from './proposals/request-progress.js?v=20261112-zero-second-display-v1';
 import { createProposalPreviewController } from './proposals/proposal-preview-controller.js?v=20261126-preview-controller-v1';
 import { createProposalFormatters } from './proposals/proposal-formatters.js?v=20261126-proposal-formatters-v1';
@@ -14,6 +14,7 @@ import { createConversationRenderer } from './conversation/conversation-renderer
 import { createChatUiBridge } from '../integration/chat-ui-bridge.js?v=20261126-typed-run-notices-v1';
 import { registerChatUiBridge } from '../integration/chat-ui-bridge-registry.js?v=20261126-chat-ui-bridge-v1';
 import { CHAT_EVENTS } from '../integration/chat-events.js?v=20261124-conversation-context-v1';
+import { conversationTitleFromItems } from './conversation/conversation-title.js?v=20261202-canonical-title-v1';
 
 (() => {
   const editor = window.classEditorAI;
@@ -427,6 +428,13 @@ import { CHAT_EVENTS } from '../integration/chat-events.js?v=20261124-conversati
     getCurrentConversation: () => currentConversation,
     isSending: () => document.getElementById('ai-chat-form')?.getAttribute('aria-busy') === 'true',
     activateConversation: (conversation) => activateConversation(conversation),
+    onConversationRename: (conversation) => {
+      if (conversation.assistantMode === 'agent') {
+        window.dispatchEvent(new CustomEvent(CHAT_EVENTS.agentConversationRenamed, {
+          detail: { conversationId: conversation.id, title: conversation.title }
+        }));
+      }
+    },
     persistSavedConversations,
     setStatus
   });
@@ -437,7 +445,19 @@ import { CHAT_EVENTS } from '../integration/chat-events.js?v=20261124-conversati
     if (document.getElementById('ai-chat-form')?.getAttribute('aria-busy') === 'true' || !conversation) return;
     currentConversation = conversation;
     if (conversation.assistantMode === 'agent') {
-      window.dispatchEvent(new CustomEvent(CHAT_EVENTS.agentConversationActivated, { detail: { conversationId: conversation.id } }));
+      window.dispatchEvent(new CustomEvent(CHAT_EVENTS.agentConversationActivated, { detail: {
+        conversationId: conversation.id,
+        conversation: {
+          id: conversation.id,
+          title: conversation.title,
+          titleIsCustom: Boolean(conversation.titleIsCustom),
+          updatedAt: conversation.updatedAt,
+          selectedIds: [...(conversation.selectedIds || [])],
+          items: conversation.items.filter((item) => item?.type === 'message'
+            && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string')
+            .map(({ type, role, text }) => ({ type, role, text }))
+        }
+      } }));
     }
     editor.setSelectedIds(conversation.selectedIds);
     if (conversation.restoredFromStorage && conversation.assistantMode !== 'agent') {
@@ -451,10 +471,9 @@ import { CHAT_EVENTS } from '../integration/chat-events.js?v=20261124-conversati
   };
   const refreshConversationTitle = (conversation) => {
     if (conversation.titleIsCustom) return;
-    const firstRequest = conversation.items.find((item) => item.type === 'message' && item.role === 'user');
-    if (!firstRequest) return;
-    const normalized = firstRequest.text.replace(/\s+/g, ' ').trim();
-    conversation.title = normalized.length > 32 ? `${normalized.slice(0, 32)}…` : normalized;
+    const title = conversationTitleFromItems(conversation.items);
+    if (title === '新しい相談') return;
+    conversation.title = title;
     conversation.updatedAt = Date.now();
     updateHistoryList();
   };

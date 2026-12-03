@@ -12,8 +12,10 @@ export function upsertAgentHistoryRecord({ record, getConversations, createConve
     };
   }
   conversation.assistantMode = 'agent';
-  conversation.title = typeof record.title === 'string' && record.title.trim() ? record.title : '新しい相談';
-  conversation.titleIsCustom = false;
+  if (record.titleIsCustom || !conversation.titleIsCustom) {
+    conversation.title = typeof record.title === 'string' && record.title.trim() ? record.title : '新しい相談';
+    conversation.titleIsCustom = Boolean(record.titleIsCustom);
+  }
   conversation.updatedAt = Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now();
   conversation.selectedIds = Array.isArray(record.selectedIds) ? [...record.selectedIds] : [];
   conversation.workflowMemory = record.workflowMemory && typeof record.workflowMemory === 'object'

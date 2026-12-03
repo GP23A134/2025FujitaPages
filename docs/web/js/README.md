@@ -9,18 +9,16 @@
 | `shared/tree.js` | 閲覧・編集画面で共用する階層モデル、ツリー描画、検索処理 |
 | `browse/` | 閲覧画面の初期化、ツリー・一覧の表示、集計、検索や絞り込み |
 | `editor/` | 編集画面の状態管理、保持パネル、ツリー編集、保存とイベント |
-| `editor/chat/ui/` | 現行チャットの会話画面、履歴、提案表示 |
-| `editor/chat/agent/` | 新AIチャットの計画・取得・提案検証・ワークフロー |
-| `editor/chat/domain/` | AI実行方式に依存しない共有提案ロジック |
-| `editor/chat/integration/` | AI処理と画面の接続アダプター、履歴変換、共有イベント契約 |
-| `editor/chat/compat/legacy-ai/` | 現在は読み込まれない旧AI送信コード |
+| `editor/chat-next/` | 現在起動する新チャットの会話判断・API設定・保存境界 |
+| `editor/chat/` | 旧チャット一式。移行元として保管し、画面からは起動しない |
+
 
 ## 読み込み方
 
 - `index.html`は`shared/tree.js`の後に`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
 - `edit.html`は`shared/tree.js`の後に`editor/`のスクリプトを読み込みます。`state.js`が編集状態と共通操作を準備し、パネル・ツリー・イベントの各モジュールが順に利用します。
 - 閲覧・編集画面の従来スクリプトは通常のスクリプトとしてHTMLに記載した順で動きます。依存関係があるため、読み込み順を変える場合は参照先も確認してください。
-- AI機能は`edit.html`から`editor/chat/ui/chat-host.js`と`editor/chat/agent/entry.js`をES moduleとして読み込みます。共有ロジックは`domain/`、接続コードは`integration/`に置きます。
+- AI相談は`edit.html`から`editor/chat-next/entry.js`を読み込みます。旧`editor/chat/`は移行元として残していますが、画面からは起動しません。新構成の未接続機能と境界は[chat-next README](editor/chat-next/README.md)を参照してください。
 
 ## データと変更の流れ
 
