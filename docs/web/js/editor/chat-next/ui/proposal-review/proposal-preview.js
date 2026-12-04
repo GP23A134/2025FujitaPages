@@ -91,6 +91,7 @@ export const createProposalPreview = ({
   const changeListPageSize = 20;
   const changeListPages = new Map();
   const changeListRenderers = new Map();
+  let refreshReviewGroup = null;
   let activeReviewGroupIndex = 0;
   let activeConflictGroupIndex = 0;
   let activeConflictChoiceIndex = 0;
@@ -349,13 +350,21 @@ export const createProposalPreview = ({
     'is-move': '#7c3aed',
     'is-delete': '#dc2626'
   };
+  const indexPreviewNodeRows = (host) => {
+    const rows = new Map();
+    host.querySelectorAll('details[data-class-id]').forEach((item) => {
+      rows.set(item.dataset.classId, item.querySelector(':scope > summary'));
+    });
+    host.querySelectorAll('.ai-preview-class[data-class-id]').forEach((item) => {
+      if (!rows.has(item.dataset.classId)) rows.set(item.dataset.classId, item);
+    });
+    return rows;
+  };
   const previewNodeRow = (host, id) => {
     if (!id) return null;
-    const detail = [...host.querySelectorAll('details[data-class-id]')]
-      .find((item) => item.dataset.classId === id);
+    const detail = host.querySelector(`details[data-class-id="${CSS.escape(id)}"]`);
     if (detail) return detail.querySelector(':scope > summary');
-    return [...host.querySelectorAll('.ai-preview-class[data-class-id]')]
-      .find((item) => item.dataset.classId === id) || null;
+    return host.querySelector(`.ai-preview-class[data-class-id="${CSS.escape(id)}"]`);
   };
   const previewNodeId = (node) => node?.dataset.classId
     || node?.closest('details[data-class-id]')?.dataset.classId || '';
@@ -413,6 +422,8 @@ export const createProposalPreview = ({
     svg.append(defs);
     const before = document.getElementById('ai-preview-before');
     const after = document.getElementById('ai-preview-after');
+    const beforeRows = indexPreviewNodeRows(before);
+    const afterRows = indexPreviewNodeRows(after);
     const beforeBounds = before.getBoundingClientRect();
     const afterBounds = after.getBoundingClientRect();
     if (addOrigin) {
@@ -427,9 +438,9 @@ export const createProposalPreview = ({
       const color = previewArrowColors[arrow.kind];
       if (!color) return null;
       const source = arrow.kind === 'is-add' && !arrow.from
-        ? addOriginBounds : previewNodeRow(before, arrow.from)?.getBoundingClientRect();
+        ? addOriginBounds : beforeRows.get(arrow.from)?.getBoundingClientRect();
       const target = arrow.kind === 'is-delete' && !arrow.to
-        ? deleteTargetBounds : previewNodeRow(after, arrow.to)?.getBoundingClientRect();
+        ? deleteTargetBounds : afterRows.get(arrow.to)?.getBoundingClientRect();
       if (!source && !target) return null;
       return { arrow, color, source, target };
     }).filter(Boolean).sort((left, right) => {
@@ -485,7 +496,8 @@ export const createProposalPreview = ({
         groups.get(key).push({ route, index, rect });
       });
       groups.forEach((entries) => {
-        const range = Math.min(...entries.map(({ rect }) => Math.max(0, rect.height - 4)));
+        let range = Number.POSITIVE_INFINITY;
+        entries.forEach(({ rect }) => { range = Math.min(range, Math.max(0, rect.height - 4)); });
         const step = entries.length > 1 ? Math.min(4, range / (entries.length - 1)) : 0;
         entries.forEach(({ route, index }, position) => {
           route[side === 'source' ? 'startY' : 'endY'] = route[side].top + route[side].height / 2 - bounds.top
@@ -998,7 +1010,7 @@ export const createProposalPreview = ({
       hint.hidden = !isHierarchyReorganizationProposal(proposalItem) && !groupedByParent;
       hint.textContent = isHierarchyReorganizationProposal(proposalItem)
         ? '移動先ごとに確認できます。対象クラスの移動先は一覧で変更でき、各変更を個別に適用・除外できます。'
-        : `同じ親クラスへの変更が${parentGroupThreshold}件以上ある場合、親クラスごとにまとめて確認できます。`;
+        : `同じ親クラスへの変更が${parentGroupThreshold}件以上ある場合、一覧を親クラスごとにまとめます。左右の階層図は提案全体を表示します。`;
     }
     if (host.hidden) { host.replaceChildren(); return; }
     host.replaceChildren(...previewGroups.map((group) => {
@@ -1020,6 +1032,10 @@ export const createProposalPreview = ({
     const button = event.target.closest('[data-review-group-index]');
     if (!button || !previewPlan) return;
     activeReviewGroupIndex = Number(button.dataset.reviewGroupIndex);
+    if (!isHierarchyReorganizationProposal(previewPlan.proposalItem) && refreshReviewGroup) {
+      refreshReviewGroup();
+      return;
+    }
     void showPreview(previewPlan.proposalItem, false, true).catch(reportPreviewError);
   });
   const updateConflictControls = (proposalItem) => {
@@ -1343,7 +1359,9 @@ export const createProposalPreview = ({
     const operationIndexesByClass = new Map();
     const selectableOperationIndexesByClass = new Map();
     const deletionOperationByClass = new Map();
-    const activeReviewIndexes = new Set(previewGroups[activeReviewGroupIndex]?.indexes || []);
+    const activeReviewIndexes = isHierarchyReorganizationProposal(proposalItem)
+      ? new Set(previewGroups[activeReviewGroupIndex]?.indexes || [])
+      : new Set(operations.map((_, index) => index));
     const addOperationClass = (id, index) => {
       if (!id) return;
       if (!operationIndexesByClass.has(id)) operationIndexesByClass.set(id, new Set());
@@ -1536,6 +1554,18 @@ export const createProposalPreview = ({
       }
       return '';
     };
+    refreshReviewGroup = () => {
+      const group = previewGroups[activeReviewGroupIndex];
+      const excluded = proposalItem.excludedOperationIndexes || new Set();
+      const total = operations.length;
+      const applicable = operations.reduce((count, _, index) => count + Number(index >= proposalItem.proposal.operations.length || !excluded.has(index)), 0);
+      const groupIncluded = group?.indexes.filter((index) => !excluded.has(index)).length ?? applicable;
+      const groupTotal = group?.indexes.length ?? total;
+      document.getElementById('ai-preview-group-label').textContent = `${group?.title || '変更一覧'}（適用 ${groupIncluded}/${groupTotal}件・全体 ${applicable}/${total}件）`;
+      renderPreviewGroupOverview(proposalItem);
+      renderPreviewChangeList(proposalItem, group?.indexes || [], 'ai-preview-change-list', operationDetail,
+        isHierarchyReorganizationProposal(proposalItem));
+    };
     updatePreviewPageChrome(proposalItem);
     const currentGroupIndex = activeReviewGroupIndex;
     const currentGroup = previewGroups[currentGroupIndex];
@@ -1575,8 +1605,7 @@ export const createProposalPreview = ({
           });
         }
       });
-      renderPreviewChangeList(proposalItem, currentGroup.indexes, 'ai-preview-change-list', operationDetail,
-        isHierarchyReorganizationProposal(proposalItem));
+      refreshReviewGroup();
     } else {
       renderPreviewChangeList(proposalItem, [], 'ai-preview-change-list');
     }
@@ -1823,7 +1852,7 @@ export const createProposalPreview = ({
         if (proposalGroup) proposalGroup.proposalListOpen = true;
         return { currentProposal: item, nextProposal: nextUnjudgedProposal(item) };
       },
-      clear() { previewRequestId += 1; previewPlan = null; previewPageIndex = 0; previewGroups = []; activeReviewGroupIndex = 0; },
+      clear() { previewRequestId += 1; previewPlan = null; previewPageIndex = 0; previewGroups = []; activeReviewGroupIndex = 0; refreshReviewGroup = null; },
       get plan() { return previewPlan; },
       get groups() { return previewGroups; },
       get currentGroup() { return previewGroups[activeReviewGroupIndex] || null; }
