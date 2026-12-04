@@ -447,6 +447,19 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         }
         }
       });
+    if (result?.status === 'failed' || result?.status === 'invalid_turn_plan') {
+      console.error('[AIチャットの処理エラー]', {
+        status: result.status,
+        code: result.errorCode || result.status,
+        message: result.message || '',
+        details: result.errors || undefined
+      });
+    } else if (result?.status === 'stale') {
+      console.warn('[AIチャットの処理停止: 編集データの変更を検出]', {
+        status: result.status,
+        message: result.message || '処理中に編集データが変わりました。'
+      });
+    }
     const answer = showResult(result);
     const elapsed = formatElapsedDuration(Date.now() - requestStartedAt);
     processingStatusText = '回答文を表示中';
