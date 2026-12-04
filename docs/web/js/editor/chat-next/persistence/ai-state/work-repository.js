@@ -71,6 +71,17 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      targetReviews: Array.isArray(record.checkpoint.targetReviews) ? record.checkpoint.targetReviews.slice(0, 10000).flatMap((item) => {
+        if (!item || typeof item !== 'object' || !['move', 'unchanged', 'hold'].includes(item.disposition)) return [];
+        return [{
+          targetId: safeText(item.targetId, 256),
+          targetLabel: safeText(item.targetLabel, 500),
+          disposition: item.disposition,
+          reason: safeText(item.reason, 1500),
+          destinationId: safeText(item.destinationId, 256),
+          destinationLabel: safeText(item.destinationLabel, 500)
+        }];
+      }) : [],
       proposals: (() => {
         if (!Array.isArray(record.checkpoint.proposals)) return [];
         return record.checkpoint.proposals.map(normalizeProposalCheckpoint).filter(Boolean);

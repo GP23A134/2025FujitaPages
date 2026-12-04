@@ -16,7 +16,7 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
   properties: {
     message: { type: 'string' },
     proposals: {
-      type: 'array', maxItems: 20, items: {
+      type: 'array', maxItems: 100, items: {
         type: 'object', additionalProperties: false,
         properties: {
           id: { type: 'string' },
@@ -55,7 +55,7 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
         required: ['id', 'title', 'summary', 'reason', 'uncertainties', 'questions', 'operations']
       }
     },
-    alternativeGroups: { type: 'array', maxItems: 20, items: {
+    alternativeGroups: { type: 'array', maxItems: 100, items: {
       type: 'object', additionalProperties: false,
       properties: { id: { type: 'string' }, proposalIds: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'string' } } },
       required: ['id', 'proposalIds']

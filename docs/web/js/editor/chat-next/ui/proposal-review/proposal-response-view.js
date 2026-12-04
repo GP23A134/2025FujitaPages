@@ -77,6 +77,24 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     opening.textContent = result.message || '変更案を作成しました。プレビューで内容を確認してください。';
     if (typeof appendTextGradually === 'function') await appendTextGradually(host, opening.textContent);
     else host.append(opening);
+    if (Array.isArray(result.targetReviews) && result.targetReviews.length) {
+      const details = document.createElement('details');
+      details.className = 'ai-target-review-details';
+      const summary = document.createElement('summary');
+      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動・現状維持・保留）`;
+      const list = document.createElement('ul');
+      list.className = 'ai-target-review-list';
+      const labels = { move: '移動', unchanged: '現状維持', hold: '保留' };
+      for (const review of result.targetReviews) {
+        const row = document.createElement('li');
+        const destination = review.disposition === 'move' && review.destinationLabel
+          ? ` → ${review.destinationLabel}` : '';
+        row.textContent = `${review.targetLabel || '名称不明'}：${labels[review.disposition] || '未判定'}${destination}${review.reason ? ` — ${review.reason}` : ''}`;
+        list.append(row);
+      }
+      details.append(summary, list);
+      host.append(details);
+    }
     if (!result.proposals?.length) return;
 
     const queue = document.createElement('section');

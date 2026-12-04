@@ -1,7 +1,8 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-concise-replies-v2';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-target-coverage-v1';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-target-review-alignment-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-batched-target-reviews-v2';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-isolated-proposal-validation-v2';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
+import { groupValidatedMovesByParent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-chat-progress-stages-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
@@ -12,13 +13,16 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 確認質問への回答履歴を指示として考慮します。継続作業では、確認された条件だけを更新し、元の目的と保存済み編集対象を縮小しません。「AIの判断で進めて」は合意済みの対象範囲を維持します。
 - 全件の再分類を求められた場合は、合意した分類軸で対象全体を扱います。根拠なく一部を未整理として残しません。
 
-通常移動の対象判定
+移動・再編の対象判定
 - editableClassesの各idをtargetReviewsに一度ずつ含め、move・unchanged・holdのいずれかに判定します。targetIdはeditableClasses.idを使います。
+- proposalGroupingがdestination_parent_threshold_5の場合、同じ親クラスへの移動をまとめ、移動先の親クラスごとに分けます。異なる親への移動を同じ提案に混在させません。
+- 1親への移動が100件を超える場合は、その親の提案だけを複数に分け、各提案を100操作以内にします。異なる親の移動は混ぜません。
+- 処理単位で渡された場合は、その単位のeditableClassesだけを判定し、他単位の対象を推測・重複提案しません。
 - moveは根拠のある既存移動先候補を挙げられるクラスです。適合性が微妙でも候補として提案し、不確実性を該当proposalのuncertaintiesとmessageに明記します。候補が複数なら、比較可能な代替案として示します。
 - unchangedは現在の配置が適切だと判断できたクラスだけに使い、理由に根拠を短く記載します。
 - holdは根拠のある移動先候補を一つも挙げられない場合に限り、理由を必ず記載します。個別クラスがholdでも、判断できる他のクラスの提案を続けます。
 - moveには対応する移動操作を含め、unchangedとholdには移動操作を含めません。全対象を判定し、unchangedとholdの理由は省略しません。
-- 通常移動以外ではtargetReviewsを空配列にします。
+- move操作を含む依頼では、再編を含めeditableClassesの全対象を判定します。moveを含まない依頼ではtargetReviewsを空配列にします。
 
 質問と説明
 - 個別クラスの不確実性だけで質問して全体を止めません。分類軸や選択範囲など、作業全体を左右し安全な提案に必要な条件だけquestionsで確認します。確認質問が残る場合はtargetReviewsを空配列にします。
@@ -35,7 +39,7 @@ function requireText(response) {
   return text.trim();
 }
 
-function localizeReferences(response, context, { completeTargetCoverage = false } = {}) {
+function localizeReferences(response, context) {
   const value = JSON.parse(JSON.stringify(response));
   const labelsByOpaqueId = new Map((context.context?.classes || []).map(({ id, label }) => [id, label]));
   const targetReviews = [];
@@ -87,38 +91,15 @@ function localizeReferences(response, context, { completeTargetCoverage = false 
         const ref = operation[key];
         if (ref?.kind === 'existing_class') {
           const id = context.localIdByOpaqueId.get(ref.classId);
-          if (!id) throw new Error('提案が今回の参照範囲外のクラスを指定しました。');
-          ref.classId = id;
+          if (id) ref.classId = id;
         }
       }
-    }
-  }
-  if (completeTargetCoverage) {
-    const proposedMoveIds = new Set((value.proposals || []).flatMap((proposal) => (proposal.operations || [])
-      .filter((operation) => typeof operation.type === 'string' && operation.type.startsWith('move_') && operation.target?.kind === 'existing_class')
-      .map((operation) => operation.target.classId)));
-    const reviewedIds = new Set(targetReviews.map((review) => review.targetId));
-    for (const id of editableIds) {
-      if (reviewedIds.has(id)) continue;
-      const isProposedMove = proposedMoveIds.has(id);
-      targetReviews.push({
-        targetId: id,
-        disposition: isProposedMove ? 'move' : 'hold',
-        reason: isProposedMove
-          ? '移動操作が提案されているため、移動案として扱います。'
-          : '有効な対象判定が返されなかったため、移動判断を保留します。'
-      });
     }
   }
   value.targetReviews = targetReviews;
   const omittedReviewCount = unknownTargetReviewIds.length + outOfSelectionReviewIds.length + duplicateTargetReviewIds.length;
   if (omittedReviewCount) {
-    const preview = [...unknownTargetReviewIds, ...outOfSelectionReviewIds, ...duplicateTargetReviewIds].slice(0, 20);
-    console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', {
-      count: omittedReviewCount,
-      ids: preview,
-      truncated: omittedReviewCount > preview.length
-    });
+    console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', { count: omittedReviewCount });
   }
   return value;
 }
@@ -150,46 +131,6 @@ function agentScopeSummary(snapshot) {
     editableClasses: classes.filter((item) => item.access === 'editable').map(({ id, label, type, parentId }) => ({ id, label, type, ...(parentId ? { parentId } : {}) })),
     referenceDataAvailable: classes.some((item) => item.access === 'reference_only')
   };
-}
-
-function splitLargeParentMoveProposals(items, alternativeGroups, classLabels, threshold = 5) {
-  const alternativeProposalIds = new Set((alternativeGroups || []).flatMap((group) => group.proposalIds || []));
-  const usedIds = new Set(items.map((item) => item.proposal?.id).filter(Boolean));
-  return items.flatMap((item) => {
-    const proposal = item.proposal || {};
-    const operations = item.operations || [];
-    if (alternativeProposalIds.has(proposal.id) || proposal.questions?.length
-      || proposal.conflictGroups?.length || operations.length < threshold
-      || !operations.every((operation) => operation.type === 'moveClass' && operation.destinationId)) return [item];
-
-    const byParent = new Map();
-    operations.forEach((operation, index) => {
-      if (!byParent.has(operation.destinationId)) byParent.set(operation.destinationId, []);
-      byParent.get(operation.destinationId).push({ operation, index });
-    });
-    if (byParent.size < 2 || ![...byParent.values()].some((group) => group.length >= threshold)) return [item];
-
-    return [...byParent.entries()].map(([parentId, group], groupIndex) => {
-      const parentLabel = classLabels.get(parentId) || parentId;
-      const title = `${proposal.title || '移動案'}（${parentLabel}）`;
-      let id = `${proposal.id}__parent_${groupIndex + 1}`;
-      let suffix = groupIndex + 1;
-      while (usedIds.has(id)) id = `${proposal.id}__parent_${++suffix}`;
-      usedIds.add(id);
-      const groupOperations = group.map(({ operation }) => operation);
-      return {
-        ...item,
-        proposal: {
-          ...proposal,
-          id,
-          title,
-          summary: `移動先「${parentLabel}」への変更 ${groupOperations.length}件`,
-          operations: groupOperations
-        },
-        operations: groupOperations
-      };
-    });
-  });
 }
 
 function createReadTools(editorContext, snapshot) {
@@ -237,7 +178,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
   }
 
-  async function buildProposal({ work, plan, message, signal, workContext, onProgress }) {
+  async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true }) {
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
     let snapshot;
     try { snapshot = createAgentSnapshot(editorContext, workContext.scopeSnapshot, workContext.expandedScopeSnapshot); }
@@ -263,7 +204,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const moveOnlyRequest = plan.effectiveOperations.length > 0
       && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
     const structureInstructions = structureMode === 'design'
-      ? '再編モードです。現在の構成をそのまま前提にせず、依頼範囲に合う新しい構成を設計してください。提案は移動先の親クラスごとに分け、1提案につき移動先の親クラスを1つだけ扱ってください。同じ親クラスへ移動する対象は1提案にまとめてください。新しい中間クラスが必要なら、そのクラスの追加と、その配下へ移す対象の移動を同じ提案に含めてください。追加クラスが複数必要なら追加クラスごとに別の提案に分けてください。既存クラスを使う方が適切な部分は再利用できます。'
+      ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
         : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`;
@@ -274,6 +215,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         policy: work.policy,
         structureMode,
         reorganizationStyle,
+        proposalGrouping: moveOnlyRequest ? 'destination_parent_threshold_5' : structureMode === 'design' ? 'destination_parent' : 'none',
         targetTypes: plan.targetTypes,
         structureInstructions,
         clarificationHistory: (workContext.clarificationHistory || []).slice(-12).map(({ role, text }) => ({
@@ -344,8 +286,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         validate: async (response) => {
           await onProgress?.({ type: 'proposal_validation', plan });
           const raw = JSON.parse(requireText(response.response));
-          const requireTargetCoverage = moveOnlyRequest && !raw.proposals?.some((proposal) => proposal.questions?.length);
-          return validateProposalResponse(localizeReferences(raw, snapshot, { completeTargetCoverage: requireTargetCoverage }), {
+          const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
+            && !raw.proposals?.some((proposal) => proposal.questions?.length);
+          return validateProposalResponse(localizeReferences(raw, snapshot), {
             editor: editorContext.editor,
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,
@@ -379,17 +322,27 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       return parts.join('\n');
     })();
-    const classLabels = new Map(editorContext.editor.getState().classes.map((item) => [item.id, item.label]));
-    const splitProposals = moveOnlyRequest
-      ? splitLargeParentMoveProposals(result.proposals, result.alternativeGroups, classLabels)
-      : result.proposals;
-    const proposalItems = splitProposals.map((item) => ({
+    const validationNotice = result.blocked?.length
+      ? `安全確認で${result.blocked.length}件の提案または対象判定を除外しました。除外した案はプレビューに含めていません。`
+      : '';
+    const proposalItems = result.proposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
+      operations: item.operations,
       excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
       operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
       baseDataHash: snapshot.dataVersion, candidate: item.candidate
     }));
-    const { proposals, alternativeGroups } = connectAlternativeGroups(proposalItems, result.alternativeGroups);
+    const connected = connectAlternativeGroups(proposalItems, result.alternativeGroups);
+    const proposals = groupValidatedMovesByParent(connected.proposals, connected.alternativeGroups, editorContext.editor);
+    const { alternativeGroups } = connected;
+    console.info('[AI変更案] 検証結果', {
+      requestType: structureMode,
+      targetCount: snapshot.editableIds.length,
+      reviewedTargetCount: result.targetReviews?.length || 0,
+      proposalCount: proposals.length,
+      proposalOperationCounts: proposals.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
+      failureReasons: (result.blocked || []).map((item) => item.reason).filter(Boolean).slice(0, 12)
+    });
     if (typeof getCurrentDataHash === 'function') {
       const baseDataHash = await getCurrentDataHash();
       proposals.forEach((item) => { item.baseDataHash = baseDataHash; });
@@ -404,7 +357,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const evaluatedIds = work.scope?.editableIds || [];
       return {
         status: 'completed',
-        message: [agentResult.message || '評価の結果、変更案はありません。', targetReviewSummary].filter(Boolean).join('\n\n'),
+        message: [agentResult.message || '評価の結果、変更案はありません。', includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
+        targetReviews: result.targetReviews,
         checkpoint: {
           stage: 'completed_no_changes',
           cursor: evaluatedIds.length,
@@ -417,8 +371,139 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     if (!proposals.length) return createProposalValidationFailure(result, work.scope || null);
     return {
       status: 'proposal_review',
-      message: [result.message, targetReviewSummary].filter(Boolean).join('\n\n'),
-      proposals, alternativeGroups, blocked: result.blocked, scopeRequests: result.scopeRequests
+      message: [result.message, includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
+      proposals, alternativeGroups, targetReviews: result.targetReviews, blocked: result.blocked, scopeRequests: result.scopeRequests
+    };
+  }
+
+  async function buildProposal({ work, plan, message, signal, workContext, onProgress }) {
+    const fullSnapshot = workContext.expandedScopeSnapshot || workContext.scopeSnapshot;
+    const targetIds = [...(fullSnapshot?.editableIds || [])];
+    const moveTypes = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
+    const largeMoveWork = targetIds.length > 40 && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
+    if (!largeMoveWork) return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
+
+    const batches = splitTargetIds(targetIds, 40);
+    const proposalItems = [];
+    const alternativeGroups = [];
+    const targetReviews = [];
+    const blocked = [];
+    const scopeRequests = new Map();
+    const messages = [];
+    let completedUnits = 0;
+    const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
+
+    for (let index = 0; index < batches.length; index += 1) {
+      if (signal?.aborted) return { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } };
+      const batchIds = batches[index];
+      const unitSnapshot = editorContext.createSnapshot({
+        message: '',
+        selectedIds: batchIds,
+        referenceHierarchy,
+        includeDescendants: false,
+        targetTypes: fullSnapshot.targetTypes,
+        additionalReferenceIds: []
+      });
+      if (unitSnapshot.fingerprint !== fullSnapshot.fingerprint || editorContext.getFingerprint() !== unitSnapshot.fingerprint) {
+        return { status: 'stale', checkpoint: { scope: work.scope || null }, message: '分割処理中にクラス階層が変わりました。最新状態で依頼し直してください。' };
+      }
+      await onProgress?.({ type: 'interim_report', text: `選択範囲を${batches.length}単位に分けて確認しています（${index + 1}/${batches.length}）。` });
+      let unitResult;
+      try {
+        unitResult = await buildProposalInUnit({
+          work,
+          plan,
+          message,
+          signal,
+          onProgress,
+          includeTargetReviewSummary: false,
+          workContext: {
+            ...workContext,
+            scopeSnapshot: unitSnapshot,
+            expandedScopeSnapshot: referenceHierarchy ? unitSnapshot : null
+          }
+        });
+      } catch (error) {
+        if (signal?.aborted || error?.name === 'AbortError') return { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } };
+        if (error?.code === 'stale_scope') return { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message };
+        const reason = error?.message || '詳細不明';
+        blocked.push({ reason: `対象${batchIds.length}件を含む処理単位${index + 1}/${batches.length}に失敗しました: ${reason}` });
+        console.warn('[AI変更案] 処理単位に失敗しました。', { unit: index + 1, unitCount: batches.length, targetCount: batchIds.length, reason });
+        continue;
+      }
+      if (unitResult?.status === 'stale' || unitResult?.status === 'awaiting_user'
+        || unitResult?.status === 'unsupported' || unitResult?.status === 'interrupted') return unitResult;
+      if (unitResult?.message) messages.push(unitResult.message);
+      if (unitResult?.status === 'failed') {
+        blocked.push({ reason: `対象${batchIds.length}件を含む処理単位${index + 1}/${batches.length}で失敗しました: ${unitResult.message || '詳細不明'}` });
+        continue;
+      }
+      completedUnits += 1;
+      targetReviews.push(...(unitResult.targetReviews || []));
+      blocked.push(...(unitResult.blocked || []));
+      (unitResult.scopeRequests || []).forEach((request) => {
+        const previous = scopeRequests.get(request.classId) || { ...request };
+        previous.needsReference ||= request.needsReference;
+        previous.needsChange ||= request.needsChange;
+        scopeRequests.set(request.classId, previous);
+      });
+      const proposalIdMap = new Map();
+      const unitPrefix = `unit_${index + 1}_`;
+      const unitProposals = (unitResult.proposals || []).map((item) => {
+        const id = `${unitPrefix}${item.proposal.id}`;
+        proposalIdMap.set(item.proposal.id, id);
+        return { ...item, proposal: { ...item.proposal, id } };
+      });
+      proposalItems.push(...unitProposals);
+      alternativeGroups.push(...(unitResult.alternativeGroups || []).map((group) => ({
+        ...group,
+        id: `${unitPrefix}${group.id}`,
+        proposalIds: group.proposalIds.map((id) => proposalIdMap.get(id)).filter(Boolean)
+      })).filter((group) => group.proposalIds.length >= 2));
+    }
+
+    const scopeRequestList = [...scopeRequests.values()];
+    const groups = groupValidatedMovesByParent(proposalItems, alternativeGroups, editorContext.editor);
+    const failureReasons = blocked.map((item) => item.reason).filter(Boolean).slice(0, 12);
+    const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
+    targetReviews.forEach((review) => { reviewCounts[review.disposition] += 1; });
+    const targetReviewSummary = targetReviews.length
+      ? `選択範囲${targetReviews.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件。`
+      : '';
+    const validationNotice = blocked.length
+      ? `安全確認で${blocked.length}件の提案または処理単位を除外しました。除外した案はプレビューに含めていません。`
+      : '';
+    const combinedMessage = [...new Set(messages)].filter(Boolean)
+      .concat(targetReviewSummary ? [targetReviewSummary] : [])
+      .concat(validationNotice ? [validationNotice] : []).join('\n\n');
+    console.info('[AI変更案] 分割判定を完了しました。', {
+      requestType: work.structureMode || plan.structureMode || 'existing',
+      targetCount: targetIds.length,
+      completedUnitCount: completedUnits,
+      unitCount: batches.length,
+      reviewedTargetCount: targetReviews.length,
+      proposalCount: groups.length,
+      proposalOperationCounts: groups.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
+      failureReasons
+    });
+    if (!groups.length && !blocked.length && !scopeRequestList.length) return {
+      status: 'completed', message: combinedMessage || '評価の結果、変更案はありません。', targetReviews,
+      checkpoint: { stage: 'completed_no_changes', cursor: targetIds.length, completedIds: targetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' }
+    };
+    if (!groups.length) {
+      if (scopeRequestList.length) return { status: 'scope_blocked', scopeRequests: scopeRequestList, blocked, checkpoint: { scope: work.scope || null } };
+      return createProposalValidationFailure({ blocked, scopeRequests: scopeRequestList }, work.scope || null);
+    }
+    return {
+      status: 'proposal_review', message: combinedMessage,
+      targetReviews,
+      proposals: groups.map((item) => ({
+        type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
+        excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
+        operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
+        baseDataHash: work.scope?.dataVersion || '', candidate: item.candidate
+      })),
+      alternativeGroups, blocked, scopeRequests: scopeRequestList
     };
   }
 

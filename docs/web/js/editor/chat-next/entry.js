@@ -1,10 +1,10 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-full-prompt-review-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-target-review-checkpoint-v2';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-parent-group-proposals-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-batched-parent-group-proposals-v2';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-render-performance-v2';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-paragraph-display-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-target-review-list-v2';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -464,7 +464,9 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     const elapsed = formatElapsedDuration(Date.now() - requestStartedAt);
     processingStatusText = '回答文を表示中';
     renderProcessingStatus({ announce: true });
-    if (result?.status === 'proposal_review') await appendProposalMessage(result, elapsed);
+    if (result?.status === 'proposal_review' || (result?.status === 'completed' && result.targetReviews?.length)) {
+      await appendProposalMessage(result, elapsed);
+    }
     else await appendAssistantMessage(answer, elapsed);
     finishProgressIndicator();
     if (result?.status === 'needs_clarification') followupQuestions = result.questions;

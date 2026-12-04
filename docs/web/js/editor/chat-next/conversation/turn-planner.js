@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js?v=20261204-explicit-routing-v1';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261204-full-prompt-review-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261204-operation-scope-v2';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 

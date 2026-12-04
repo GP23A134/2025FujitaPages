@@ -85,6 +85,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
         remainingIds: status === 'proposal_review' ? [] : work.scope?.editableIds || [],
         dataVersion: work.scope?.dataVersion || ''
       };
+      if (Array.isArray(result.targetReviews)) checkpoint.targetReviews = result.targetReviews;
       if (status === 'proposal_review') {
         checkpoint.proposals = (result.proposals || []).map((item) => ({
           type: item.type,

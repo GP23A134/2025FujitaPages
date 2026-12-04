@@ -100,6 +100,60 @@ test('requires a disposition for every selected target in move-only work', () =>
   assert.equal(incomplete.proposals.length, 0);
 });
 
+test('keeps a valid target proposal when another target has a contradictory review', () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '移動先' },
+    { id: 'class-1', type: 'class', label: '判定矛盾対象' },
+    { id: 'class-2', type: 'class', label: '有効対象' }
+  ];
+  const relations = [{ child: 'class-1', parent: 'middle-1' }, { child: 'class-2', parent: 'middle-1' }];
+  const editor = {
+    getState: () => ({ classes, relations }),
+    applyOperations: () => ({ classes, relations })
+  };
+  const existing = (classId) => ({ kind: 'existing_class', classId, tempId: null });
+  const proposal = (id, targetId) => ({
+    id, title: id, summary: '移動案', reason: '判断根拠', uncertainties: [], questions: [],
+    operations: [{ type: 'move_target_class', target: existing(targetId), newParent: existing('middle-1'), tempId: null, label: null }]
+  });
+  const result = validateProposalResponse({
+    message: '移動案',
+    proposals: [proposal('invalid-one', 'class-1'), proposal('valid-two', 'class-2')],
+    alternativeGroups: [],
+    targetReviews: [
+      { targetId: 'class-1', disposition: 'unchanged', reason: '現状維持' },
+      { targetId: 'class-2', disposition: 'move', reason: '' }
+    ]
+  }, { editor, referenceIds: ['middle-1', 'class-1', 'class-2'], changeIds: ['class-1', 'class-2'], requireTargetCoverage: true });
+
+  assert.deepEqual(result.proposals.map((item) => item.proposal.id), ['valid-two']);
+  assert.ok(result.blocked.some((item) => item.proposalId === 'invalid-one'));
+});
+
+test('rejects one out-of-scope proposal while retaining other valid proposals', () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '移動先' },
+    { id: 'class-1', type: 'class', label: '許可対象' }
+  ];
+  const relations = [{ child: 'class-1', parent: 'middle-1' }];
+  const editor = { getState: () => ({ classes, relations }), applyOperations: () => ({ classes, relations }) };
+  const existing = (classId) => ({ kind: 'existing_class', classId, tempId: null });
+  const proposal = (id, targetId) => ({
+    id, title: id, summary: '移動案', reason: '判断根拠', uncertainties: [], questions: [],
+    operations: [{ type: 'move_target_class', target: existing(targetId), newParent: existing('middle-1'), tempId: null, label: null }]
+  });
+  const result = validateProposalResponse({
+    message: '移動案',
+    proposals: [proposal('out-of-scope', 'outside-class'), proposal('valid', 'class-1')],
+    alternativeGroups: [], targetReviews: []
+  }, { editor, referenceIds: ['middle-1', 'class-1'], changeIds: ['class-1'] });
+
+  assert.deepEqual(result.proposals.map((item) => item.proposal.id), ['valid']);
+  assert.equal(result.scopeRequests.length, 1);
+  assert.equal(result.scopeRequests[0].classId, 'outside-class');
+  assert.equal(result.scopeRequests[0].needsChange, true);
+});
+
 test('accepts complete move, unchanged, and hold dispositions that match proposal operations', () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '移動先' },
@@ -144,6 +198,8 @@ test('accepts complete move, unchanged, and hold dispositions that match proposa
     { targetLabel: '移動不要対象', disposition: 'unchanged' },
     { targetLabel: '保留対象', disposition: 'hold' }
   ]);
+  assert.equal(result.targetReviews[0].destinationLabel, '移動先');
+  assert.equal(result.targetReviews[0].destinationId, 'middle-1');
 });
 
 test('requires a reason for held targets and returns readable labels for covered targets', () => {

@@ -142,6 +142,10 @@ export function createHandleTurn({
       && selectedEditableClasses.length > 0
       && selectedMoveOperations.length > 0
       && selectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
+      && mixedRoutedPlan.changeOperations?.length > 0
+      && mixedRoutedPlan.changeOperations.every((operation) => moveOperations.has(operation))
+      && mixedRoutedPlan.structureMode !== 'design'
+      && mixedRoutedPlan.reorganizationStyle !== 'rebuild_subclasses'
       && mixedRoutedPlan.changeOperations?.some((operation) => moveOperations.has(operation));
     const selectionAwarePlan = selectedHierarchyMoveRequest ? {
       ...mixedRoutedPlan,
@@ -172,6 +176,7 @@ export function createHandleTurn({
     } : mixedRoutedPlan;
     const moveOperationList = [...moveOperations];
     const ordinaryMoveRequest = selectionAwarePlan?.reorganizationStyle !== 'rebuild_subclasses'
+      && selectionAwarePlan?.structureMode !== 'design'
       && selectionAwarePlan?.changeOperations?.length > 0
       && selectionAwarePlan.changeOperations.every((operation) => moveOperationList.includes(operation));
     const structureAwarePlan = selectionAwarePlan?.reorganizationStyle === 'rebuild_subclasses'
@@ -187,22 +192,24 @@ export function createHandleTurn({
         : ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
           ? { ...selectionAwarePlan, structureMode: selectionAwarePlan.structureMode === 'design' ? 'design' : 'existing' }
           : selectionAwarePlan;
-    // A broad subclass-reorganization request authorizes drafting common structural
-    // options for preview. It does not authorize applying them; the editor scope,
-    // proposal validator, and explicit preview approval still gate every change.
-    const reorganizationOperations = ['move_target_class', 'move_middle_class', 'move_top_class', 'add_middle_class', 'rename_target_class', 'rename_middle_class'];
+    // Keep the planner's requested operations intact. Reorganization mode changes
+    // how proposals are composed; it does not grant permission for extra operations.
     const structuralMoveRequest = structureAwarePlan?.turnDisposition === 'start_work'
       && structureAwarePlan.changeOperations?.some((operation) => ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation));
-    const plannedWork = structureAwarePlan?.turnDisposition === 'start_work'
-      && Array.isArray(structureAwarePlan.changeOperations)
-      && structureAwarePlan.structureMode === 'design'
-      ? { ...structureAwarePlan, changeOperations: [...new Set([...structureAwarePlan.changeOperations, ...reorganizationOperations])] }
-      : structureAwarePlan;
+    const plannedWork = structureAwarePlan;
     const plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
       ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
       : plannedWork;
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
+    console.info('[AIチャット] 依頼判定', {
+      turnDisposition: plan.turnDisposition,
+      taskType: plan.taskType,
+      structureMode: plan.structureMode,
+      reorganizationStyle: plan.reorganizationStyle,
+      requestedOperations: plan.changeOperations,
+      selectedTargetCount: uiSnapshot?.scopeSnapshot?.editableIds?.length || 0
+    });
 
     if (plan.status === 'ready' && ['start_work', 'continue_work'].includes(plan.turnDisposition)
       && plan.reply.trim() && typeof onProgress === 'function') {

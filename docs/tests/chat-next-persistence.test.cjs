@@ -53,7 +53,10 @@ test('browser session storage survives repository recreation and retains convers
     requestedOperations: ['move_target_class'],
     effectiveOperations: ['move_target_class'],
     scope: { editableIds: ['target-1'], dataVersion: 'data-version-1', stateSignature: 'signature-1' },
-    checkpoint: { stage: 'proposal_review', proposals: [{
+    checkpoint: { stage: 'proposal_review', targetReviews: [{
+      targetId: 'target-1', targetLabel: '対象A', disposition: 'move', reason: '分類が適合',
+      destinationId: 'middle-1', destinationLabel: '親A'
+    }], proposals: [{
       type: 'move', status: 'pending', excludedOperationIndexes: [1], selectedConflictChoices: { choice: 0 },
       editableIds: ['target-1'], availableIds: ['target-1', 'target-2'], baseFingerprint: 'large-state-fingerprint',
       baseDataHash: 'data-version-1', executionJob: { status: 'completed', expectedFingerprint: 'large-state-fingerprint' },
@@ -71,6 +74,10 @@ test('browser session storage survives repository recreation and retains convers
   assert.equal(work.status, 'proposal_review');
   assert.equal(work.checkpoint.proposals[0].proposal.id, 'proposal-1');
   assert.equal(work.checkpoint.proposals[0].proposal.summary, '概要');
+  assert.deepEqual(work.checkpoint.targetReviews, [{
+    targetId: 'target-1', targetLabel: '対象A', disposition: 'move', reason: '分類が適合',
+    destinationId: 'middle-1', destinationLabel: '親A'
+  }]);
   assert.equal(work.checkpoint.proposals[0].baseDataHash, 'data-version-1');
   assert.deepEqual(work.checkpoint.proposals[0].excludedOperationIndexes, [1]);
   assert.deepEqual(work.checkpoint.proposals[0].selectedConflictChoices, { choice: 0 });

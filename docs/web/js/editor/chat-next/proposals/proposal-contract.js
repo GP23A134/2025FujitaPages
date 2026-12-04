@@ -81,29 +81,6 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
   if (!record(response) || !only(response, ['message', 'proposals', 'alternativeGroups', 'targetReviews'])) throw new Error('変更案の応答形式が不正です。');
   if (!nonempty(response.message) || !Array.isArray(response.proposals) || !Array.isArray(response.alternativeGroups)
     || !Array.isArray(response.targetReviews)) throw new Error('変更案の必須項目がありません。');
-  if (structureMode === 'design') {
-    const proposalByDestination = new Map();
-    for (const proposal of response.proposals) {
-      const operations = Array.isArray(proposal?.operations) ? proposal.operations : [];
-      const additions = operations.filter((operation) => ['add_top_class', 'add_middle_class'].includes(operation?.type));
-      const moves = operations.filter((operation) => typeof operation?.type === 'string' && operation.type.startsWith('move_'));
-      if (additions.length > 1) throw new Error('再編案では、追加クラス1件ごとに提案を分けてください。');
-      const destinations = new Set(moves.map((operation) => operation.newParent?.kind === 'existing_class'
-        ? `existing:${operation.newParent.classId}`
-        : operation.newParent?.kind === 'temporary_class' ? `temporary:${operation.newParent.tempId}` : 'invalid'));
-      if (destinations.size > 1) throw new Error('再編案では、移動先の親クラスごとに提案を分けてください。');
-      if (additions.length) {
-        const addedDestination = `temporary:${additions[0].tempId}`;
-        if (!moves.length || destinations.size !== 1 || !destinations.has(addedDestination)) {
-          throw new Error('追加クラスの提案には、そのクラスを移動先にする移動操作をまとめてください。');
-        }
-      }
-      const destination = destinations.values().next().value;
-      if (!destination) continue;
-      if (proposalByDestination.has(destination)) throw new Error('同じ親クラスへの移動は1つの提案にまとめてください。');
-      proposalByDestination.set(destination, proposal?.id || '(提案ID未指定)');
-    }
-  }
   const state = editor.getState();
   const byId = new Map(state.classes.map((item) => [item.id, item]));
   const baseFingerprint = JSON.stringify({ classes: state.classes, relations: state.relations });
@@ -117,6 +94,22 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       if (!nonempty(raw.id) || ids.has(raw.id)) throw new Error('提案IDが空または重複しています。');
       ids.add(raw.id);
       if (![raw.title, raw.summary, raw.reason].every(nonempty) || !Array.isArray(raw.operations) || !raw.operations.length) throw new Error('提案の説明または操作がありません。');
+      if (raw.operations.length > 100) throw new Error('一つの提案に含められる操作は100件までです。');
+      const moveOperations = raw.operations.filter((operation) => typeof operation?.type === 'string' && operation.type.startsWith('move_'));
+      const destinations = new Set(moveOperations.map((operation) => operation.newParent?.kind === 'existing_class'
+        ? `existing:${operation.newParent.classId}`
+        : operation.newParent?.kind === 'temporary_class' ? `temporary:${operation.newParent.tempId}` : 'invalid'));
+      if (destinations.size > 1) throw new Error('異なる移動先の親クラスが含まれています。親クラスごとに提案を分けてください。');
+      if (structureMode === 'design') {
+        const additions = raw.operations.filter((operation) => ['add_top_class', 'add_middle_class'].includes(operation?.type));
+        if (additions.length > 1) throw new Error('追加クラスごとに提案を分けてください。');
+        if (additions.length) {
+          const addedDestination = `temporary:${additions[0].tempId}`;
+          if (!moveOperations.length || destinations.size !== 1 || !destinations.has(addedDestination)) {
+            throw new Error('追加クラスと、その配下へ移す操作を同じ提案に含めてください。');
+          }
+        }
+      }
       if (!Array.isArray(raw.uncertainties) || raw.uncertainties.some((item) => !nonempty(item))
         || !Array.isArray(raw.questions) || raw.questions.some((question) => !record(question)
           || !only(question, ['id', 'text', 'options']) || !nonempty(question.id) || !nonempty(question.text)
@@ -127,8 +120,6 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
         throw new Error('提案の質問・不確実点が不正です。');
       }
       if (raw.operations.some((operation) => !allowedOperations.includes(operation?.type))) throw new Error('計画で許可されていない操作が含まれています。');
-      const temporaryIds = new Map();
-      const operations = raw.operations.map((operation) => toEditorOperation(operation, byId, temporaryIds, targetRenameEnabled));
       const proposalScopeRequests = new Map();
       const addScopeRequest = (classId, needsReference, needsChange) => {
         if (!needsReference && !needsChange) return;
@@ -156,6 +147,8 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
         });
         throw new Error('変更案に、まだ許可されていないクラス範囲が含まれています。');
       }
+      const temporaryIds = new Map();
+      const operations = raw.operations.map((operation) => toEditorOperation(operation, byId, temporaryIds, targetRenameEnabled));
       const candidate = editor.applyOperations(operations, baseFingerprint, [...changeIds], [...references], {
         allowedTypes: ['addClass', 'renameClass', 'moveClass', 'promoteClass', 'deleteClass'],
         moveSourceTypes: ['top', 'middle', 'class'],
@@ -313,16 +306,16 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
   }
 
   const targetReviews = [];
-  let targetCoverageErrorCount = 0;
   if (requireTargetCoverage) {
-    const errorsBeforeCoverage = errors.length;
     const expectedTargetIds = new Set(changeIds);
+    const unsafeTargetIds = new Set();
     const reviewByTargetId = new Map();
     for (const review of response.targetReviews) {
       if (!record(review) || !only(review, ['targetId', 'disposition', 'reason'])
         || !nonempty(review.targetId) || !['move', 'unchanged', 'hold'].includes(review.disposition)
         || typeof review.reason !== 'string') {
         errors.push({ proposalId: null, reason: '選択対象の判定形式が不正です。' });
+        if (nonempty(review?.targetId) && expectedTargetIds.has(review.targetId)) unsafeTargetIds.add(review.targetId);
         continue;
       }
       if (!expectedTargetIds.has(review.targetId)) {
@@ -331,14 +324,17 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       }
       if (reviewByTargetId.has(review.targetId)) {
         errors.push({ proposalId: null, reason: `対象「${review.targetId}」の判定が重複しています。` });
+        unsafeTargetIds.add(review.targetId);
         continue;
       }
       if (review.disposition === 'hold' && !nonempty(review.reason)) {
         errors.push({ proposalId: null, reason: `保留対象「${review.targetId}」に理由がありません。` });
+        unsafeTargetIds.add(review.targetId);
         continue;
       }
       if (review.disposition === 'unchanged' && !nonempty(review.reason)) {
         errors.push({ proposalId: null, reason: `現在の配置を維持する対象「${review.targetId}」に判断根拠がありません。` });
+        unsafeTargetIds.add(review.targetId);
         continue;
       }
       reviewByTargetId.set(review.targetId, review);
@@ -351,27 +347,45 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       const review = reviewByTargetId.get(targetId);
       if (!review) {
         errors.push({ proposalId: null, reason: `選択対象「${targetId}」の判定がありません。` });
+        unsafeTargetIds.add(targetId);
         return;
       }
       const hasMove = proposedMoveIds.has(targetId);
       if ((review.disposition === 'move') !== hasMove) {
         errors.push({ proposalId: null, reason: `選択対象「${targetId}」の判定と移動操作が一致しません。` });
+        unsafeTargetIds.add(targetId);
         return;
       }
       const item = byId.get(targetId);
+      const move = validated.flatMap((entry) => entry.operations)
+        .find((operation) => operation.type === 'moveClass' && operation.classId === targetId);
+      const temporaryLabels = new Map(validated.flatMap((entry) => entry.operations)
+        .filter((operation) => operation.type === 'addClass')
+        .map((operation) => [operation.temporaryId, operation.label]));
+      const destinationLabel = move
+        ? byId.get(move.destinationId)?.label || temporaryLabels.get(move.destinationId) || move.destinationId
+        : '';
       targetReviews.push({
         targetId,
         targetLabel: item?.label || targetId,
         disposition: review.disposition,
-        reason: review.reason.trim()
+        reason: review.reason.trim(),
+        ...(move ? { destinationId: move.destinationId, destinationLabel } : {})
       });
     });
-    targetCoverageErrorCount = errors.length - errorsBeforeCoverage;
+    for (let index = validated.length - 1; index >= 0; index -= 1) {
+      const item = validated[index];
+      const unsafe = item.proposal.operations.some((operation) => operation.type.startsWith('move_')
+        && operation.target?.kind === 'existing_class' && unsafeTargetIds.has(operation.target.classId));
+      if (!unsafe) continue;
+      errors.push({ proposalId: item.proposal.id, reason: '対象判定と移動操作を照合できないため、この提案だけを保留しました。' });
+      validated.splice(index, 1);
+    }
   }
 
   return {
     message: response.message,
-    proposals: targetCoverageErrorCount ? [] : validated,
+    proposals: validated,
     alternativeGroups,
     targetReviews,
     blocked: errors,
