@@ -350,7 +350,7 @@ function renderTree() {
     button.dataset.selectionId = item.id;
     button.dataset.selectionKind = 'target';
     button.dataset.dragClassId = item.id;
-    button.draggable = true;
+    button.draggable = window.classEditorAI?.isSelectionLocked !== true;
     button.title = 'クリックで選択・解除、Shift＋クリックで連続範囲を選択';
     button.style.setProperty('--tree-level-color', window.treeDepthColor(depth));
     const id = document.createElement('span');
@@ -397,13 +397,14 @@ function renderTree() {
     controls.append(trailingControls);
     summary.dataset.dragClassId = item.id;
     summary.dataset.selectionId = item.id;
-    summary.draggable = !isUnclassified(item);
+    summary.draggable = !isUnclassified(item) && window.classEditorAI?.isSelectionLocked !== true;
     if (classKind(item) === 'middle') {
       middleTreeNodeById.set(item.id, summary);
       summary.dataset.selectionKind = 'middle';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.className = 'tree-level-selection-checkbox';
+      checkbox.disabled = window.classEditorAI?.isSelectionLocked === true;
       checkbox.checked = heldMiddleClasses.has(item.id);
       checkbox.dataset.selectionId = item.id;
       checkbox.dataset.selectionKind = 'middle';
@@ -421,6 +422,7 @@ function renderTree() {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'tree-level-selection-checkbox';
+        checkbox.disabled = window.classEditorAI?.isSelectionLocked === true;
         checkbox.checked = heldTopClasses.has(item.id);
         checkbox.dataset.selectionId = item.id;
         checkbox.dataset.selectionKind = 'top';
@@ -602,7 +604,7 @@ const scheduleTreeDragHoverOpen = (destination) => {
 };
 const isAiChatOpen = () => document.body.classList.contains('is-ai-chat-open');
 const beginTreeDrag = (id) => {
-  if (isAiChatOpen()) return false;
+  if (isAiChatOpen() || window.classEditorAI?.isSelectionLocked === true) return false;
   const item = classById.get(id);
   const kind = item ? classKind(item) : null;
   if (!item || isUnclassified(item)) return false;

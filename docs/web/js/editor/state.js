@@ -179,6 +179,10 @@ let recentHeldDestinationIds = [];
 const treeFilterKeywords = [];
 let currentFilteredTargetIds = null;
 let selectionRangeAnchorId = null;
+let aiSelectionLocked = false;
+window.addEventListener('ai-request-state-change', (event) => {
+  aiSelectionLocked = Boolean(event.detail?.running);
+});
 
 function applyTreeSubtreeSelection(rootIds, selected) {
   const childrenByParent = new Map();
@@ -215,6 +219,7 @@ function syncTreeSelectionAppearance() {
 }
 
 function applyTreeSelectionRange(control, event, selected) {
+  if (aiSelectionLocked) return;
   const selectionBefore = snapshotEditState();
   const tree = document.getElementById('edit-tree');
   const controls = [...tree.querySelectorAll('.tree-top-class > summary[data-selection-id], .tree-middle-class > summary[data-selection-id], .tree-leaf-class')]

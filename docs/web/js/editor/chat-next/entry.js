@@ -2,7 +2,7 @@ import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=2026
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-chat-tone-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-concise-replies-v2';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-render-performance-v2';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-paragraph-display-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -182,17 +182,34 @@ function waitForParagraph(signal) {
 
 async function appendParagraphsSequentially(container, text) {
   const paragraphs = String(text || '').split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean);
-  let lastParagraph = null;
+  let lastElement = null;
   for (const [index, content] of paragraphs.entries()) {
     if (index > 0) await waitForParagraph(activeController?.signal);
-    const paragraph = document.createElement('p');
-    paragraph.textContent = content;
-    container.append(paragraph);
-    lastParagraph = paragraph;
+    const lines = content.split('\n').map((line) => line.trim()).filter(Boolean);
+    const isBullet = (line) => /^(?:・|[-*])\s*/u.test(line);
+    let list = null;
+    for (const line of lines) {
+      if (isBullet(line)) {
+        if (!list) {
+          list = document.createElement('ul');
+          container.append(list);
+        }
+        const item = document.createElement('li');
+        item.textContent = line.replace(/^(?:・|[-*])\s*/u, '');
+        list.append(item);
+        lastElement = item;
+      } else {
+        list = null;
+        const paragraph = document.createElement('p');
+        paragraph.textContent = line;
+        container.append(paragraph);
+        lastElement = paragraph;
+      }
+    }
     if (processingStatusText) messages.append(status);
     messages.scrollTop = messages.scrollHeight;
   }
-  return lastParagraph;
+  return lastElement;
 }
 
 async function appendAssistantMessage(text, elapsed = '') {
@@ -203,12 +220,12 @@ async function appendAssistantMessage(text, elapsed = '') {
   article.append(body);
   messages.append(article);
   try {
-    const lastParagraph = await appendParagraphsSequentially(body, text);
-    if (elapsed && lastParagraph) {
+    const lastElement = await appendParagraphsSequentially(body, text);
+    if (elapsed && lastElement) {
       const duration = document.createElement('small');
       duration.className = 'ai-message-time';
       duration.textContent = `(${elapsed})`;
-      lastParagraph.append(document.createTextNode(' '), duration);
+      lastElement.append(document.createTextNode(' '), duration);
     }
   } catch (error) {
     article.remove();

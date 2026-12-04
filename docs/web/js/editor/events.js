@@ -200,6 +200,40 @@ let aiRequestRunning = false;
 const browseLink = document.getElementById('browse-link');
 const setAiRequestRunning = (running) => {
   aiRequestRunning = running;
+  [
+    'clear-held', 'select-visible-tree', 'clear-visible-tree-selection',
+    'select-filtered-targets', 'clear-filtered-targets-selection', 'undo-edit', 'redo-edit'
+  ].forEach((id) => {
+    const button = document.getElementById(id);
+    if (!button) return;
+    if (running) {
+      if (button.dataset.aiRequestPreviousDisabled === undefined) {
+        button.dataset.aiRequestPreviousDisabled = String(button.disabled);
+      }
+      button.disabled = true;
+    } else if (button.dataset.aiRequestPreviousDisabled !== undefined) {
+      button.disabled = button.dataset.aiRequestPreviousDisabled === 'true';
+      delete button.dataset.aiRequestPreviousDisabled;
+    } else {
+      button.disabled = false;
+    }
+  });
+  middleCheckboxById.forEach((checkbox) => { checkbox.disabled = running; });
+  topCheckboxById.forEach((checkbox) => { checkbox.disabled = running; });
+  document.querySelectorAll('.held-instance-table-action button').forEach((button) => {
+    if (running) {
+      if (button.dataset.aiRequestPreviousDisabled === undefined) {
+        button.dataset.aiRequestPreviousDisabled = String(button.disabled);
+      }
+      button.disabled = true;
+    } else if (button.dataset.aiRequestPreviousDisabled !== undefined) {
+      button.disabled = button.dataset.aiRequestPreviousDisabled === 'true';
+      delete button.dataset.aiRequestPreviousDisabled;
+    } else {
+      button.disabled = false;
+    }
+  });
+  syncTargetButtonAvailability();
   document.querySelectorAll('.held-panel-mode-tab').forEach((tab) => {
     tab.disabled = running && tab.dataset.heldPanelView !== 'chat';
   });
@@ -332,6 +366,7 @@ treeFilter?.addEventListener('toggle', () => {
 document.getElementById('undo-edit').addEventListener('click', undoLastEdit);
 document.getElementById('redo-edit').addEventListener('click', redoLastEdit);
 document.addEventListener('keydown', (event) => {
+  if (aiRequestRunning) return;
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const editingText = event.target instanceof Element
     && event.target.closest('input, textarea, select, [contenteditable="true"]');
@@ -359,6 +394,7 @@ document.getElementById('apply-held-destination').addEventListener('click', () =
   else moveHeldClassesToTop(heldDestinationId);
 });
 document.getElementById('clear-held').addEventListener('click', () => {
+  if (aiRequestRunning) return;
   const selectionBefore = snapshotEditState();
   if (heldKindView === 'target') {
     heldInstances.clear();
@@ -376,6 +412,7 @@ document.getElementById('clear-held').addEventListener('click', () => {
 });
 
 function updateVisibleTreeSelection(select) {
+  if (aiRequestRunning) return;
   const selectionBefore = snapshotEditState();
   const roots = [
     ...middleTreeNodeById.keys(),
@@ -394,6 +431,7 @@ function updateVisibleTreeSelection(select) {
 document.getElementById('select-visible-tree').addEventListener('click', () => updateVisibleTreeSelection(true));
 document.getElementById('clear-visible-tree-selection').addEventListener('click', () => updateVisibleTreeSelection(false));
 function updateFilteredTargetSelection(select) {
+  if (aiRequestRunning) return;
   const selectionBefore = snapshotEditState();
   (currentFilteredTargetIds || []).forEach((id) => {
     const item = classById.get(id);
@@ -622,9 +660,11 @@ function buildAiTargetContext(all, hierarchyClasses) {
 
 // AIモジュールへ選択範囲とクラス構造だけを渡す画面内API。個別インスタンスは公開しない。
 window.classEditorAI = {
+  get isSelectionLocked() { return aiSelectionLocked; },
   get selectedIds() { return [...heldInstances.keys(), ...heldMiddleClasses.keys(), ...heldTopClasses.keys()]; },
   get selectionSnapshot() { return { instances: [...heldInstances.keys()], middleClasses: [...heldMiddleClasses.keys()], topClasses: [...heldTopClasses.keys()] }; },
   setSelectedIds(ids) {
+    if (aiSelectionLocked) return false;
     const selectionBefore = snapshotEditState();
     heldInstances.clear(); heldMiddleClasses.clear(); heldTopClasses.clear();
     (Array.isArray(ids) ? ids : []).forEach((id) => {
@@ -638,8 +678,10 @@ window.classEditorAI = {
     });
     recordEditHistory(selectionBefore, '', 'AI範囲の選択変更');
     render();
+    return true;
   },
   selectAll() {
+    if (aiSelectionLocked) return false;
     const selectionBefore = snapshotEditState();
     classes.forEach((item) => {
       const type = classKind(item);
@@ -650,12 +692,15 @@ window.classEditorAI = {
     });
     recordEditHistory(selectionBefore, '', 'すべて選択');
     render();
+    return true;
   },
   clearSelection() {
+    if (aiSelectionLocked) return false;
     const selectionBefore = snapshotEditState();
     heldInstances.clear(); heldMiddleClasses.clear(); heldTopClasses.clear();
     recordEditHistory(selectionBefore, '', '選択解除');
     render();
+    return true;
   },
   getState() {
     const children = buildChildrenMap();

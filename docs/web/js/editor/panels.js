@@ -247,6 +247,7 @@ function renderInstances() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = '解除';
+      button.disabled = window.classEditorAI?.isSelectionLocked === true;
       button.title = remove.title || `${item.label || 'クラス'}を解除`;
       button.addEventListener('click', remove.run);
       actionCell.append(button);
@@ -422,7 +423,7 @@ function activeSelectionKind() {
 
 function syncTargetButtonAvailability() {
   targetButtonById.forEach((button) => {
-    button.disabled = false;
+    button.disabled = window.classEditorAI?.isSelectionLocked === true;
     button.title = '';
   });
 }
