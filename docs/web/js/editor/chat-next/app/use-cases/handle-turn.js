@@ -6,8 +6,6 @@ function invoke(dependency, method, input) {
   throw new TypeError(`処理 ${method} が接続されていません。`);
 }
 
-const MOVE_OPERATIONS = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
-
 function applyTargetTypesToSnapshot(snapshot, targetTypes) {
   if (!snapshot) return snapshot;
   const allowedTypes = new Set(targetTypes);
@@ -105,13 +103,28 @@ export function createHandleTurn({
       turnDisposition: conversationState.activeWorkId ? 'continue_work' : 'start_work',
       reply: routedPlan.reply || 'ご依頼を確認し、回答と変更案を用意します。'
     } : routedPlan;
+    const deniesReorganization = /(?:再編|再設計|組み直し?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|伴わない)/u.test(message);
+    const deniesMovement = /(?:移動|移し替え?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|含めない)/u.test(message);
+    const initialSelectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
+      .filter((item) => item.access === 'editable');
+    const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
+    const selectedHierarchyMoveIntent = !conversationState.activeWork
+      && initialSelectedEditableClasses.length > 0
+      && initialSelectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
+      && /選択/u.test(message)
+      && !deniesMovement
+      && !deniesReorganization
+      && !/再編|再設計|組み直/u.test(message)
+      && /移動|移し|移す|移せ/u.test(message);
     const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
       && mixedRoutedPlan.targetTypes.length > 0
       && mixedRoutedPlan.targetTypes.length <= 3
       && mixedRoutedPlan.targetTypes.every((type) => ['top', 'middle', 'class'].includes(type))
       && new Set(mixedRoutedPlan.targetTypes).size === mixedRoutedPlan.targetTypes.length;
-    const targetTypesPlan = hasValidTargetTypes && ['start_work', 'continue_work'].includes(mixedRoutedPlan?.turnDisposition)
-      && mixedRoutedPlan.changeOperations?.some((operation) => MOVE_OPERATIONS.has(operation))
+    const targetTypesPlan = hasValidTargetTypes && (
+      ['start_work', 'continue_work'].includes(mixedRoutedPlan?.turnDisposition)
+      || selectedHierarchyMoveIntent
+    )
       ? mixedRoutedPlan
       : null;
     if (targetTypesPlan) {
@@ -126,11 +139,8 @@ export function createHandleTurn({
         };
       }
     }
-    const deniesReorganization = /(?:再編|再設計|組み直し?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|伴わない)/u.test(message);
-    const deniesMovement = /(?:移動|移し替え?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|含めない)/u.test(message);
     const selectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
       .filter((item) => item.access === 'editable');
-    const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
     const selectedMoveOperations = [...new Set(selectedEditableClasses
       .map((item) => selectedMoveOperationByType[item.type])
       .filter(Boolean))];
