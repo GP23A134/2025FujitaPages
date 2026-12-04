@@ -1,14 +1,14 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-chat-progress-messages-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-mixed-conversation-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-non-move-requests-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-mixed-conversation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-preview-sibling-apply-recovery-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-mixed-conversation-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
-import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261203-proposal-chat-copy-v1';
+import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -138,6 +138,12 @@ function appendProposalMessage(result, elapsed = '') {
   article.className = 'ai-message';
   const body = document.createElement('div');
   body.className = 'ai-message-body';
+  if (result.conversationReply) {
+    const reply = document.createElement('p');
+    reply.className = 'ai-proposal-conversation-reply';
+    reply.textContent = result.conversationReply;
+    body.append(reply);
+  }
   proposalResponseView.render(result, body);
   if (elapsed) {
     const duration = document.createElement('small');
@@ -151,13 +157,14 @@ function appendProposalMessage(result, elapsed = '') {
 }
 
 function showResult(result) {
+  const includeConversationReply = (text) => [result?.conversationReply, text].filter(Boolean).join('\n\n');
   if (result?.status === 'responded') return result.message;
-  if (result?.status === 'needs_clarification') return result.questions.map((item) => typeof item === 'string' ? item : item.text || item.question || JSON.stringify(item)).join('\n');
-  if (result?.status === 'unsupported') return `この相談はまだ扱えません。${(result.unsupportedParts || []).join('、')}`;
-  if (result?.status === 'scope_blocked') return '変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。';
-  if (result?.status === 'awaiting_user') return result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。';
+  if (result?.status === 'needs_clarification') return includeConversationReply(result.questions.map((item) => typeof item === 'string' ? item : item.text || item.question || JSON.stringify(item)).join('\n'));
+  if (result?.status === 'unsupported') return includeConversationReply(`この相談はまだ扱えません。${(result.unsupportedParts || []).join('、')}`);
+  if (result?.status === 'scope_blocked') return includeConversationReply('変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。');
+  if (result?.status === 'awaiting_user') return includeConversationReply(result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。');
   if (result?.status === 'proposal_review') return formatProposalResponse(result);
-  if (result?.status === 'stale') return result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。';
+  if (result?.status === 'stale') return includeConversationReply(result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。');
   if (result?.status === 'invalid_turn_plan') return `AIの計画を検証できませんでした。${(result.errors || []).join(' ')}`;
   return result?.message || '応答を処理できませんでした。';
 }

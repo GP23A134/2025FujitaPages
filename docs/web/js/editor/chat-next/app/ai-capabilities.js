@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-proposal-user-text-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-mixed-conversation-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-parent-grouped-reorg-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-chat-progress-stages-v1';
@@ -106,7 +106,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         client, apiKey: config.apiKey, model: config.model, signal,
         input: [
           { role: 'system', content: DISCUSSION_SYSTEM_PROMPT },
-          { role: 'user', content: JSON.stringify({ message, summary: conversationState.aiSummary || '', recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary }) }
+          { role: 'user', content: JSON.stringify({ message, taskType: plan.taskType, summary: conversationState.aiSummary || '', recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary }) }
         ],
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,

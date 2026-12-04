@@ -45,6 +45,15 @@ export function createHandleTurn({
         unsupportedParts: []
       }
       : receivedPlan;
+    const mixedChangeRequest = routedPlan?.status === 'ready'
+      && routedPlan.taskType === 'mixed'
+      && routedPlan.turnDisposition === 'respond'
+      && routedPlan.changeOperations?.length > 0;
+    const mixedRoutedPlan = mixedChangeRequest ? {
+      ...routedPlan,
+      turnDisposition: conversationState.activeWorkId ? 'continue_work' : 'start_work',
+      reply: routedPlan.reply || 'ご依頼を確認し、回答と変更案を用意します。'
+    } : routedPlan;
     const deniesReorganization = /(?:再編|再設計|組み直し?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|伴わない)/u.test(message);
     const deniesMovement = /(?:移動|移し替え?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|含めない)/u.test(message);
     const selectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
@@ -66,7 +75,7 @@ export function createHandleTurn({
       && !/再編|再設計|組み直/u.test(message)
       && /移動|移し|移す|移せ/u.test(message);
     const selectionAwarePlan = selectedHierarchyMoveRequest ? {
-      ...routedPlan,
+      ...mixedRoutedPlan,
       turnDisposition: 'start_work',
       status: 'ready',
       taskType: 'change',
@@ -91,7 +100,7 @@ export function createHandleTurn({
         instanceContext: 'none'
       },
       scopeNeeds: { ...routedPlan.scopeNeeds, changeBeyondSelection: false }
-    } : routedPlan;
+    } : mixedRoutedPlan;
     const asksForReorganization = !deniesReorganization && (selectionAwarePlan?.reorganizationStyle === 'rebuild_subclasses'
       || /再編|再設計|組み直/u.test(message));
     const moveOperations = ['move_target_class', 'move_middle_class', 'move_top_class'];
@@ -217,6 +226,21 @@ export function createHandleTurn({
       });
     }
 
+    let conversationReply = '';
+    if (plan.taskType === 'mixed') {
+      if (typeof onProgress === 'function') await onProgress({ type: 'answer_generation', plan });
+      const answerResult = await invoke(discussionResponder, 'respond', {
+        conversationState,
+        message,
+        plan,
+        signal,
+        scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
+        expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null
+      });
+      if (answerResult?.status !== 'responded') return answerResult;
+      conversationReply = answerResult.message;
+    }
+
     const requestedOperations = [...new Set(plan.changeOperations.length
       ? plan.changeOperations
       : plan.turnDisposition === 'continue_work' ? conversationState.activeWork?.requestedOperations || [] : [])];
@@ -233,7 +257,7 @@ export function createHandleTurn({
     }
     const blockedOperations = requestedOperations.filter((operation) => !uniqueEffectiveOperations.includes(operation));
     if (requestedOperations.length && uniqueEffectiveOperations.length === 0) {
-      return { status: 'scope_blocked', requestedOperations, blockedOperations, plan };
+      return { status: 'scope_blocked', requestedOperations, blockedOperations, plan, conversationReply };
     }
     const executablePlan = Object.freeze({
       ...plan,
@@ -246,7 +270,7 @@ export function createHandleTurn({
     if (typeof onProgress === 'function') await onProgress({ type: 'proposal_generation', plan: executablePlan });
 
     if (plan.turnDisposition === 'continue_work') {
-      return invoke(workCoordinator, 'continueWork', {
+      const result = await invoke(workCoordinator, 'continueWork', {
         conversationId,
         workId: conversationState.activeWorkId,
         message,
@@ -255,8 +279,9 @@ export function createHandleTurn({
         signal,
         onProgress
       });
+      return conversationReply ? { ...result, conversationReply } : result;
     }
-    return invoke(workCoordinator, 'startWork', {
+    const result = await invoke(workCoordinator, 'startWork', {
       conversationId,
       message,
       plan: executablePlan,
@@ -264,5 +289,6 @@ export function createHandleTurn({
       signal,
       onProgress
     });
+    return conversationReply ? { ...result, conversationReply } : result;
   };
 }

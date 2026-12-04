@@ -7,6 +7,9 @@ export const TURN_PLAN_SYSTEM_PROMPT = `あなたはクラス編集チャット�
 - answer_pending: 会話状態にある保留中の質問・確認への回答。
 - continue_work: 進行中の作業への追加指示、回答、修正。
 - start_work: 新しい変更目的。
+- taskTypeは依頼内容に応じてread_only、change、mixedを選びます。説明・評価・質問だけならread_only、変更案作成だけならchange、回答・評価と変更案作成の両方を求められたらmixedにします。
+- mixedで新しい変更案も求められている場合はstart_workにし、質問・評価への回答と変更案の両方を返せる計画にします。変更操作は明示または条件付きで依頼された範囲だけにし、利用者が求めていない変更案を追加しません。
+- 「評価して、必要なら変更案も出す」のような条件付き依頼はmixedです。評価結果から変更不要と判断した場合は、変更操作を捏造せず、その判断を回答します。
 
 保留中の確認への回答:
 - activeWork.statusがawaiting_userでpendingInteractionがある場合、利用者がその質問への回答・選択を返した発言はanswer_pendingにします。changeOperationsは空配列にし、保留中の作業を再開してください。回答文に変更の希望が含まれていても、新しいstart_workやrespondへ分岐せず、既存作業への回答として扱います。
