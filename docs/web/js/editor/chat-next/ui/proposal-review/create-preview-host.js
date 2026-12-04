@@ -1,5 +1,5 @@
-import { createProposalPreview } from './proposal-preview.js?v=20261203-preview-tree-count-cache-v1';
-import { createProposalPreviewController } from './proposal-preview-controller.js';
+import { createProposalPreview } from './proposal-preview.js?v=20261204-preview-legacy-flow-parity-v1';
+import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-preview-sibling-apply-recovery-v1';
 import { createProposalFormatters } from './proposal-formatters.js';
 
 const stableState = (editor) => {
@@ -80,9 +80,9 @@ export async function createPreviewHost({ editor, setStatus, onApplied }) {
     }
   });
   return Object.freeze({
-    show(items) {
+    show(items, selectedItem = items[0]) {
       conversation.items = items;
-      return preview.showPreview(items[0]);
+      return preview.showPreview(selectedItem);
     },
     getCurrentDataHash: dataVersion,
     clear() { preview.clear(); conversation.items = []; },

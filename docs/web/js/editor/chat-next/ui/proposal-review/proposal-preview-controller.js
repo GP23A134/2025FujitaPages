@@ -117,11 +117,17 @@ export function createProposalPreviewController({
     });
   });
   document.getElementById('ai-apply-proposal').addEventListener('click', async () => {
+    const applyButton = document.getElementById('ai-apply-proposal');
     if (typeof proposalPreview.plan?.proposalItem?.agentApply !== 'function') {
-      await applyLegacyProposal();
+      applyButton.disabled = true;
+      try {
+        await applyLegacyProposal();
+      } catch (error) {
+        reportPreviewError(error);
+        if (previewDialog.open) applyButton.disabled = false;
+      }
       return;
     }
-    const applyButton = document.getElementById('ai-apply-proposal');
     applyButton.disabled = true;
     try {
       const result = await proposalPreview.applyCurrentProposal();

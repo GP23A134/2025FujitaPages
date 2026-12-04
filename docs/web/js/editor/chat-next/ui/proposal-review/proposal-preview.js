@@ -220,13 +220,7 @@ export const createProposalPreview = ({
     });
     host.classList.add('tree');
     const targetCountFor = (item) => state.counts?.[item.id] || 0;
-    const subtreeCountCache = new WeakMap();
-    const countFor = (node) => {
-      if (subtreeCountCache.has(node)) return subtreeCountCache.get(node);
-      const count = node.targets.length + node.children.reduce((sum, child) => sum + countFor(child), 0);
-      subtreeCountCache.set(node, count);
-      return count;
-    };
+    const countFor = (node) => node.targets.length + node.children.reduce((sum, child) => sum + countFor(child), 0);
     const indexesFor = (id) => Array.from(options.operationIndexesByClass?.get(id) || []);
     const selectableIndexesFor = (id) => Array.from(options.selectableOperationIndexesByClass?.get(id) || []);
     const compareByCounterpart = (fallback) => (left, right) => {
@@ -1051,7 +1045,8 @@ export const createProposalPreview = ({
       && hasProposalOperations(item)
       && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid'].includes(item.status));
   };
-  const previewNavigationProposals = () => previewableProposals();
+  const previewNavigationProposals = (proposalItem = null) => previewableProposals()
+    .filter((item) => !proposalItem?.responseGroupId || item.responseGroupId === proposalItem.responseGroupId);
   const renderProposalChoices = (proposalItem) => {
     const section = document.getElementById('ai-preview-proposal-choices');
     const list = document.getElementById('ai-preview-proposal-choices-list');
@@ -1646,7 +1641,8 @@ export const createProposalPreview = ({
     const chunks = partitionIndependentOperations(candidateOperations, editor.getState().relations)
       .map((entries) => entries.map((entry) => ({ operation: entry.operation, originalIndex: activeIndexes[entry.index] })));
     let editHistory;
-    if (chunks.length > 1) {
+    const hasResumableBatch = (currentProposal.executionJob?.completedOperationIndexes || []).length > 0;
+    if ((candidateOperations.length > 100 && chunks.length > 1) || hasResumableBatch) {
       const existingJob = currentProposal.executionJob || {};
       const completed = new Set(existingJob.completedOperationIndexes || []);
       const batchCount = chunks.length;

@@ -108,7 +108,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
       button.disabled = !previewable.includes(item);
-      button.addEventListener('click', () => void onPreview([item]).catch(onError));
+      button.addEventListener('click', () => void onPreview(previewable, item).catch(onError));
       actions.append(stateBadge, button);
       row.append(main, actions);
       currentRows.set(item.proposal.id, row);

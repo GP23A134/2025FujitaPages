@@ -3,8 +3,8 @@ import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-non-move-requests-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-final-proposal-navigation-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-chat-proposal-list-compact-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-preview-sibling-apply-recovery-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -507,11 +507,11 @@ async function start() {
     editor: editorContext.editor,
     setStatus: (value) => { status.textContent = value || ''; },
     onApplied: async ({ currentProposal } = {}) => {
+      proposalResponseView?.markApplied(currentProposal?.proposal?.id);
       if (!conversation?.id) return;
       const works = await runtimeReference.repositories.work.list({ conversationId: conversation.id });
       const work = works.find((item) => ['proposal_review', 'running'].includes(item.status));
       if (!work) return;
-      proposalResponseView?.markApplied(currentProposal?.proposal?.id);
       await runtimeReference.repositories.work.update({ id: work.id, patch: {
         status: 'completed',
         checkpoint: {
@@ -526,7 +526,7 @@ async function start() {
     }
   });
   proposalResponseView = createProposalResponseView({
-    onPreview: (items) => previewHost.show(items),
+    onPreview: (items, selectedItem) => previewHost.show(items, selectedItem),
     onError: (error) => {
       status.textContent = error.message || 'プレビューを開けませんでした。';
       errorReporter.report(error, 'AIチャット プレビュー');
