@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-turn-target-types-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-ai-chat-review-fixes-v2';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
@@ -13,7 +13,6 @@ import { formatProposalResponse } from './ui/proposal-review/proposal-response-t
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
-const progressModeButtons = [...document.querySelectorAll('[data-progress-mode]')];
 const keyInput = $('#ai-api-key');
 const modelSelect = $('#ai-model');
 const maxOutputTokensInput = $('#ai-max-output-tokens');
@@ -38,8 +37,20 @@ let busy = false;
 let activeController = null;
 let activeRequestText = '';
 let activeProgressMessages = null;
-let progressDisplayMode = 'bubble';
 let processingStatusText = '';
+let processingStartedAt = 0;
+let processingTimer = null;
+const PROCESSING_STAGE_LABELS = Object.freeze({
+  work_acknowledgement: '対象範囲を確認しています…',
+  answer_generation: '回答をまとめています…',
+  hierarchy_retrieval: '関連する情報を確認しています…',
+  hierarchy_ready: '確認した内容を整理しています…',
+  interim_report: '確認結果をまとめています…',
+  proposal_generation: '変更案を作成しています…',
+  proposal_research: '関連するクラスを調べています…',
+  proposal_validation: '変更案を確認しています…',
+  proposal_repair: '変更案を調整しています…'
+});
 let editorContext;
 let capabilities;
 let previewHost;
@@ -62,6 +73,19 @@ function serializeProposalCheckpoint(item) {
 
 function countInputCharacters(value) {
   return Array.from(String(value || '')).length;
+}
+
+const MOVE_OPERATION_TYPES = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
+
+function moveTargetTypesFor(plan, work) {
+  const operations = [
+    ...(plan?.changeOperations || []),
+    ...(plan?.requestedOperations || []),
+    ...(plan?.effectiveOperations || []),
+    ...(work?.requestedOperations || []),
+    ...(work?.effectiveOperations || [])
+  ];
+  return operations.some((operation) => MOVE_OPERATION_TYPES.has(operation)) ? plan?.targetTypes : null;
 }
 
 function attachBatchCheckpoint(proposals, workId) {
@@ -136,28 +160,68 @@ function showPlanProgressComment(stageId, plan, commentKey) {
   if (typeof text === 'string' && text.trim()) updateProgressIndicator(stageId, text.trim());
 }
 
-function renderProcessingStatus() {
-  status.textContent = processingStatusText;
-  status.classList.toggle('is-loading', Boolean(processingStatusText) && progressDisplayMode === 'loading');
-  status.classList.toggle('is-progress-bubble', Boolean(processingStatusText) && progressDisplayMode === 'bubble');
+function createInterimReport(uiSnapshot, plan) {
+  const classes = uiSnapshot?.scopeSnapshot?.context?.classes || [];
+  const editable = classes.filter((item) => item.access === 'editable');
+  if (!editable.length || !['start_work', 'continue_work'].includes(plan?.turnDisposition)) return '';
+  const typeNames = { top: '上位クラス', middle: '中間クラス', class: '末端クラス' };
+  const targetCounts = new Map();
+  editable.forEach(({ type }) => targetCounts.set(type, (targetCounts.get(type) || 0) + 1));
+  const targetSummary = [...targetCounts]
+    .map(([type, count]) => `${typeNames[type] || 'クラス'}${count}件`)
+    .join('、');
+  const destinationCount = classes.filter((item) => item.access === 'reference_only'
+    && (item.type === 'top' || item.type === 'middle')).length;
+  const destinationSummary = destinationCount
+    ? `参照できる既存の上位・中間クラスは${destinationCount}件です。`
+    : '参照できる既存の上位・中間クラスはありません。';
+  return `中間報告：選択範囲のうち今回の対象は${targetSummary}です。${destinationSummary}これから各クラスの扱いと分類先を検討します。`;
+}
+
+function renderProcessingStatus({ announce = false } = {}) {
+  status.replaceChildren();
+  status.setAttribute('aria-live', announce ? 'polite' : 'off');
+  if (processingStatusText) {
+    const spinner = document.createElement('span');
+    spinner.className = 'ai-progress-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    const elapsedSeconds = Math.floor(Math.max(0, Date.now() - processingStartedAt) / 1000);
+    label.textContent = `${processingStatusText} (${elapsedSeconds}s)`;
+    status.append(spinner, label);
+  }
+  status.classList.toggle('is-progress-bubble', Boolean(processingStatusText));
+  if (processingStatusText) messages.scrollTop = messages.scrollHeight;
+}
+
+function showProcessingStage(type) {
+  const label = PROCESSING_STAGE_LABELS[type];
+  if (!label) return;
+  processingStatusText = label;
+  renderProcessingStatus({ announce: true });
+}
+
+function setStatusMessage(text) {
+  status.textContent = text || '';
+  status.setAttribute('aria-live', 'polite');
+  if (text) messages.append(status);
 }
 
 function finishProgressIndicator(stageId = '', text = '') {
   if (stageId && text) updateProgressIndicator(stageId, text);
   if (!stageId) {
     processingStatusText = '';
+    processingStartedAt = 0;
+    if (processingTimer !== null) {
+      clearInterval(processingTimer);
+      processingTimer = null;
+    }
     status.textContent = '';
-    status.classList.remove('is-loading');
+    status.setAttribute('aria-live', 'polite');
     status.classList.remove('is-progress-bubble');
   }
   activeProgressMessages = null;
 }
-
-progressModeButtons.forEach((button) => button.addEventListener('click', () => {
-  progressDisplayMode = button.dataset.progressMode === 'loading' ? 'loading' : 'bubble';
-  progressModeButtons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
-  renderProcessingStatus();
-}));
 
 function appendProposalMessage(result, elapsed = '') {
   const article = document.createElement('article');
@@ -200,7 +264,7 @@ async function newConsultation() {
   if (busy) return;
   finishProgressIndicator();
   conversation = await runtime.repositories.conversation.create();
-  messages.replaceChildren();
+  messages.replaceChildren(status);
   composer.setAssistantReply(false);
   status.textContent = '';
   composer.focus();
@@ -221,8 +285,7 @@ function cancelRequest() {
   activeRequestText = '';
   composer.restoreInput(request);
   finishProgressIndicator('cancelled', '処理を中止しました。');
-  status.textContent = '処理を中止しました。依頼文を入力欄に戻しました。';
-  status.classList.remove('is-loading');
+  setStatusMessage('処理を中止しました。依頼文を入力欄に戻しました。');
   status.classList.remove('is-progress-bubble');
 }
 
@@ -230,12 +293,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   const maxInputCharacters = runtime?.apiPreferencesRepository.read().maxInputCharacters;
   const inputCharacters = countInputCharacters(message);
   if (maxInputCharacters && inputCharacters > maxInputCharacters) {
-    status.textContent = `依頼文が設定上限を超えています（${inputCharacters}/${maxInputCharacters}文字）。短くするか、AIチャット設定の上限を調整してください。`;
+    setStatusMessage(`依頼文が設定上限を超えています（${inputCharacters}/${maxInputCharacters}文字）。短くするか、AIチャット設定の上限を調整してください。`);
     composer.focus();
     return;
   }
   if (!keyInput.value.trim()) {
-    status.textContent = 'AIチャット設定からAPIキーを入力してください。';
+    setStatusMessage('AIチャット設定からAPIキーを入力してください。');
     settingsDialog.showModal();
     keyInput.focus();
     return;
@@ -247,13 +310,15 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   composer.setBusy(true);
   busy = true;
   status.classList.remove('is-error');
-  status.classList.remove('is-loading');
   status.classList.remove('is-progress-bubble');
   status.textContent = '';
-  processingStatusText = '処理中です…';
-  renderProcessingStatus();
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
+  processingStatusText = '依頼内容を確認しています…';
+  processingStartedAt = Date.now();
+  messages.append(status);
+  renderProcessingStatus({ announce: true });
+  processingTimer = setInterval(() => renderProcessingStatus(), 1000);
   activeProgressMessages = new Set();
   let followupQuestions = null;
   try {
@@ -289,7 +354,8 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           scopeSnapshot,
           expandedScopeSnapshot
         },
-        onProgress: async ({ type, text, plan, toolName }) => {
+        onProgress: async ({ type, text, plan, toolName, uiSnapshot: progressSnapshot, workContext }) => {
+        showProcessingStage(type);
         if (type === 'work_acknowledgement' && text) {
           appendMessage('assistant', text);
           showPlanProgressComment('scope:check', plan, 'scope');
@@ -306,6 +372,11 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           showPlanProgressComment('hierarchy:retrieve', plan, 'hierarchy');
         } else if (type === 'hierarchy_ready') {
           showPlanProgressComment('hierarchy:organize-parents', plan, 'organization');
+        } else if (type === 'interim_report') {
+          const interimReport = createInterimReport({
+            scopeSnapshot: workContext?.scopeSnapshot || progressSnapshot?.scopeSnapshot
+          }, plan);
+          if (interimReport) appendMessage('assistant', interimReport);
         } else if (type === 'proposal_generation') {
           showPlanProgressComment(`proposal:compose:${plan?.structureMode || 'existing'}`, plan, 'proposal');
         } else if (type === 'proposal_research') {
@@ -346,14 +417,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   } catch (error) {
     if (error?.name !== 'AbortError') {
       finishProgressIndicator();
-      status.textContent = error?.message || 'AIへの送信に失敗しました。';
-      status.classList.remove('is-loading');
+      setStatusMessage(error?.message || 'AIへの送信に失敗しました。');
       status.classList.remove('is-progress-bubble');
       status.classList.add('is-error');
       errorReporter.report(error, 'AIチャット 送信');
     }
   } finally {
-    status.classList.remove('is-loading');
     finishProgressIndicator();
     activeController = null;
     activeRequestText = '';
@@ -441,6 +510,7 @@ async function start() {
       }
       const scopeSnapshot = editorContext.createSnapshot({
         message, selectedIds: savedScope.editableIds,
+        targetTypes: moveTargetTypesFor(plan, work),
         additionalReferenceIds: savedScope.referenceIds,
         referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
           || savedScope.referenceHierarchy === true
@@ -508,6 +578,7 @@ async function start() {
       if (plan.turnDisposition === 'continue_work' && savedScope?.editableIds?.length) {
         scopeSnapshot = editorContext.createSnapshot({
           selectedIds: savedScope.editableIds,
+          targetTypes: moveTargetTypesFor(plan, conversationState.activeWork),
           additionalReferenceIds: savedScope.referenceIds,
           referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
             || savedScope.referenceHierarchy === true
@@ -526,6 +597,7 @@ async function start() {
         if (plan.turnDisposition === 'continue_work' && savedScope && savedScope.editableIds?.length) {
           const scopeSnapshot = editorContext.createSnapshot({
             selectedIds: savedScope.editableIds,
+            targetTypes: moveTargetTypesFor(plan, conversationState.activeWork),
             additionalReferenceIds: savedScope.referenceIds,
             referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
               || savedScope.referenceHierarchy === true
@@ -534,7 +606,7 @@ async function start() {
           });
           return {
             conversationId: conversationState.id,
-            scope: savedScope,
+            scope: scopeSnapshot.scope,
             scopeSnapshot,
             expandedScopeSnapshot: scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null,
             retrievalVerification: {
@@ -563,7 +635,7 @@ async function start() {
   runtimeReference = runtime;
   previewHost = await createPreviewHost({
     editor: editorContext.editor,
-    setStatus: (value) => { status.textContent = value || ''; },
+    setStatus: setStatusMessage,
     onApplied: async ({ currentProposal } = {}) => {
       proposalResponseView?.markApplied(currentProposal?.proposal?.id);
       if (!conversation?.id) return;
@@ -586,7 +658,7 @@ async function start() {
   proposalResponseView = createProposalResponseView({
     onPreview: (items, selectedItem) => previewHost.show(items, selectedItem),
     onError: (error) => {
-      status.textContent = error.message || 'プレビューを開けませんでした。';
+      setStatusMessage(error.message || 'プレビューを開けませんでした。');
       errorReporter.report(error, 'AIチャット プレビュー');
     }
   });
@@ -668,11 +740,11 @@ async function start() {
   updateApiGuidance();
   $('#ai-new-consultation').addEventListener('click', () => { void newConsultation().catch(showError); });
   await newConsultation();
-  status.textContent = '新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。';
+  setStatusMessage('新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。');
 }
 
 function showError(error) {
-  status.textContent = error?.message || 'チャットを初期化できませんでした。';
+  setStatusMessage(error?.message || 'チャットを初期化できませんでした。');
   status.classList.add('is-error');
   errorReporter.report(error, 'AIチャット 初期化');
 }

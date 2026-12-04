@@ -9,7 +9,7 @@
     <!-- CSSは元のカスケード順を保って読み込む。順序を変える場合は各モジュールの上書き関係を確認する。 -->
     <link rel="stylesheet" href="web/css/base.css?v=20261103-held-panel-parent-bound-v1" />
     <link rel="stylesheet" href="web/css/tree-structure.css?v=20261112-tree-action-buttons-v2" />
-    <link rel="stylesheet" href="web/css/editor-panels.css?v=20261204-progress-display-toggle-v2" />
+    <link rel="stylesheet" href="web/css/editor-panels.css?v=20261204-progress-bubble-spinner-v1" />
     <link rel="stylesheet" href="web/css/test-preferences.css?v=20261119-developer-settings-layout-v2" />
     <link rel="stylesheet" href="web/css/tree-appearance.css?v=20261113-target-connectors-v1" />
     <link rel="stylesheet" href="web/css/browse-responsive.css?v=20261127-preview-fixed-navigation-v1" />
@@ -195,16 +195,10 @@
 
             <!-- AIへの依頼、応答、利用状況を扱うパネル。初期状態では非表示。 -->
             <section id="ai-assistant-panel" class="ai-assistant-panel" aria-label="AIチャット" hidden>
-              <header class="ai-chat-header">
-                <span class="ai-chat-progress-label">処理状況</span>
-                <div class="ai-progress-mode-toggle" role="group" aria-label="処理状況の表示方法">
-                  <button type="button" data-progress-mode="bubble" aria-pressed="true">吹き出し</button>
-                  <button type="button" data-progress-mode="loading" aria-pressed="false">ロード表示</button>
-                </div>
-              </header>
-              <div id="ai-chat-messages" class="ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+              <div id="ai-chat-messages" class="ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+                <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
+              </div>
               <div id="assistant-interaction-dock" class="assistant-interaction-dock" aria-label="確認事項・範囲追加の操作" hidden></div>
-              <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
               <div id="assistant-results" class="assistant-results" aria-live="polite"></div>
               <p id="ai-key-guidance" class="ai-key-guidance">AIチャットを使うには<a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI PlatformでAPIキーを作成</a>し、AIチャット設定に入力してください。キーは保存されず、このページを閉じると消去されます。<button type="button" id="ai-open-settings" class="ai-settings-inline-link">AIチャット設定を開く</button></p>
               <div id="assistant-error-notice" class="assistant-error-notice" role="alert" aria-live="assertive" aria-atomic="true" hidden>
@@ -436,6 +430,6 @@
     <!-- ダイアログDOMの後に、データ読み込みとAIチャットを初期化する。 -->
     <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2"></script>
     <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module"></script>
-    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261204-turn-target-types-v1" data-app-type="module"></script>
+    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261204-ai-chat-review-fixes-v2" data-app-type="module"></script>
   </body>
 </html>

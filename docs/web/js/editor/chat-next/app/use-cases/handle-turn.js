@@ -108,6 +108,7 @@ export function createHandleTurn({
     const initialSelectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
       .filter((item) => item.access === 'editable');
     const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
+    const moveOperations = new Set(Object.values(selectedMoveOperationByType));
     const selectedHierarchyMoveIntent = !conversationState.activeWork
       && initialSelectedEditableClasses.length > 0
       && initialSelectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
@@ -121,10 +122,11 @@ export function createHandleTurn({
       && mixedRoutedPlan.targetTypes.length <= 3
       && mixedRoutedPlan.targetTypes.every((type) => ['top', 'middle', 'class'].includes(type))
       && new Set(mixedRoutedPlan.targetTypes).size === mixedRoutedPlan.targetTypes.length;
-    const targetTypesPlan = hasValidTargetTypes && (
-      ['start_work', 'continue_work'].includes(mixedRoutedPlan?.turnDisposition)
-      || selectedHierarchyMoveIntent
-    )
+    const isMoveWork = ['start_work', 'continue_work'].includes(mixedRoutedPlan?.turnDisposition)
+      && (mixedRoutedPlan.changeOperations?.some((operation) => moveOperations.has(operation))
+        || (mixedRoutedPlan.turnDisposition === 'continue_work'
+          && conversationState.activeWork?.requestedOperations?.some((operation) => moveOperations.has(operation))));
+    const targetTypesPlan = hasValidTargetTypes && (isMoveWork || selectedHierarchyMoveIntent)
       ? mixedRoutedPlan
       : null;
     if (targetTypesPlan) {
@@ -185,10 +187,10 @@ export function createHandleTurn({
     } : mixedRoutedPlan;
     const asksForReorganization = !deniesReorganization && (selectionAwarePlan?.reorganizationStyle === 'rebuild_subclasses'
       || /再編|再設計|組み直/u.test(message));
-    const moveOperations = ['move_target_class', 'move_middle_class', 'move_top_class'];
+    const moveOperationList = [...moveOperations];
     const ordinaryMoveRequest = !asksForReorganization && !deniesMovement
       && selectionAwarePlan?.changeOperations?.length > 0
-      && selectionAwarePlan.changeOperations.every((operation) => moveOperations.includes(operation));
+      && selectionAwarePlan.changeOperations.every((operation) => moveOperationList.includes(operation));
     const structureAwarePlan = deniesReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
       ? { ...selectionAwarePlan, structureMode: 'existing', reorganizationStyle: 'not_applicable' }
       : asksForReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
@@ -197,14 +199,14 @@ export function createHandleTurn({
         ? {
           ...selectionAwarePlan,
           structureMode: 'existing',
-          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => !moveOperations.includes(operation))
+          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => !moveOperationList.includes(operation))
         }
       : ordinaryMoveRequest && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
         ? {
           ...selectionAwarePlan,
           structureMode: 'existing',
           reorganizationStyle: 'targeted_adjustment',
-          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => moveOperations.includes(operation))
+          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => moveOperationList.includes(operation))
         }
         : ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
           ? { ...selectionAwarePlan, structureMode: selectionAwarePlan.structureMode === 'design' ? 'design' : 'existing' }
@@ -238,7 +240,7 @@ export function createHandleTurn({
       if (uiSnapshot?.retrievalVerification?.status === 'stale') {
         return { status: 'stale', message: '情報取得中にクラス階層が変わったため、最新状態で依頼し直してください。', plan };
       }
-      if (typeof onProgress === 'function') await onProgress({ type: 'hierarchy_ready', plan });
+      if (typeof onProgress === 'function') await onProgress({ type: 'hierarchy_ready', plan, uiSnapshot });
     }
 
     if (plan.status === 'ready' && plan.turnDisposition === 'respond'
@@ -349,6 +351,9 @@ export function createHandleTurn({
     });
     const workContext = await createWorkContext({ conversationState, plan: executablePlan, uiSnapshot });
 
+    if (typeof onProgress === 'function') {
+      await onProgress({ type: 'interim_report', plan: executablePlan, uiSnapshot, workContext });
+    }
     if (typeof onProgress === 'function') await onProgress({ type: 'proposal_generation', plan: executablePlan });
 
     if (plan.turnDisposition === 'continue_work') {
