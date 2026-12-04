@@ -332,11 +332,6 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
         unsafeTargetIds.add(review.targetId);
         continue;
       }
-      if (review.disposition === 'unchanged' && !nonempty(review.reason)) {
-        errors.push({ proposalId: null, reason: `現在の配置を維持する対象「${review.targetId}」に判断根拠がありません。` });
-        unsafeTargetIds.add(review.targetId);
-        continue;
-      }
       reviewByTargetId.set(review.targetId, review);
     }
     const proposedMoveIds = new Set(validated.flatMap(({ proposal }) => proposal.operations

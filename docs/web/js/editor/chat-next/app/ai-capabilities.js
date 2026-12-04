@@ -1,10 +1,11 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-concise-replies-v2';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-batched-target-reviews-v2';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-isolated-proposal-validation-v2';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-compact-operations-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-compact-reviews-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261204-staged-reorganization-v4';
+import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261204-request-size-guard-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
@@ -17,7 +18,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 全件の再分類を求められた場合は、合意した分類軸で対象全体を扱います。根拠なく一部を未整理として残しません。
 
 移動・再編の対象判定
-- editableClassesの各idをtargetReviewsに一度ずつ含め、move・unchanged・holdのいずれかに判定します。targetIdはeditableClasses.idを使います。
+- targetReviewsは {"unchangedIds":[対象ID,...],"holds":[[対象ID,短い理由],...]} の形式です。move対象はoperationsから判定されるため一覧に重ねて出しません。unchangedにはIDだけを入れ、holdにはIDと短い理由を入れます。各対象を一度だけ判定し、漏らしません。
 - proposalGroupingがdestination_parent_threshold_5の場合、同じ親クラスへの移動をまとめ、移動先の親クラスごとに分けます。異なる親への移動を同じ提案に混在させません。
 - 1親への移動が100件を超える場合は、その親の提案だけを複数に分け、各提案を100操作以内にします。異なる親の移動は混ぜません。
 - 処理単位で渡された場合は、その単位のeditableClassesだけを判定し、他単位の対象を推測・重複提案しません。
@@ -34,7 +35,17 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 
 提案の制約
 - 1提案の操作は100件までです。超える場合は依存操作を分割せず、独立した提案に分けて対象を漏らしません。
-- 1提案の質問は最大5件、各質問の選択肢は最大4件です。個別インスタンスの内容、結合操作、スキーマにない操作は扱いません。適用済みとは言わず、提案だけを返します。`;
+- 1提案の質問は最大5件、各質問の選択肢は最大4件です。個別インスタンスの内容、結合操作、スキーマにない操作は扱いません。適用済みとは言わず、提案だけを返します。
+
+操作の短縮表現
+- operationsの各要素はオブジェクトではなく、文字列だけの配列です。
+- 移動: ["m", 対象ID, 移動先ID]。移動先が新規追加クラスなら "@" + 仮ID。
+- 中間クラスの上位化: ["p", 対象ID]。
+- 中間または上位クラスの削除: ["d", 対象ID]。
+- クラス追加: ["a", "top"または"middle", 仮ID, クラス名, 親ID]。上位クラスの親IDは "-"、新規追加クラスの親IDは "@" + 仮ID。
+- クラス名変更: ["r", 対象ID, 新しい名前]。
+- 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
+- moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
 function requireText(response) {
   const text = extractText(response);
@@ -300,7 +311,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const raw = JSON.parse(requireText(response.response));
           const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
             && !raw.proposals?.some((proposal) => proposal.questions?.length);
-          return validateProposalResponse(localizeReferences(raw, snapshot), {
+          const expanded = expandCompactProposalOperations(raw, snapshot, plan.effectiveOperations);
+          return validateProposalResponse(localizeReferences(expanded, snapshot), {
             editor: editorContext.editor,
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,

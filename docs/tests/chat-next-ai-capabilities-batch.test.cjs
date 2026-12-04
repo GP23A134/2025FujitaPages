@@ -18,6 +18,7 @@ const { validateProposalResponse, createProposalValidationFailure } = load('prop
 const { connectAlternativeGroups } = load('proposals/alternative-groups.js', ['connectAlternativeGroups']);
 const { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } = load('proposals/proposal-batching.js', ['groupValidatedMovesByParent', 'mapBatchesConcurrent', 'splitTargetIds']);
 const { generateProposalWithSingleRepair } = load('proposals/generate-with-repair.js', ['generateProposalWithSingleRepair']);
+const { expandCompactProposalOperations } = load('proposals/compact-proposal-operations.js', ['expandCompactProposalOperations']);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
@@ -56,19 +57,17 @@ test('large move selections run in bounded units, retain all target reviews, and
       proposals: targets.length ? [{
         id: 'move-group', title: '移動案', summary: '既存の親へ移動', reason: '構成を整理',
         uncertainties: [], questions: [],
-        operations: targets.map((item) => ({
-          type: 'move_target_class', target: { kind: 'existing_class', classId: item.id, tempId: null },
-          newParent: { kind: 'existing_class', classId: parentOpaqueId, tempId: null }, tempId: null, label: null
-        }))
+        operations: targets.map((item) => ['m', item.id, parentOpaqueId])
       }] : [],
       alternativeGroups: [],
-      targetReviews: targets.map((item) => ({ targetId: item.id, disposition: 'move', reason: '移動先に適合' }))
+      targetReviews: { unchangedIds: [], holds: [] }
     };
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify(payload) }] }] } };
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
+    expandCompactProposalOperations,
     splitTargetIds, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
