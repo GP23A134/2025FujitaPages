@@ -116,7 +116,13 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
         pendingInteraction: result?.pendingInteraction || null,
         updatedAt: now()
       } });
-      if (!saved) throw new Error('作業結果を保存できませんでした。');
+      if (!saved) {
+        return {
+          ...result,
+          workId: work.id,
+          persistenceWarning: '作業状態を保存できませんでした。この画面で変更案を確認できますが、作業状態は記録されていません。'
+        };
+      }
       return { ...result, workId: work.id };
     } catch (error) {
       await workRepository.update({ id: work.id, patch: {

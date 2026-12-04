@@ -1,0 +1,39 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/work/work-coordinator.js');
+const source = fs.readFileSync(sourcePath, 'utf8').replace(/export function /g, 'function ');
+const { createWorkCoordinator } = new Function(`${source}\nreturn { createWorkCoordinator };`)();
+
+test('returns proposal results with a warning when checkpoint persistence fails', async () => {
+  let updateCount = 0;
+  const workRepository = {
+    async create(record) { return { ...record, id: 'work-1' }; },
+    async get() { return null; },
+    async update() { updateCount += 1; return updateCount === 1; }
+  };
+  const result = {
+    status: 'proposal_review',
+    message: '変更案を作成しました。',
+    proposals: [{ type: 'move', proposal: { id: 'proposal-1', operations: [] } }]
+  };
+  const coordinator = createWorkCoordinator({
+    workRepository,
+    buildProposal: async () => result
+  });
+
+  const savedResult = await coordinator.startWork({
+    conversationId: 'conversation-1',
+    message: '移動案を作って',
+    plan: { executionBrief: { objective: '移動案' }, summary: '移動', requestedOperations: [], effectiveOperations: [] },
+    workContext: { scope: { editableIds: ['class-1'] } }
+  });
+
+  assert.equal(savedResult.status, 'proposal_review');
+  assert.equal(savedResult.workId, 'work-1');
+  assert.equal(savedResult.proposals, result.proposals);
+  assert.match(savedResult.persistenceWarning, /作業状態を保存できませんでした/u);
+  assert.equal(updateCount, 2);
+});

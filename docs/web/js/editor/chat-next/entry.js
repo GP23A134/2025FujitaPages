@@ -2,7 +2,7 @@ import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=2026
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-staged-reorganization-v6';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-cost-path-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -132,7 +132,7 @@ function attachBatchCheckpoint(proposals, workId) {
           proposals: savedProposals
         }
       } });
-      if (!updated) throw new Error('分割作業のチェックポイントを保存できませんでした。');
+      if (!updated) console.warn('[AIチャット] 分割作業のチェックポイントを保存できませんでした。');
     };
   });
 }
@@ -461,6 +461,9 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         }
         }
       });
+    if (result?.persistenceWarning) {
+      result.message = [result.message, result.persistenceWarning].filter(Boolean).join('\n\n');
+    }
     if (result?.status === 'failed' || result?.status === 'invalid_turn_plan') {
       console.error('[AIチャットの処理エラー]', {
         status: result.status,

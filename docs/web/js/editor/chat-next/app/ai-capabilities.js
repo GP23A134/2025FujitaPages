@@ -442,8 +442,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const fullSnapshot = workContext.expandedScopeSnapshot || workContext.scopeSnapshot;
     const targetIds = [...(fullSnapshot?.editableIds || [])];
     const moveTypes = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
-    const moveWork = targetIds.length > 0 && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
-    if (!moveWork || (work.structureMode || plan.structureMode) === 'design') {
+    const largeMoveWork = targetIds.length > 40
+      && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
+    if (!largeMoveWork || (work.structureMode || plan.structureMode) === 'design') {
       return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
     }
 
