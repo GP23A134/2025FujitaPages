@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-full-prompt-review-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-chat-tone-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-target-coverage-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-target-review-alignment-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
@@ -22,7 +22,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 
 質問と説明
 - 個別クラスの不確実性だけで質問して全体を止めません。分類軸や選択範囲など、作業全体を左右し安全な提案に必要な条件だけquestionsで確認します。確認質問が残る場合はtargetReviewsを空配列にします。
-- messageは確認した事実と提案内容を説明します。移動候補の不確実性は隠さず、確定した事実のように表現しません。unchangedやholdの件数・理由・現状維持は説明せず、アプリのtargetReviews集計に任せます。判定結果と食い違う説明をしません。
+- messageは口語のです・ます調で、確認した事実と提案内容を説明します。移動候補の不確実性は隠さず、確定した事実のように表現しません。unchangedやholdの件数・理由・現状維持は説明せず、アプリのtargetReviews集計に任せます。判定結果と食い違う説明をしません。
 - 利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明します。内部の検証・修復・再生成の経緯は説明しません。
 
 提案の制約
@@ -229,19 +229,19 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const count = Number.isFinite(toolResult.totalAvailable) ? toolResult.totalAvailable : toolResult.items?.length || 0;
             if (count > 0) {
               milestone = 'hierarchy';
-              report = `参照範囲のクラス階層${count}件を確認しました。既存の親クラスを移動先候補として照合しています。`;
+              report = `参照できるクラス階層を${count}件確認しました。ここから既存の親クラスを移動先候補として見ていきます。`;
             }
           } else if (toolName === 'read_direct_children' && !reportedResearchMilestones.has('children')) {
             const count = Number.isFinite(toolResult.totalAvailable) ? toolResult.totalAvailable : toolResult.items?.length || 0;
             if (count > 0) {
               milestone = 'children';
-              report = `関連する親クラスの子クラス${count}件を確認しました。候補との親子関係を照合しています。`;
+              report = `関連する親クラスの子クラスを${count}件確認しました。移動候補との関係を見ています。`;
             }
           } else if (toolName === 'read_class_details' && !reportedResearchMilestones.has('details')) {
             const count = toolResult.classes?.length || 0;
             if (count > 0) {
               milestone = 'details';
-              report = `移動候補に関係するクラス${count}件の階層情報を確認しました。各対象との適合性を整理しています。`;
+              report = `移動候補に関係するクラスを${count}件確認しました。対象との適合性を見ています。`;
             }
           }
           if (milestone) {

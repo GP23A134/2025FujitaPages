@@ -2,7 +2,7 @@ import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=2026
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-full-prompt-review-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-chat-tone-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-paragraph-display-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -232,7 +232,7 @@ function createInterimReport(uiSnapshot, plan) {
   const destinationSummary = destinationCount
     ? `参照できる既存の上位・中間クラスは${destinationCount}件です。`
     : '参照できる既存の上位・中間クラスはありません。';
-  return `選択範囲のうち今回の対象は${targetSummary}です。${destinationSummary}これから各クラスの扱いと分類先を検討します。`;
+  return `今回の対象は${targetSummary}です。${destinationSummary}これから移動先を確認していきます。`;
 }
 
 function renderProcessingStatus({ announce = false } = {}) {
