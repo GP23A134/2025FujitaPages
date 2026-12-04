@@ -1051,8 +1051,7 @@ export const createProposalPreview = ({
       && hasProposalOperations(item)
       && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid'].includes(item.status));
   };
-  const previewNavigationProposals = (proposalItem = null) => previewableProposals()
-    .filter((item) => !proposalItem?.responseGroupId || item.responseGroupId === proposalItem.responseGroupId);
+  const previewNavigationProposals = () => previewableProposals();
   const renderProposalChoices = (proposalItem) => {
     const section = document.getElementById('ai-preview-proposal-choices');
     const list = document.getElementById('ai-preview-proposal-choices-list');

@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-non-move-requests-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-chat-progress-messages-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
@@ -36,7 +36,7 @@ let conversation;
 let busy = false;
 let activeController = null;
 let activeRequestText = '';
-let activeProgressIndicator = null;
+let activeProgressMessages = null;
 let editorContext;
 let capabilities;
 let previewHost;
@@ -104,39 +104,18 @@ function appendMessage(role, text) {
   messages.scrollTop = messages.scrollHeight;
 }
 
-function updateProgressIndicator(text) {
-  if (!activeProgressIndicator) {
-    activeProgressIndicator = document.createElement('div');
-    activeProgressIndicator.className = 'ai-thinking-indicator ai-chat-progress';
-    activeProgressIndicator.setAttribute('role', 'status');
-    activeProgressIndicator.setAttribute('aria-live', 'polite');
-    const heading = document.createElement('strong');
-    heading.className = 'ai-chat-progress-heading';
-    heading.textContent = '進行状況';
-    const steps = document.createElement('ol');
-    steps.className = 'ai-chat-progress-steps';
-    activeProgressIndicator.append(heading, steps);
-  }
-  activeProgressIndicator.classList.remove('is-complete');
-  const steps = activeProgressIndicator.querySelector('.ai-chat-progress-steps');
-  if (steps?.lastElementChild?.textContent !== text) {
-    steps?.lastElementChild?.classList.replace('is-current', 'is-complete');
-    const step = document.createElement('li');
-    step.className = 'is-current';
-    step.textContent = text;
-    steps?.append(step);
-  }
-  messages.append(activeProgressIndicator);
+function updateProgressIndicator(stageId, text) {
+  if (!activeProgressMessages) activeProgressMessages = new Set();
+  if (activeProgressMessages.has(stageId)) return;
+  activeProgressMessages.add(stageId);
+  appendMessage('assistant', text);
+  messages.lastElementChild?.classList.add('ai-progress-message');
   messages.scrollTop = messages.scrollHeight;
 }
 
-function finishProgressIndicator(text = '') {
-  if (!activeProgressIndicator) return;
-  if (text) updateProgressIndicator(text);
-  activeProgressIndicator.classList.add('is-complete');
-  activeProgressIndicator.querySelector('.ai-chat-progress-steps')?.lastElementChild?.classList
-    .replace('is-current', 'is-complete');
-  activeProgressIndicator = null;
+function finishProgressIndicator(stageId = '', text = '') {
+  if (stageId && text) updateProgressIndicator(stageId, text);
+  activeProgressMessages = null;
 }
 
 function appendProposalMessage(result) {
@@ -187,7 +166,7 @@ function cancelRequest() {
   activeController = null;
   activeRequestText = '';
   composer.restoreInput(request);
-  finishProgressIndicator('処理を中止しました。');
+  finishProgressIndicator('cancelled', '処理を中止しました。');
   status.textContent = '処理を中止しました。依頼文を入力欄に戻しました。';
   status.classList.remove('is-loading');
 }
@@ -216,7 +195,8 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   status.textContent = '';
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
-  updateProgressIndicator('依頼内容を整理しています…');
+  activeProgressMessages = new Set();
+  updateProgressIndicator('request:organize', '依頼内容を確認し、必要な作業を整理しています。');
   let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
@@ -245,7 +225,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       onProgress: async ({ type, text, plan, toolName }) => {
         if (type === 'work_acknowledgement' && text) {
           appendMessage('assistant', text);
-          updateProgressIndicator('対象範囲を確認しています…');
+          updateProgressIndicator('scope:check', '対象範囲を確認しています…');
           try {
             await runtime.repositories.conversation.appendMessage({
               conversationId: conversation.id, role: 'assistant', text, workId: activeWorkId
@@ -254,31 +234,31 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
             errorReporter.report(error, 'AIチャット 初回応答保存');
           }
         } else if (type === 'answer_generation') {
-          updateProgressIndicator('回答をまとめています…');
+          updateProgressIndicator('answer:compose', '確認した情報をもとに回答をまとめています。');
         } else if (type === 'hierarchy_retrieval') {
-          updateProgressIndicator('関連するクラス階層を確認しています…');
+          updateProgressIndicator('hierarchy:retrieve', '依頼に関係するクラス階層を調べています。');
         } else if (type === 'hierarchy_ready') {
-          updateProgressIndicator('確認した階層から移動先の親クラスを整理しています…');
+          updateProgressIndicator('hierarchy:organize-parents', '確認した階層から、移動先にできる親クラスを整理しています。');
         } else if (type === 'proposal_generation') {
-          updateProgressIndicator(plan?.structureMode === 'design'
-            ? '再編する親クラスごとに移動案を組み立てています…'
-            : '既存の親クラスごとに移動案を組み立てています…');
+          updateProgressIndicator(`proposal:compose:${plan?.structureMode || 'existing'}`, plan?.structureMode === 'design'
+            ? '新しい構成を検討し、親クラスごとに移動案をまとめています。'
+            : '既存の親クラスを候補にして、クラスごとの移動先をまとめています。');
         } else if (type === 'proposal_research') {
           const stages = {
-            read_hierarchy_index: '関連する階層を調べています…',
-            read_direct_children: '親クラスの配下を確認しています…',
-            read_class_details: '移動候補のクラス情報を確認しています…'
+            read_hierarchy_index: '関連するクラスの階層を確認しています。',
+            read_direct_children: '親クラスの配下にあるクラスを確認しています。',
+            read_class_details: '移動候補のクラス情報を確認しています。'
           };
-          updateProgressIndicator(stages[toolName] || '移動先の親クラスを確認しています…');
+          updateProgressIndicator(`proposal:research:${toolName || 'unknown'}`, stages[toolName] || '移動先の親クラスを確認しています。');
         } else if (type === 'proposal_validation') {
-          updateProgressIndicator('親クラスごとの移動案と操作順を検証しています…');
+          updateProgressIndicator('proposal:validate', '親クラスごとの移動案と操作順を確認しています。');
         } else if (type === 'proposal_repair') {
-          updateProgressIndicator('検証結果をもとに移動案を整え直しています…');
+          updateProgressIndicator('proposal:repair', '確認結果をもとに、移動案を整え直しています。');
         }
       }
     });
     const answer = showResult(result);
-    finishProgressIndicator(result?.status === 'proposal_review'
+    finishProgressIndicator(`result:${result?.status || 'unknown'}`, result?.status === 'proposal_review'
       ? '移動案をチャットに表示しました。'
       : result?.status === 'responded' ? '回答を表示しました。' : '確認結果を表示しました。');
     if (result?.status === 'proposal_review') appendProposalMessage(result);
