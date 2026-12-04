@@ -41,15 +41,15 @@ let processingStatusText = '';
 let processingStartedAt = 0;
 let processingTimer = null;
 const PROCESSING_STAGE_LABELS = Object.freeze({
-  work_acknowledgement: '対象範囲を確認しています…',
-  answer_generation: '回答をまとめています…',
-  hierarchy_retrieval: '関連する情報を確認しています…',
-  hierarchy_ready: '確認した内容を整理しています…',
-  interim_report: '確認結果をまとめています…',
-  proposal_generation: '変更案を作成しています…',
-  proposal_research: '関連するクラスを調べています…',
-  proposal_validation: '変更案を確認しています…',
-  proposal_repair: '変更案を調整しています…'
+  work_acknowledgement: '対象範囲の確認中',
+  answer_generation: '回答の作成中',
+  hierarchy_retrieval: '関連階層の取得中',
+  hierarchy_ready: '取得情報の整理中',
+  interim_report: '調査結果の整理中',
+  proposal_generation: '変更案の作成中',
+  proposal_research: '関連クラスの調査中',
+  proposal_validation: '変更案の検証中',
+  proposal_repair: '変更案の修正中'
 });
 let editorContext;
 let capabilities;
@@ -175,7 +175,7 @@ function createInterimReport(uiSnapshot, plan) {
   const destinationSummary = destinationCount
     ? `参照できる既存の上位・中間クラスは${destinationCount}件です。`
     : '参照できる既存の上位・中間クラスはありません。';
-  return `中間報告：選択範囲のうち今回の対象は${targetSummary}です。${destinationSummary}これから各クラスの扱いと分類先を検討します。`;
+  return `選択範囲のうち今回の対象は${targetSummary}です。${destinationSummary}これから各クラスの扱いと分類先を検討します。`;
 }
 
 function renderProcessingStatus({ announce = false } = {}) {
@@ -219,6 +219,7 @@ function finishProgressIndicator(stageId = '', text = '') {
     status.textContent = '';
     status.setAttribute('aria-live', 'polite');
     status.classList.remove('is-progress-bubble');
+    messages.querySelectorAll('.ai-progress-message').forEach((message) => message.remove());
   }
   activeProgressMessages = null;
 }
@@ -314,7 +315,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   status.textContent = '';
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
-  processingStatusText = '依頼内容を確認しています…';
+  processingStatusText = '依頼内容・対象範囲の確認中';
   processingStartedAt = Date.now();
   messages.append(status);
   renderProcessingStatus({ announce: true });
