@@ -1,7 +1,7 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-mixed-conversation-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-parent-grouped-reorg-v1';
-import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-chat-progress-stages-v1';
+import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-chat-progress-stages-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
@@ -58,7 +58,9 @@ function createAgentSnapshot(editorContext, scopeSnapshot, expandedScopeSnapshot
     message: '',
     selectedIds: base.editableIds || [],
     referenceHierarchy: base.context?.referenceHierarchy === true,
-    includeDescendants: true
+    includeDescendants: true,
+    targetTypes: base.targetTypes,
+    additionalReferenceIds: base.referenceIds
   });
   if (snapshot.fingerprint !== base.fingerprint || editorContext.getFingerprint() !== snapshot.fingerprint) {
     const error = new Error('調査中にクラス階層が変わりました。最新状態で依頼し直してください。');
@@ -232,6 +234,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       pendingInteraction: { question: unanswered.proposal.questions[0].text, options: unanswered.proposal.questions[0].options.map((option) => option.label) },
       checkpoint: { scope: work.scope || null }
     };
+    if (!proposals.length && !result.blocked?.length && !result.scopeRequests?.length) {
+      const evaluatedIds = work.scope?.editableIds || [];
+      return {
+        status: 'completed',
+        message: agentResult.message || '評価の結果、変更案はありません。',
+        checkpoint: {
+          stage: 'completed_no_changes',
+          cursor: evaluatedIds.length,
+          completedIds: evaluatedIds,
+          remainingIds: [],
+          dataVersion: work.scope?.dataVersion || ''
+        }
+      };
+    }
     if (!proposals.length) return createProposalValidationFailure(result, work.scope || null);
     return { status: 'proposal_review', message: result.message, proposals, blocked: result.blocked, scopeRequests: result.scopeRequests };
   }

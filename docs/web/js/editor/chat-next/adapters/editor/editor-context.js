@@ -30,17 +30,22 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     message,
     referenceHierarchy = false,
     selectedIds = editor.selectedIds || [],
-    includeDescendants = false
+    includeDescendants = false,
+    targetTypes = null,
+    additionalReferenceIds = []
   }) {
     const state = editor.getState();
     const targetResolution = resolveTargets(message, selectedIds);
-    const editableIds = targetResolution.selectedIds;
+    const selectionIds = targetResolution.selectedIds;
     const classesById = new Map(state.classes.map((item) => [item.id, item]));
     const parentByChild = new Map(state.relations.map(({ child, parent }) => [child, parent]));
-    const referenceIds = new Set(editableIds);
+    const targetTypeSet = Array.isArray(targetTypes) && targetTypes.length ? new Set(targetTypes) : null;
+    const editableIds = selectionIds.filter((id) => !targetTypeSet || targetTypeSet.has(classesById.get(id)?.type));
+    const validClassIds = new Set(classesById.keys());
+    const referenceIds = new Set([...selectionIds, ...(additionalReferenceIds || []).filter((id) => validClassIds.has(id))]);
     // Always include the current ancestor path as read-only context. The switch
     // controls additional destination candidates, not access to the edit target.
-    editableIds.forEach((id) => {
+    [...referenceIds].forEach((id) => {
       let current = id;
       const seen = new Set();
       while (parentByChild.has(current) && !seen.has(current)) {
@@ -62,7 +67,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
         childrenByParent.get(parent).push(child);
       });
-      const queue = [...editableIds];
+      const queue = [...selectionIds];
       const visited = new Set(queue);
       while (queue.length) {
         const parentId = queue.shift();
@@ -97,6 +102,8 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
 
     return Object.freeze({
       editableIds: Object.freeze(editableIds),
+      selectedIds: Object.freeze(selectionIds),
+      targetTypes: Object.freeze(targetTypeSet ? [...targetTypeSet] : []),
       referenceIds: Object.freeze([...referenceIds]),
       editableOpaqueIds: Object.freeze(editableOpaqueIds),
       referenceOpaqueIds: Object.freeze(referenceOpaqueIds),
@@ -117,7 +124,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         truncated: false
       }),
       scope: Object.freeze({
-        rootIds: Object.freeze(editableIds),
+        rootIds: Object.freeze(selectionIds),
         editableIds: Object.freeze(editableIds),
         referenceIds: Object.freeze([...referenceIds]),
         referenceHierarchy: referenceHierarchy === true,
@@ -148,7 +155,9 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         message,
         selectedIds: base.editableIds,
         referenceHierarchy: uiSnapshot.referenceParents === true || uiSnapshot.referenceIntermediate === true,
-        includeDescendants: plan?.dataNeeds?.hierarchyIndex === true || plan?.dataNeeds?.selectedClassDetails === true
+        includeDescendants: plan?.dataNeeds?.hierarchyIndex === true || plan?.dataNeeds?.selectedClassDetails === true,
+        targetTypes: base.targetTypes,
+        additionalReferenceIds: base.referenceIds
       });
       const after = getFingerprint();
       if (before !== after || expanded.fingerprint !== after) {

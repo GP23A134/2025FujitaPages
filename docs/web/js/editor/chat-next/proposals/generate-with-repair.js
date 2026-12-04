@@ -2,6 +2,12 @@ function hasUsableProposals(result) {
   return Array.isArray(result?.proposals) && result.proposals.length > 0;
 }
 
+function isValidEmptyResult(result) {
+  return Array.isArray(result?.proposals) && result.proposals.length === 0
+    && Array.isArray(result?.blocked) && result.blocked.length === 0
+    && Array.isArray(result?.scopeRequests) && result.scopeRequests.length === 0;
+}
+
 function validationErrors(result) {
   return (Array.isArray(result?.blocked) ? result.blocked : [])
     .map((item) => typeof item?.reason === 'string' ? item.reason : '')
@@ -20,7 +26,7 @@ export async function generateProposalWithSingleRepair({ generate, validate }) {
 
   const firstResponse = await generate();
   const firstResult = await check(firstResponse);
-  if (hasUsableProposals(firstResult) || firstResult?.scopeRequests?.length) {
+  if (hasUsableProposals(firstResult) || isValidEmptyResult(firstResult) || firstResult?.scopeRequests?.length) {
     return { response: firstResponse, validation: firstResult, attempts: 1 };
   }
 

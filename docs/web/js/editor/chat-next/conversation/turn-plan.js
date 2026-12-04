@@ -31,6 +31,11 @@ export function validateTurnPlan(plan, conversationState) {
   if (!['read_only', 'change', 'mixed'].includes(plan.taskType)) errors.push('taskTypeが不正です。');
   if (!isText(plan.summary)) errors.push('summaryが必要です。');
   if (typeof plan.reply !== 'string') errors.push('replyは文字列が必要です。');
+  if (plan.progressComments !== undefined && (!isRecord(plan.progressComments)
+    || ['scope', 'hierarchy', 'organization', 'answer', 'proposal', 'research', 'validation', 'repair']
+      .some((key) => typeof plan.progressComments[key] !== 'string'))) {
+    errors.push('progressCommentsが不正です。');
+  }
   if (!Array.isArray(plan.changeOperations)
     || plan.changeOperations.some((operation) => !CHANGE_OPERATIONS.includes(operation))) {
     errors.push('changeOperationsに不正な操作があります。');

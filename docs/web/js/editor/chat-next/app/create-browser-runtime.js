@@ -5,8 +5,8 @@ import { createConversationRepository } from '../persistence/user-history/conver
 import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261203-structure-mode-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
-import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261203-chat-progress-stages-v1';
-import { createChatApplication } from './bootstrap.js?v=20261204-mixed-conversation-v1';
+import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261204-no-change-evaluation-v1';
+import { createChatApplication } from './bootstrap.js?v=20261204-ai-progress-comments-v1';
 
 export function createBrowserChatRuntime({
   getApiKey,

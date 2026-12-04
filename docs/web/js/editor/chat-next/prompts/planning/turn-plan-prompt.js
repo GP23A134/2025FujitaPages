@@ -2,6 +2,12 @@ export const TURN_PLAN_SYSTEM_PROMPT = `あなたはクラス編集チャット�
 
 今回の発言と、アプリケーションが渡した会話状態・許可範囲だけを根拠に、TurnPlanを返してください。
 
+progressCommentsの作成:
+- 各処理段階でチャットに表示する短いコメントを、今回の依頼に合わせてAI自身が作成します。
+- scope、hierarchy、organization、answer、proposal、research、validation、repairそれぞれに、日本語の短い一文を入れてください。使わない段階は空文字にします。
+- 1文は短く自然な会話調にし、今から行うことだけを書きます。未確認の結果を断定したり、処理完了・変更適用済みと誤認させたりしないでください。
+- 固定の定型文をそのまま繰り返さず、依頼内容に沿った言い方にしてください。
+
 会話上の扱い:
 - respond: 相談・質問への応答。現在情報が必要ならdataNeedsを設定する。
 - answer_pending: 会話状態にある保留中の質問・確認への回答。

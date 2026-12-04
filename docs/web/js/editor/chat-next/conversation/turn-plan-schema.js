@@ -19,6 +19,21 @@ const unsupportedPartSchema = {
   required: ['description', 'reason']
 };
 
+const progressCommentsSchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    scope: { type: 'string' },
+    hierarchy: { type: 'string' },
+    organization: { type: 'string' },
+    answer: { type: 'string' },
+    proposal: { type: 'string' },
+    research: { type: 'string' },
+    validation: { type: 'string' },
+    repair: { type: 'string' }
+  },
+  required: ['scope', 'hierarchy', 'organization', 'answer', 'proposal', 'research', 'validation', 'repair']
+};
+
 export const TURN_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
@@ -29,6 +44,7 @@ export const TURN_PLAN_SCHEMA = Object.freeze({
     reorganizationStyle: { type: 'string', enum: ['not_applicable', 'undetermined', 'targeted_adjustment', 'rebuild_subclasses'] },
     summary: { type: 'string' },
     reply: { type: 'string' },
+    progressComments: progressCommentsSchema,
     executionBrief: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -62,7 +78,7 @@ export const TURN_PLAN_SCHEMA = Object.freeze({
     unsupportedParts: { type: 'array', items: unsupportedPartSchema }
   },
   required: [
-    'turnDisposition', 'status', 'taskType', 'structureMode', 'reorganizationStyle', 'summary', 'reply',
+    'turnDisposition', 'status', 'taskType', 'structureMode', 'reorganizationStyle', 'summary', 'reply', 'progressComments',
     'executionBrief', 'steps', 'dataNeeds', 'scopeNeeds', 'changeOperations', 'questions', 'unsupportedParts'
   ]
 });

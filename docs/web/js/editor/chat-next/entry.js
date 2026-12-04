@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-mixed-conversation-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-ai-progress-comments-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
-import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-mixed-conversation-v1';
+import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-no-change-evaluation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-mixed-conversation-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -62,6 +62,17 @@ function serializeProposalCheckpoint(item) {
 
 function countInputCharacters(value) {
   return Array.from(String(value || '')).length;
+}
+
+function requestedMoveTargetTypes(message) {
+  const text = String(message || '').normalize('NFKC');
+  const patterns = [
+    ['class', /末端クラス(?:だけ|のみ)?(?:の(?:移動|移動案|評価)|を(?:移動|評価))/u],
+    ['middle', /中間クラス(?:だけ|のみ)?(?:の(?:移動|移動案|評価)|を(?:移動|評価))/u],
+    ['top', /上位クラス(?:だけ|のみ)?(?:の(?:移動|移動案|評価)|を(?:移動|評価))/u]
+  ];
+  const matches = patterns.filter(([, pattern]) => pattern.test(text)).map(([type]) => type);
+  return matches.length === 1 ? matches : [];
 }
 
 function attachBatchCheckpoint(proposals, workId) {
@@ -131,6 +142,11 @@ function updateProgressIndicator(stageId, text) {
   messages.scrollTop = messages.scrollHeight;
 }
 
+function showPlanProgressComment(stageId, plan, commentKey) {
+  const text = plan?.progressComments?.[commentKey];
+  if (typeof text === 'string' && text.trim()) updateProgressIndicator(stageId, text.trim());
+}
+
 function renderProcessingStatus() {
   status.textContent = processingStatusText;
   status.classList.toggle('is-loading', Boolean(processingStatusText) && progressDisplayMode === 'loading');
@@ -183,6 +199,7 @@ function showResult(result) {
   if (result?.status === 'needs_clarification') return includeConversationReply(result.questions.map((item) => typeof item === 'string' ? item : item.text || item.question || JSON.stringify(item)).join('\n'));
   if (result?.status === 'unsupported') return includeConversationReply(`この相談はまだ扱えません。${(result.unsupportedParts || []).join('、')}`);
   if (result?.status === 'scope_blocked') return includeConversationReply('変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。');
+  if (result?.status === 'completed') return includeConversationReply(result.message || '評価の結果、変更案はありません。');
   if (result?.status === 'awaiting_user') return includeConversationReply(result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。');
   if (result?.status === 'proposal_review') return formatProposalResponse(result);
   if (result?.status === 'stale') return includeConversationReply(result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。');
@@ -249,13 +266,24 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
   activeProgressMessages = new Set();
-  updateProgressIndicator('request:organize', '依頼内容と対象範囲を確認しますね。');
   let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
-    const scopeSnapshot = editorContext.createSnapshot({ message, referenceHierarchy: false, selectedIds: window.classEditorAI?.selectedIds || [] });
+    const targetTypes = requestedMoveTargetTypes(message);
+    const scopeSnapshot = editorContext.createSnapshot({
+      message,
+      referenceHierarchy: false,
+      selectedIds: window.classEditorAI?.selectedIds || [],
+      targetTypes
+    });
     const expandedScopeSnapshot = referenceHierarchy
-      ? editorContext.createSnapshot({ message, referenceHierarchy: true, selectedIds: scopeSnapshot.editableIds })
+      ? editorContext.createSnapshot({
+        message,
+        referenceHierarchy: true,
+        selectedIds: scopeSnapshot.selectedIds,
+        targetTypes,
+        additionalReferenceIds: scopeSnapshot.referenceIds
+      })
       : null;
     const activeWork = (await runtime.repositories.work.list({ conversationId: conversation.id }))
       .find((work) => ['running', 'awaiting_user', 'interrupted', 'proposal_review'].includes(work.status));
@@ -263,22 +291,27 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     await runtime.repositories.conversation.appendMessage({
       conversationId: conversation.id, role: 'user', text: message, workId: activeWorkId
     });
-    const result = await runtime.app.handleTurn({
-      conversationId: conversation.id,
-      message,
-      signal,
-      uiSnapshot: {
-        selectedIds: scopeSnapshot.editableIds,
-        referenceParents: fullGraphScope.getAttribute('aria-checked') === 'true',
-        referenceIntermediate: fullGraphScope.getAttribute('aria-checked') === 'true',
-        scopeContext: scopeSnapshot.context,
-        scopeSnapshot,
-        expandedScopeSnapshot
-      },
-      onProgress: async ({ type, text, plan, toolName }) => {
+    const result = targetTypes.length && !scopeSnapshot.editableIds.length
+      ? {
+        status: 'needs_clarification',
+        questions: [`選択範囲に移動対象となる${targetTypes[0] === 'class' ? '末端' : targetTypes[0] === 'middle' ? '中間' : '上位'}クラスがありません。対象クラスを選択して依頼してください。`]
+      }
+      : await runtime.app.handleTurn({
+        conversationId: conversation.id,
+        message,
+        signal,
+        uiSnapshot: {
+          selectedIds: scopeSnapshot.editableIds,
+          referenceParents: fullGraphScope.getAttribute('aria-checked') === 'true',
+          referenceIntermediate: fullGraphScope.getAttribute('aria-checked') === 'true',
+          scopeContext: scopeSnapshot.context,
+          scopeSnapshot,
+          expandedScopeSnapshot
+        },
+        onProgress: async ({ type, text, plan, toolName }) => {
         if (type === 'work_acknowledgement' && text) {
           appendMessage('assistant', text);
-          updateProgressIndicator('scope:check', 'まず、選択された範囲を確認します。');
+          showPlanProgressComment('scope:check', plan, 'scope');
           try {
             await runtime.repositories.conversation.appendMessage({
               conversationId: conversation.id, role: 'assistant', text, workId: activeWorkId
@@ -287,34 +320,25 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
             errorReporter.report(error, 'AIチャット 初回応答保存');
           }
         } else if (type === 'answer_generation') {
-          updateProgressIndicator('answer:compose', '確認した内容をもとに回答をまとめます。');
+          showPlanProgressComment('answer:compose', plan, 'answer');
         } else if (type === 'hierarchy_retrieval') {
-          updateProgressIndicator('hierarchy:retrieve', '依頼に関係するクラス階層を見てきますね。');
+          showPlanProgressComment('hierarchy:retrieve', plan, 'hierarchy');
         } else if (type === 'hierarchy_ready') {
-          updateProgressIndicator('hierarchy:organize-parents', '確認できた階層から、移動先の候補を整理します。');
+          showPlanProgressComment('hierarchy:organize-parents', plan, 'organization');
         } else if (type === 'proposal_generation') {
-          updateProgressIndicator(`proposal:compose:${plan?.structureMode || 'existing'}`, plan?.structureMode === 'design'
-            ? '新しい構成を検討し、親クラスごとに案をまとめます。'
-            : '既存の親クラスから、クラスごとの移動先を考えます。');
+          showPlanProgressComment(`proposal:compose:${plan?.structureMode || 'existing'}`, plan, 'proposal');
         } else if (type === 'proposal_research') {
-          const stages = {
-            read_hierarchy_index: '関連するクラス階層を確認します。',
-            read_direct_children: '候補の親クラスの配下も見てみます。',
-            read_class_details: '必要なクラス情報を確認します。'
-          };
-          updateProgressIndicator(`proposal:research:${toolName || 'unknown'}`, stages[toolName] || '移動先の親クラスを確認しています。');
+          showPlanProgressComment('proposal:research', plan, 'research');
         } else if (type === 'proposal_validation') {
-          updateProgressIndicator('proposal:validate', '提案内容に矛盾がないか確認します。');
+          showPlanProgressComment('proposal:validate', plan, 'validation');
         } else if (type === 'proposal_repair') {
-          updateProgressIndicator('proposal:repair', '確認結果を反映して案を整えます。');
+          showPlanProgressComment('proposal:repair', plan, 'repair');
         }
-      }
-    });
+        }
+      });
     const answer = showResult(result);
     const elapsed = formatElapsedDuration(Date.now() - requestStartedAt);
-    finishProgressIndicator(`result:${result?.status || 'unknown'}`, result?.status === 'proposal_review'
-      ? '移動案ができました。プレビューを用意しました。'
-      : result?.status === 'responded' ? '回答をまとめました。' : '確認結果をまとめました。');
+    finishProgressIndicator();
     if (result?.status === 'proposal_review') appendProposalMessage(result, elapsed);
     else appendMessage('assistant', answer, elapsed);
     if (result?.status === 'needs_clarification') followupQuestions = result.questions;
@@ -436,6 +460,7 @@ async function start() {
       }
       const scopeSnapshot = editorContext.createSnapshot({
         message, selectedIds: savedScope.editableIds,
+        additionalReferenceIds: savedScope.referenceIds,
         referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
           || savedScope.referenceHierarchy === true
           || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
@@ -502,6 +527,7 @@ async function start() {
       if (plan.turnDisposition === 'continue_work' && savedScope?.editableIds?.length) {
         scopeSnapshot = editorContext.createSnapshot({
           selectedIds: savedScope.editableIds,
+          additionalReferenceIds: savedScope.referenceIds,
           referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
             || savedScope.referenceHierarchy === true
             || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
@@ -519,6 +545,7 @@ async function start() {
         if (plan.turnDisposition === 'continue_work' && savedScope && savedScope.editableIds?.length) {
           const scopeSnapshot = editorContext.createSnapshot({
             selectedIds: savedScope.editableIds,
+            additionalReferenceIds: savedScope.referenceIds,
             referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
               || savedScope.referenceHierarchy === true
             || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),

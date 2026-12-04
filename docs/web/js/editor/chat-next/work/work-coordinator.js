@@ -75,7 +75,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       if (result?.status === 'applied') throw new Error('提案作成処理から実データ適用結果が返されました。適用はプレビューUIの明示操作に限定します。');
       const status = result.status === 'needs_clarification' || result.status === 'scope_blocked'
         ? 'awaiting_user' : result.status;
-      if (!['awaiting_user', 'proposal_review', 'unsupported', 'interrupted', 'stale', 'failed'].includes(status)) {
+      if (!['awaiting_user', 'proposal_review', 'completed', 'unsupported', 'interrupted', 'stale', 'failed'].includes(status)) {
         throw new Error(`提案作成機能が不正な状態を返しました: ${String(result.status)}`);
       }
       const checkpoint = result?.checkpoint || {
