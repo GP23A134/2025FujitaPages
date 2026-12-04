@@ -39,10 +39,17 @@ export function validateTurnPlan(plan, conversationState) {
     errors.push('progressCommentsが不正です。');
   }
   if (!Array.isArray(plan.changeOperations)
-    || plan.changeOperations.some((operation) => !CHANGE_OPERATIONS.includes(operation))) {
+    || plan.changeOperations.some((operation) => !CHANGE_OPERATIONS.includes(operation))
+    || new Set(plan.changeOperations).size !== plan.changeOperations.length) {
     errors.push('changeOperationsに不正な操作があります。');
   }
-  if (!Array.isArray(plan.questions) || !Array.isArray(plan.unsupportedParts)) errors.push('questionsとunsupportedPartsは配列が必要です。');
+  if (!Array.isArray(plan.questions) || !Array.isArray(plan.unsupportedParts)
+    || plan.questions.some((item) => !isRecord(item) || !isText(item.id) || !isText(item.text)
+      || !Array.isArray(item.options) || item.options.length > 4
+      || item.options.some((option) => !isRecord(option) || !isText(option.id) || !isText(option.label)))
+    || plan.unsupportedParts.some((item) => !isRecord(item) || !isText(item.description) || !isText(item.reason))) {
+    errors.push('questionsとunsupportedPartsの内容が不正です。');
+  }
   if (!isRecord(plan.dataNeeds)
     || typeof plan.dataNeeds.hierarchyIndex !== 'boolean'
     || typeof plan.dataNeeds.selectedClassDetails !== 'boolean'
@@ -53,12 +60,18 @@ export function validateTurnPlan(plan, conversationState) {
   if (!isRecord(plan.scopeNeeds)
     || typeof plan.scopeNeeds.referenceBeyondSelection !== 'boolean'
     || typeof plan.scopeNeeds.changeBeyondSelection !== 'boolean') errors.push('scopeNeedsが不正です。');
-  if (plan.status === 'needs_clarification' && plan.questions?.length === 0) errors.push('確認待ちには質問が必要です。');
+  if (plan.status === 'needs_clarification' && (!Array.isArray(plan.questions) || plan.questions.length === 0)) errors.push('確認待ちには質問が必要です。');
+  if (plan.status === 'ready' && Array.isArray(plan.questions) && plan.questions.length > 0) errors.push('readyの計画に未解決の質問を含められません。');
+  if (plan.status === 'unsupported' && Array.isArray(plan.unsupportedParts) && plan.unsupportedParts.length === 0) errors.push('unsupportedには未対応の内容と理由が必要です。');
+  if (plan.status === 'partially_supported' && (!Array.isArray(plan.unsupportedParts) || plan.unsupportedParts.length === 0)) errors.push('partially_supportedには未対応の内容と理由が必要です。');
   if (plan.turnDisposition === 'respond' && plan.taskType === 'change') errors.push('変更作業を通常応答として処理できません。');
   if (plan.turnDisposition === 'answer_pending' && !conversationState?.pendingInteraction) errors.push('回答対象の保留中確認がありません。');
+  if (plan.turnDisposition === 'answer_pending' && (plan.changeOperations?.length || plan.questions?.length)) errors.push('保留中の回答は既存作業を再開するため、新しい操作や確認を含められません。');
   if (plan.turnDisposition === 'continue_work' && !conversationState?.activeWorkId) errors.push('継続対象の作業がありません。');
+  if (plan.turnDisposition === 'continue_work' && !['change', 'mixed'].includes(plan.taskType)) errors.push('作業継続にはchangeまたはmixedが必要です。');
   if (plan.turnDisposition === 'start_work' && !['change', 'mixed'].includes(plan.taskType)) errors.push('新規作業にはchangeまたはmixedが必要です。');
-  if (plan.turnDisposition === 'start_work' && plan.changeOperations?.length === 0) errors.push('新規変更作業には要求操作が必要です。');
+  if (plan.turnDisposition === 'start_work' && plan.status !== 'unsupported' && plan.changeOperations?.length === 0) errors.push('新規変更作業には要求操作が必要です。');
+  if (plan.turnDisposition === 'start_work' && plan.status === 'unsupported' && plan.changeOperations?.length) errors.push('未対応の作業に実行候補の操作を含められません。');
   if (plan.turnDisposition === 'respond' && plan.taskType === 'read_only'
     && plan.dataNeeds && !plan.dataNeeds.hierarchyIndex && !plan.dataNeeds.selectedClassDetails
     && plan.dataNeeds.parentContext === 'none' && plan.dataNeeds.instanceContext === 'none' && !isText(plan.reply)) {

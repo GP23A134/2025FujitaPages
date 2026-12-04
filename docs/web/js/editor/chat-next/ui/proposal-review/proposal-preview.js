@@ -87,6 +87,10 @@ export const createProposalPreview = ({
   let previewRequestId = 0;
   let previewPageIndex = 0;
   let previewGroups = [];
+  const parentGroupThreshold = 5;
+  const changeListPageSize = 20;
+  const changeListPages = new Map();
+  const changeListRenderers = new Map();
   let activeReviewGroupIndex = 0;
   let activeConflictGroupIndex = 0;
   let activeConflictChoiceIndex = 0;
@@ -795,7 +799,12 @@ export const createProposalPreview = ({
   };
   const renderPreviewChangeList = (proposalItem, indexes, listId, detailFor = () => '', allowDestinationEdit = false) => {
     const list = document.getElementById(listId);
-    const rows = indexes.map((index) => {
+    changeListRenderers.set(listId, () => renderPreviewChangeList(proposalItem, indexes, listId, detailFor, allowDestinationEdit));
+    const pageCount = Math.max(1, Math.ceil(indexes.length / changeListPageSize));
+    const page = Math.max(0, Math.min(changeListPages.get(listId) || 0, pageCount - 1));
+    changeListPages.set(listId, page);
+    const pageIndexes = indexes.slice(page * changeListPageSize, (page + 1) * changeListPageSize);
+    const rows = pageIndexes.map((index) => {
       const operation = proposalOperationsFor(proposalItem)[index];
       const excluded = proposalItem.excludedOperationIndexes.has(index);
       const row = document.createElement('li');
@@ -895,12 +904,42 @@ export const createProposalPreview = ({
       return row;
     });
     list.replaceChildren(...rows);
+    let pagination = list.nextElementSibling;
+    if (!pagination?.classList.contains('ai-preview-list-pagination')) {
+      pagination = document.createElement('nav');
+      pagination.className = 'ai-preview-list-pagination';
+      pagination.setAttribute('aria-label', '変更一覧のページ');
+      list.insertAdjacentElement('afterend', pagination);
+    }
+    pagination.replaceChildren();
+    if (indexes.length > changeListPageSize) {
+      const previous = document.createElement('button');
+      previous.type = 'button';
+      previous.textContent = '前の20件';
+      previous.disabled = page === 0;
+      previous.addEventListener('click', () => {
+        changeListPages.set(listId, page - 1);
+        changeListRenderers.get(listId)?.();
+      });
+      const position = document.createElement('span');
+      const start = page * changeListPageSize + 1;
+      const end = Math.min(indexes.length, start + changeListPageSize - 1);
+      position.textContent = `${start}〜${end}件 / 全${indexes.length}件`;
+      position.setAttribute('aria-live', 'polite');
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.textContent = '次の20件';
+      next.disabled = page >= pageCount - 1;
+      next.addEventListener('click', () => {
+        changeListPages.set(listId, page + 1);
+        changeListRenderers.get(listId)?.();
+      });
+      pagination.append(previous, position, next);
+    }
   };
   const buildPreviewGroups = (proposalItem) => {
     const operations = proposalOperationsFor(proposalItem);
-    if (!isHierarchyReorganizationProposal(proposalItem)) {
-      return [{ key: 'common', kind: 'common', indexes: operations.map((_, index) => index), title: 'すべての変更' }];
-    }
+    const isReorganization = isHierarchyReorganizationProposal(proposalItem);
     const state = editor.getState();
     const labels = new Map(state.classes.map((item) => [item.id, item.label]));
     const additionsByTemporaryId = new Map();
@@ -943,12 +982,24 @@ export const createProposalPreview = ({
       groups.get(key).indexes.push(index);
     });
     activeReviewGroupIndex = Math.min(activeReviewGroupIndex, Math.max(0, groups.size - 1));
-    return [...groups.values()];
+    const grouped = [...groups.values()];
+    if (isReorganization || grouped.some((group) => group.destinationId && group.indexes.length >= parentGroupThreshold)) {
+      return grouped;
+    }
+    return [{ key: 'common', kind: 'common', indexes: operations.map((_, index) => index), title: 'すべての変更' }];
   };
   const renderPreviewGroupOverview = (proposalItem) => {
     const host = document.getElementById('ai-preview-group-overview');
     if (!host) return;
-    host.hidden = !isHierarchyReorganizationProposal(proposalItem);
+    const groupedByParent = !isHierarchyReorganizationProposal(proposalItem) && previewGroups.length > 1;
+    host.hidden = !isHierarchyReorganizationProposal(proposalItem) && !groupedByParent;
+    const hint = document.querySelector('.ai-preview-group-hint');
+    if (hint) {
+      hint.hidden = !isHierarchyReorganizationProposal(proposalItem) && !groupedByParent;
+      hint.textContent = isHierarchyReorganizationProposal(proposalItem)
+        ? '移動先ごとに確認できます。対象クラスの移動先は一覧で変更でき、各変更を個別に適用・除外できます。'
+        : `同じ親クラスへの変更が${parentGroupThreshold}件以上ある場合、親クラスごとにまとめて確認できます。`;
+    }
     if (host.hidden) { host.replaceChildren(); return; }
     host.replaceChildren(...previewGroups.map((group) => {
       const row = document.createElement('li');
@@ -1196,6 +1247,8 @@ export const createProposalPreview = ({
     proposalItem.excludedOperationIndexes ||= new Set();
     if (!fastUpdate) {
       previewPageIndex = 0;
+      changeListPages.set('ai-preview-change-list', 0);
+      changeListPages.set('ai-preview-final-change-list', 0);
       activeReviewGroupIndex = 0;
       previewGroups = buildPreviewGroups(proposalItem);
       updatePreviewNavigation(proposalItem);

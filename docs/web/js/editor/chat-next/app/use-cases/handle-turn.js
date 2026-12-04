@@ -1,4 +1,4 @@
-import { validateTurnPlan } from '../../conversation/turn-plan.js';
+import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -103,20 +103,8 @@ export function createHandleTurn({
       turnDisposition: conversationState.activeWorkId ? 'continue_work' : 'start_work',
       reply: routedPlan.reply || 'ご依頼を確認し、回答と変更案を用意します。'
     } : routedPlan;
-    const deniesReorganization = /(?:再編|再設計|組み直し?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|伴わない)/u.test(message);
-    const deniesMovement = /(?:移動|移し替え?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|含めない)/u.test(message);
-    const initialSelectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
-      .filter((item) => item.access === 'editable');
     const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
     const moveOperations = new Set(Object.values(selectedMoveOperationByType));
-    const selectedHierarchyMoveIntent = !conversationState.activeWork
-      && initialSelectedEditableClasses.length > 0
-      && initialSelectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
-      && /選択/u.test(message)
-      && !deniesMovement
-      && !deniesReorganization
-      && !/再編|再設計|組み直/u.test(message)
-      && /移動|移し|移す|移せ/u.test(message);
     const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
       && mixedRoutedPlan.targetTypes.length > 0
       && mixedRoutedPlan.targetTypes.length <= 3
@@ -126,7 +114,7 @@ export function createHandleTurn({
       && (mixedRoutedPlan.changeOperations?.some((operation) => moveOperations.has(operation))
         || (mixedRoutedPlan.turnDisposition === 'continue_work'
           && conversationState.activeWork?.requestedOperations?.some((operation) => moveOperations.has(operation))));
-    const targetTypesPlan = hasValidTargetTypes && (isMoveWork || selectedHierarchyMoveIntent)
+    const targetTypesPlan = hasValidTargetTypes && isMoveWork
       ? mixedRoutedPlan
       : null;
     if (targetTypesPlan) {
@@ -150,14 +138,11 @@ export function createHandleTurn({
       top: '上位', middle: '中間', class: '末端'
     }[item.type])).filter(Boolean))];
     const selectedHierarchyMoveRequest = !conversationState.activeWork
+      && mixedRoutedPlan?.turnDisposition === 'start_work'
       && selectedEditableClasses.length > 0
       && selectedMoveOperations.length > 0
       && selectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
-      && /選択/u.test(message)
-      && !deniesMovement
-      && !deniesReorganization
-      && !/再編|再設計|組み直/u.test(message)
-      && /移動|移し|移す|移せ/u.test(message);
+      && mixedRoutedPlan.changeOperations?.some((operation) => moveOperations.has(operation));
     const selectionAwarePlan = selectedHierarchyMoveRequest ? {
       ...mixedRoutedPlan,
       turnDisposition: 'start_work',
@@ -185,22 +170,13 @@ export function createHandleTurn({
       },
       scopeNeeds: { ...routedPlan.scopeNeeds, changeBeyondSelection: false }
     } : mixedRoutedPlan;
-    const asksForReorganization = !deniesReorganization && (selectionAwarePlan?.reorganizationStyle === 'rebuild_subclasses'
-      || /再編|再設計|組み直/u.test(message));
     const moveOperationList = [...moveOperations];
-    const ordinaryMoveRequest = !asksForReorganization && !deniesMovement
+    const ordinaryMoveRequest = selectionAwarePlan?.reorganizationStyle !== 'rebuild_subclasses'
       && selectionAwarePlan?.changeOperations?.length > 0
       && selectionAwarePlan.changeOperations.every((operation) => moveOperationList.includes(operation));
-    const structureAwarePlan = deniesReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
-      ? { ...selectionAwarePlan, structureMode: 'existing', reorganizationStyle: 'not_applicable' }
-      : asksForReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
-      ? { ...selectionAwarePlan, structureMode: 'design', reorganizationStyle: 'rebuild_subclasses' }
-      : deniesMovement && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
-        ? {
-          ...selectionAwarePlan,
-          structureMode: 'existing',
-          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => !moveOperationList.includes(operation))
-        }
+    const structureAwarePlan = selectionAwarePlan?.reorganizationStyle === 'rebuild_subclasses'
+      && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+      ? { ...selectionAwarePlan, structureMode: 'design' }
       : ordinaryMoveRequest && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
         ? {
           ...selectionAwarePlan,

@@ -1,4 +1,4 @@
-import { createProposalPreview } from './proposal-preview.js?v=20261204-preview-legacy-flow-parity-v1';
+import { createProposalPreview } from './proposal-preview.js?v=20261204-parent-group-threshold-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-preview-sibling-apply-recovery-v1';
 import { createProposalFormatters } from './proposal-formatters.js';
 

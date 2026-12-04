@@ -1,4 +1,4 @@
-import { CHANGE_OPERATIONS, TURN_DISPOSITIONS } from './turn-plan.js?v=20261204-full-prompt-review-v1';
+import { CHANGE_OPERATIONS, TURN_DISPOSITIONS } from './turn-plan.js?v=20261204-explicit-routing-v1';
 
 const questionSchema = {
   type: 'object', additionalProperties: false,
