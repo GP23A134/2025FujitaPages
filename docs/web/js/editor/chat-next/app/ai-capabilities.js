@@ -38,6 +38,8 @@ function requireText(response) {
 function localizeReferences(response, context) {
   const value = JSON.parse(JSON.stringify(response));
   const labelsByOpaqueId = new Map((context.context?.classes || []).map(({ id, label }) => [id, label]));
+  const targetReviews = [];
+  const unknownTargetReviewIds = [];
   const localizeText = (text) => typeof text === 'string'
     ? text.replace(/\bC\d+\b/gu, (id) => labelsByOpaqueId.get(id) || id)
     : text;
@@ -45,9 +47,21 @@ function localizeReferences(response, context) {
   for (const review of Array.isArray(value.targetReviews) ? value.targetReviews : []) {
     if (!review || typeof review !== 'object' || typeof review.targetId !== 'string') continue;
     const id = context.localIdByOpaqueId.get(review.targetId);
-    if (!id) throw new Error('対象判定に今回の選択範囲外のクラスが含まれています。');
+    if (!id) {
+      unknownTargetReviewIds.push(review.targetId);
+      continue;
+    }
     review.targetId = id;
     review.reason = localizeText(review.reason);
+    targetReviews.push(review);
+  }
+  value.targetReviews = targetReviews;
+  if (unknownTargetReviewIds.length) {
+    console.warn('[AI変更案] 参照範囲外の対象判定を除外しました。', {
+      count: unknownTargetReviewIds.length,
+      ids: unknownTargetReviewIds.slice(0, 20),
+      truncated: unknownTargetReviewIds.length > 20
+    });
   }
   for (const proposal of Array.isArray(value.proposals) ? value.proposals : []) {
     if (!proposal || typeof proposal !== 'object') continue;
