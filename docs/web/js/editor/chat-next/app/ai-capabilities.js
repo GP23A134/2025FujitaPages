@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-target-review-alignment-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-full-prompt-review-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-target-coverage-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-target-review-alignment-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
@@ -8,7 +8,26 @@ import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=202
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
-const PROPOSAL_OUTPUT_RULES = '確認質問への回答履歴をすべて指示として考慮してください。継続作業への回答は確認された条件だけを更新し、元の目的と保存済みの編集対象範囲を縮小しないでください。直近の「AIの判断で進めて」は直前までに合意した対象範囲を縮小しないでください。全件の再分類を求められた場合は、確認なしに一部だけを未整理として残さず、合意した分類軸で対象全体を提案してください。通常移動のみの依頼ではeditableClassesの各idをtargetReviewsに一度ずつ含め、move・unchanged・holdのいずれかを判定してください。targetIdはeditableClasses.idの値を使います。moveは移動先を判断でき、対応する移動操作を含むクラスです。unchangedは現在の配置が適切だと積極的に判断できたクラスだけに使い、理由にその判断根拠を短く記載してください。holdは情報不足などにより適切な配置を判断できないクラスに使い、理由を必ず記載してください。unchangedとholdには移動操作を含めません。全クラスをいずれかに判定し、理由を省略しないでください。確認質問が残る場合はtargetReviewsを空配列にして質問を返してください。通常移動以外ではtargetReviewsを空配列にします。messageは確認できた事実と今回の移動操作の説明だけを書き、unchangedやholdの件数・理由・現状維持を説明しないでください。それらはアプリがtargetReviewsから表示します。targetReviewsの判定と食い違う説明をしてはいけません。分類根拠が弱いクラスはunchangedにせずholdにしてください。利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明してください。内部の検証エラーや修復・再生成の経緯は説明せず、確認した事実・提案・理由だけを述べてください。';
+const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
+- 確認質問への回答履歴を指示として考慮します。継続作業では、確認された条件だけを更新し、元の目的と保存済み編集対象を縮小しません。「AIの判断で進めて」は合意済みの対象範囲を維持します。
+- 全件の再分類を求められた場合は、合意した分類軸で対象全体を扱います。根拠なく一部を未整理として残しません。
+
+通常移動の対象判定
+- editableClassesの各idをtargetReviewsに一度ずつ含め、move・unchanged・holdのいずれかに判定します。targetIdはeditableClasses.idを使います。
+- moveは根拠のある既存移動先候補を挙げられるクラスです。適合性が微妙でも候補として提案し、不確実性を該当proposalのuncertaintiesとmessageに明記します。候補が複数なら、比較可能な代替案として示します。
+- unchangedは現在の配置が適切だと判断できたクラスだけに使い、理由に根拠を短く記載します。
+- holdは根拠のある移動先候補を一つも挙げられない場合に限り、理由を必ず記載します。個別クラスがholdでも、判断できる他のクラスの提案を続けます。
+- moveには対応する移動操作を含め、unchangedとholdには移動操作を含めません。全対象を判定し、unchangedとholdの理由は省略しません。
+- 通常移動以外ではtargetReviewsを空配列にします。
+
+質問と説明
+- 個別クラスの不確実性だけで質問して全体を止めません。分類軸や選択範囲など、作業全体を左右し安全な提案に必要な条件だけquestionsで確認します。確認質問が残る場合はtargetReviewsを空配列にします。
+- messageは確認した事実と提案内容を説明します。移動候補の不確実性は隠さず、確定した事実のように表現しません。unchangedやholdの件数・理由・現状維持は説明せず、アプリのtargetReviews集計に任せます。判定結果と食い違う説明をしません。
+- 利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明します。内部の検証・修復・再生成の経緯は説明しません。
+
+提案の制約
+- 1提案の操作は100件までです。超える場合は依存操作を分割せず、独立した提案に分けて対象を漏らしません。
+- 1提案の質問は最大5件、各質問の選択肢は最大4件です。個別インスタンスの内容、結合操作、スキーマにない操作は扱いません。適用済みとは言わず、提案だけを返します。`;
 
 function requireText(response) {
   const text = extractText(response);
@@ -180,13 +199,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         scope: agentScopeSummary(snapshot)
       }) }
     ];
+    const reportedResearchMilestones = new Set();
     const requestProposal = async ({ previousResponse, errors = [] } = {}) => {
       if (previousResponse) await onProgress?.({ type: 'proposal_repair', plan });
       const repairInput = previousResponse ? [
         ...(previousResponse.input || proposalInput),
         { role: 'assistant', content: extractText(previousResponse.response) || JSON.stringify(previousResponse.response) },
         { role: 'user', content: JSON.stringify({
-          instruction: '直前の変更案はアプリの検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を使い、必須の説明と有効な変更操作を含むJSON変更案を一度だけ作り直してください。安全な操作が作れない場合は空の提案を返し、その理由をmessageに記載してください。',
+          instruction: '直前の変更案は検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を保ち、検証エラーを修正してください。判断可能な操作は維持してください。通常移動では、根拠のある候補があるクラスを不確実性付きでも提案し、候補がないクラスだけ理由付きholdにしてください。個別クラスの不確実性で他の提案を取り下げず、質問は作業全体を左右する未確定条件に限ってください。安全な操作が一つも作れない場合に限り空の提案を返し、その理由をmessageに記載してください。',
           validationErrors: errors
         }) }
       ] : proposalInput;
@@ -197,7 +217,38 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
         maxOutputTokens: config.maxOutputTokens,
-        onProgress: async ({ toolName }) => onProgress?.({ type: 'proposal_research', toolName, plan })
+        onProgress: async ({ type, toolName, result: toolResult }) => {
+          if (type === 'tool_call') {
+            await onProgress?.({ type: 'proposal_research', toolName, plan });
+            return;
+          }
+          if (type !== 'tool_result' || !toolResult?.ok) return;
+          let milestone = '';
+          let report = '';
+          if (toolName === 'read_hierarchy_index' && !reportedResearchMilestones.has('hierarchy')) {
+            const count = Number.isFinite(toolResult.totalAvailable) ? toolResult.totalAvailable : toolResult.items?.length || 0;
+            if (count > 0) {
+              milestone = 'hierarchy';
+              report = `参照範囲のクラス階層${count}件を確認しました。既存の親クラスを移動先候補として照合しています。`;
+            }
+          } else if (toolName === 'read_direct_children' && !reportedResearchMilestones.has('children')) {
+            const count = Number.isFinite(toolResult.totalAvailable) ? toolResult.totalAvailable : toolResult.items?.length || 0;
+            if (count > 0) {
+              milestone = 'children';
+              report = `関連する親クラスの子クラス${count}件を確認しました。候補との親子関係を照合しています。`;
+            }
+          } else if (toolName === 'read_class_details' && !reportedResearchMilestones.has('details')) {
+            const count = toolResult.classes?.length || 0;
+            if (count > 0) {
+              milestone = 'details';
+              report = `移動候補に関係するクラス${count}件の階層情報を確認しました。各対象との適合性を整理しています。`;
+            }
+          }
+          if (milestone) {
+            reportedResearchMilestones.add(milestone);
+            await onProgress?.({ type: 'interim_report', text: report, plan });
+          }
+        }
       });
     };
     let generated;
@@ -228,13 +279,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return { status: 'stale', checkpoint: { scope: work.scope || null }, message: '変更案を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
     }
     const result = generated.validation;
+    const targetReviewCounts = { move: 0, unchanged: 0, hold: 0 };
+    result.targetReviews?.forEach((review) => { targetReviewCounts[review.disposition] += 1; });
     const targetReviewSummary = (() => {
       if (!result.targetReviews?.length) return '';
-      const counts = { move: 0, unchanged: 0, hold: 0 };
-      result.targetReviews.forEach((review) => { counts[review.disposition] += 1; });
-      const parts = [`選択範囲${result.targetReviews.length}件の判定：移動案${counts.move}件、現在の配置が適切${counts.unchanged}件、判断保留${counts.hold}件。`];
+      const parts = [`選択範囲${result.targetReviews.length}件の判定：移動案${targetReviewCounts.move}件、現在の配置が適切${targetReviewCounts.unchanged}件、判断保留${targetReviewCounts.hold}件。`];
       const holds = result.targetReviews.filter((review) => review.disposition === 'hold');
-      if (holds.length) parts.push(`判断保留：${holds.map((review) => `${review.targetLabel}（${review.reason}）`).join('、')}`);
+      if (holds.length) {
+        const examples = holds.slice(0, 3).map((review) => review.targetLabel);
+        const remaining = holds.length - examples.length;
+        parts.push(`判断保留の例：${examples.join('、')}${remaining ? `、ほか${remaining}件` : ''}。`);
+      }
       return parts.join('\n');
     })();
     const proposalItems = result.proposals.map((item) => ({

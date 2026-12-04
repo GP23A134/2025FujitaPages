@@ -1,4 +1,4 @@
-import { CHANGE_OPERATIONS } from '../../conversation/turn-plan.js';
+import { CHANGE_OPERATIONS } from '../../conversation/turn-plan.js?v=20261204-full-prompt-review-v1';
 import { createRecordId } from '../ids.js';
 
 const STORAGE_KEY = 'classEditorChatNextWorkState-v1';

@@ -12,7 +12,6 @@ export const CHANGE_OPERATIONS = Object.freeze([
   'promote_middle_class',
   'delete_middle_class',
   'delete_top_class',
-  'merge_classes',
   'add_top_class',
   'add_middle_class',
   'rename_top_class',

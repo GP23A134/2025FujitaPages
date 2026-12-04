@@ -1,5 +1,5 @@
 import { createHandleTurn } from './use-cases/handle-turn.js?v=20261204-ai-chat-review-fixes-v2';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261204-turn-target-types-v1';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261204-full-prompt-review-v1';
 
 function hasHandler(value, method) {
   return typeof value === 'function' || typeof value?.[method] === 'function';

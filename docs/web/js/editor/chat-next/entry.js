@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-ai-chat-review-fixes-v2';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-full-prompt-review-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-target-review-alignment-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-full-prompt-review-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-paragraph-display-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -154,6 +154,13 @@ function appendMessage(role, text, elapsed = '') {
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
   return article;
+}
+
+function appendInterimReport(text) {
+  if (!text?.trim()) return;
+  appendMessage('assistant', text.trim());
+  if (processingStatusText) messages.append(status);
+  messages.scrollTop = messages.scrollHeight;
 }
 
 function waitForParagraph(signal) {
@@ -416,10 +423,10 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         onProgress: async ({ type, text, plan, toolName, uiSnapshot: progressSnapshot, workContext }) => {
         showProcessingStage(type, plan);
         if (type === 'interim_report') {
-          const interimReport = createInterimReport({
+          const interimReport = text?.trim() || createInterimReport({
             scopeSnapshot: workContext?.scopeSnapshot || progressSnapshot?.scopeSnapshot
           }, plan);
-          if (interimReport) appendMessage('assistant', interimReport);
+          appendInterimReport(interimReport);
         }
         }
       });
@@ -777,7 +784,6 @@ async function start() {
   updateApiGuidance();
   $('#ai-new-consultation').addEventListener('click', () => { void newConsultation().catch(showError); });
   await newConsultation();
-  setStatusMessage('新しいチャットを利用できます。選択範囲を読み取り、変更案はプレビューで確認してから適用します。');
 }
 
 function showError(error) {
