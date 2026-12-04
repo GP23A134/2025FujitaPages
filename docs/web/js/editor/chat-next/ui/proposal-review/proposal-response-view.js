@@ -26,9 +26,53 @@ function operationBadges(operations) {
 
 export function createProposalResponseView({ onPreview, onError = () => {} }) {
   let currentRows = new Map();
+  let currentProposals = [];
+  let currentAlternativeGroups = [];
+  let currentCounts = null;
+  let currentPreviewAll = null;
+
+  const previewableProposals = () => currentProposals.filter((item) =>
+    !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status));
+
+  function renderStatusCounts() {
+    if (!currentCounts) return;
+    currentCounts.replaceChildren(...[
+      ['unjudged', '未判断', currentProposals.filter((item) => statusOf(item).key === 'unjudged').length],
+      ['applied', '適用済み', currentProposals.filter((item) => statusOf(item).key === 'applied').length],
+      ['dismissed', '見送り', currentProposals.filter((item) => statusOf(item).key === 'dismissed').length]
+    ].map(([key, label, count]) => {
+      const badge = document.createElement('span');
+      badge.className = `ai-proposal-status-badge is-${key}`;
+      badge.textContent = `${label} ${count}件`;
+      return badge;
+    }));
+  }
+
+  function refreshProposalRows() {
+    currentProposals.forEach((item) => {
+      const row = currentRows.get(item.proposal.id);
+      if (!row) return;
+      const state = statusOf(item);
+      row.className = `ai-proposal-list-item is-${state.key}`;
+      const badge = row.querySelector('.ai-proposal-status-badge');
+      if (badge) { badge.className = `ai-proposal-status-badge is-${state.key}`; badge.textContent = state.label; }
+      const button = row.querySelector('.ai-proposal-preview');
+      if (button) {
+        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers'].includes(item.status);
+        button.disabled = disabled;
+        button.textContent = state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
+      }
+    });
+    if (currentPreviewAll) currentPreviewAll.disabled = previewableProposals().length === 0;
+    renderStatusCounts();
+  }
 
   function render(result, host) {
     currentRows = new Map();
+    currentProposals = result.proposals || [];
+    currentAlternativeGroups = result.alternativeGroups || [];
+    currentCounts = null;
+    currentPreviewAll = null;
     const opening = document.createElement('p');
     opening.textContent = result.message || '変更案を作成しました。プレビューで内容を確認してください。';
     host.append(opening);
@@ -46,29 +90,21 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     title.textContent = `変更案 ${result.proposals.length}件`;
     const counts = document.createElement('span');
     counts.className = 'ai-proposal-queue-status-counts';
-    counts.append(...[
-      ['unjudged', '未判断', result.proposals.filter((item) => statusOf(item).key === 'unjudged').length],
-      ['applied', '適用済み', result.proposals.filter((item) => statusOf(item).key === 'applied').length],
-      ['dismissed', '見送り', result.proposals.filter((item) => statusOf(item).key === 'dismissed').length]
-    ].map(([key, label, count]) => {
-      const badge = document.createElement('span');
-      badge.className = `ai-proposal-status-badge is-${key}`;
-      badge.textContent = `${label} ${count}件`;
-      return badge;
-    }));
+    currentCounts = counts;
+    renderStatusCounts();
     summary.append(title, counts);
     const content = document.createElement('div');
     content.className = 'ai-proposal-queue-content';
     const list = document.createElement('div');
     list.className = 'ai-proposal-list';
 
-    const previewable = result.proposals.filter((item) => !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid'].includes(item.status));
     const previewAll = document.createElement('button');
     previewAll.type = 'button';
     previewAll.className = 'ai-proposal-preview ai-proposal-queue-preview';
     previewAll.textContent = 'プレビュー';
-    previewAll.disabled = previewable.length === 0;
-    previewAll.addEventListener('click', () => void onPreview(previewable).catch(onError));
+    currentPreviewAll = previewAll;
+    previewAll.disabled = previewableProposals().length === 0;
+    previewAll.addEventListener('click', () => void onPreview(previewableProposals()).catch(onError));
 
     const groups = new Map();
     for (const group of result.alternativeGroups || []) {
@@ -107,8 +143,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.type = 'button';
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
-      button.disabled = !previewable.includes(item);
-      button.addEventListener('click', () => void onPreview(previewable, item).catch(onError));
+      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status);
+      button.addEventListener('click', () => void onPreview(previewableProposals(), item).catch(onError));
       actions.append(stateBadge, button);
       row.append(main, actions);
       currentRows.set(item.proposal.id, row);
@@ -147,14 +183,15 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
   }
 
   function markApplied(proposalId) {
-    const row = currentRows.get(proposalId);
-    if (!row) return;
-    row.classList.remove('is-unjudged');
-    row.classList.add('is-applied');
-    const badge = row.querySelector('.ai-proposal-status-badge');
-    if (badge) { badge.className = 'ai-proposal-status-badge is-applied'; badge.textContent = '適用済み'; }
-    const button = row.querySelector('.ai-proposal-preview');
-    if (button) { button.disabled = true; button.textContent = '適用済み'; }
+    const selected = currentProposals.find((item) => item.proposal.id === proposalId);
+    if (!selected) return;
+    selected.status = 'applied';
+    const group = currentAlternativeGroups.find((item) => item.proposalIds?.includes(proposalId));
+    if (group) currentProposals.forEach((item) => {
+      if (item.proposal.id !== proposalId && group.proposalIds.includes(item.proposal.id)
+        && !['applied', 'dismissed', 'invalid'].includes(item.status)) item.status = 'alternative-rejected';
+    });
+    refreshProposalRows();
   }
 
   return Object.freeze({ render, markApplied });

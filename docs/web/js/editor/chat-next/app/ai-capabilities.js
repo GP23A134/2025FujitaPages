@@ -1,6 +1,7 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-mixed-conversation-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-parent-grouped-reorg-v1';
+import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-conflict-alternatives-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-chat-progress-stages-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
@@ -219,12 +220,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return { status: 'stale', checkpoint: { scope: work.scope || null }, message: '変更案を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
     }
     const result = generated.validation;
-    const proposals = result.proposals.map((item) => ({
+    const proposalItems = result.proposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
       excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
       operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
       baseDataHash: snapshot.dataVersion, candidate: item.candidate
     }));
+    const { proposals, alternativeGroups } = connectAlternativeGroups(proposalItems, result.alternativeGroups);
     if (typeof getCurrentDataHash === 'function') {
       const baseDataHash = await getCurrentDataHash();
       proposals.forEach((item) => { item.baseDataHash = baseDataHash; });
@@ -250,7 +252,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       };
     }
     if (!proposals.length) return createProposalValidationFailure(result, work.scope || null);
-    return { status: 'proposal_review', message: result.message, proposals, blocked: result.blocked, scopeRequests: result.scopeRequests };
+    return { status: 'proposal_review', message: result.message, proposals, alternativeGroups, blocked: result.blocked, scopeRequests: result.scopeRequests };
   }
 
   return Object.freeze({ respond, buildProposal });

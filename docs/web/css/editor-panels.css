@@ -337,7 +337,6 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-chat-messages > .ai-message.ai-progress-message::before { position: absolute; top: 0.7rem; left: -0.34rem; width: 0.55rem; height: 0.55rem; border-bottom: 1px solid #cbd5e1; border-left: 1px solid #cbd5e1; background: #fff; content: ""; transform: rotate(45deg); }
 .ai-progress-message .ai-message-body { margin-top: 0; }
 .ai-status.is-progress-bubble { position: relative; display: flex; align-self: flex-start; align-items: center; width: fit-content; gap: 0.5rem; box-sizing: border-box; max-width: 92%; margin: 0.05rem 0 0.25rem 0.55rem; padding: 0.5rem 0.75rem; border: 1px solid #dbeafe; border-radius: 14px; color: #475569; background: #f8fbff; box-shadow: 0 2px 5px rgba(15, 23, 42, 0.06); font-size: 0.86rem; }
-.ai-status.is-progress-bubble::before { position: absolute; top: 0.7rem; left: -0.34rem; width: 0.55rem; height: 0.55rem; border-bottom: 1px solid #dbeafe; border-left: 1px solid #dbeafe; background: #f8fbff; content: ""; transform: rotate(45deg); }
 .ai-progress-spinner { width: 0.8rem; height: 0.8rem; flex: 0 0 auto; border: 2px solid #bfdbfe; border-top-color: #2563eb; border-radius: 50%; animation: search-loading-spin 0.8s linear infinite; }
 .ai-response-mode-toggle { flex: 0 0 auto; padding: 0.3rem 0.65rem; border: 1px solid #94a3b8; border-radius: 999px; color: #334155; background: #fff; font: inherit; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
 .ai-response-mode-toggle:hover { background: #f1f5f9; }

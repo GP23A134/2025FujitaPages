@@ -2,9 +2,9 @@ import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=2026
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-turn-target-types-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-conflict-alternatives-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-mixed-conversation-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-alternative-status-refresh-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -36,7 +36,6 @@ let conversation;
 let busy = false;
 let activeController = null;
 let activeRequestText = '';
-let activeProgressMessages = null;
 let processingStatusText = '';
 let processingStartedAt = 0;
 let processingTimer = null;
@@ -51,6 +50,16 @@ const PROCESSING_STAGE_LABELS = Object.freeze({
   proposal_validation: '変更案の検証中',
   proposal_repair: '変更案の修正中'
 });
+const PROGRESS_COMMENT_KEYS = Object.freeze({
+  work_acknowledgement: 'scope',
+  answer_generation: 'answer',
+  hierarchy_retrieval: 'hierarchy',
+  hierarchy_ready: 'organization',
+  proposal_generation: 'proposal',
+  proposal_research: 'research',
+  proposal_validation: 'validation',
+  proposal_repair: 'repair'
+});
 let editorContext;
 let capabilities;
 let previewHost;
@@ -63,6 +72,7 @@ function serializeProposalCheckpoint(item) {
     type: item.type,
     proposal: item.proposal,
     status: item.status,
+    alternativeGroupId: item.alternativeGroupId || null,
     excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
     selectedConflictChoices: item.selectedConflictChoices || {},
     operationPolicy: item.operationPolicy || null,
@@ -146,20 +156,6 @@ function appendMessage(role, text, elapsed = '') {
   return article;
 }
 
-function updateProgressIndicator(stageId, text) {
-  if (!activeProgressMessages) activeProgressMessages = new Set();
-  if (activeProgressMessages.has(stageId)) return;
-  activeProgressMessages.add(stageId);
-  appendMessage('assistant', text);
-  messages.lastElementChild?.classList.add('ai-progress-message');
-  messages.scrollTop = messages.scrollHeight;
-}
-
-function showPlanProgressComment(stageId, plan, commentKey) {
-  const text = plan?.progressComments?.[commentKey];
-  if (typeof text === 'string' && text.trim()) updateProgressIndicator(stageId, text.trim());
-}
-
 function createInterimReport(uiSnapshot, plan) {
   const classes = uiSnapshot?.scopeSnapshot?.context?.classes || [];
   const editable = classes.filter((item) => item.access === 'editable');
@@ -191,11 +187,21 @@ function renderProcessingStatus({ announce = false } = {}) {
     status.append(spinner, label);
   }
   status.classList.toggle('is-progress-bubble', Boolean(processingStatusText));
-  if (processingStatusText) messages.scrollTop = messages.scrollHeight;
+  if (processingStatusText) {
+    messages.append(status);
+    messages.scrollTop = messages.scrollHeight;
+  }
 }
 
-function showProcessingStage(type) {
-  const label = PROCESSING_STAGE_LABELS[type];
+function showProcessingStage(type, plan) {
+  const commentKey = PROGRESS_COMMENT_KEYS[type];
+  const candidateComment = commentKey ? plan?.progressComments?.[commentKey]?.trim() : '';
+  const generatedComment = candidateComment
+    && candidateComment.length <= 80
+    && !/[。！？.!?]|(?:します|しています|しますね|ですね|です|ます|ください|でしょう)$/u.test(candidateComment)
+    ? candidateComment
+    : '';
+  const label = generatedComment || PROCESSING_STAGE_LABELS[type];
   if (!label) return;
   processingStatusText = label;
   renderProcessingStatus({ announce: true });
@@ -207,21 +213,17 @@ function setStatusMessage(text) {
   if (text) messages.append(status);
 }
 
-function finishProgressIndicator(stageId = '', text = '') {
-  if (stageId && text) updateProgressIndicator(stageId, text);
-  if (!stageId) {
-    processingStatusText = '';
-    processingStartedAt = 0;
-    if (processingTimer !== null) {
-      clearInterval(processingTimer);
-      processingTimer = null;
-    }
-    status.textContent = '';
-    status.setAttribute('aria-live', 'polite');
-    status.classList.remove('is-progress-bubble');
-    messages.querySelectorAll('.ai-progress-message').forEach((message) => message.remove());
+function finishProgressIndicator() {
+  processingStatusText = '';
+  processingStartedAt = 0;
+  if (processingTimer !== null) {
+    clearInterval(processingTimer);
+    processingTimer = null;
   }
-  activeProgressMessages = null;
+  status.textContent = '';
+  status.setAttribute('aria-live', 'polite');
+  status.classList.remove('is-progress-bubble');
+  messages.querySelectorAll('.ai-progress-message').forEach((message) => message.remove());
 }
 
 function appendProposalMessage(result, elapsed = '') {
@@ -285,7 +287,7 @@ function cancelRequest() {
   activeController = null;
   activeRequestText = '';
   composer.restoreInput(request);
-  finishProgressIndicator('cancelled', '処理を中止しました。');
+  finishProgressIndicator();
   setStatusMessage('処理を中止しました。依頼文を入力欄に戻しました。');
   status.classList.remove('is-progress-bubble');
 }
@@ -320,7 +322,6 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   messages.append(status);
   renderProcessingStatus({ announce: true });
   processingTimer = setInterval(() => renderProcessingStatus(), 1000);
-  activeProgressMessages = new Set();
   let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
@@ -356,36 +357,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           expandedScopeSnapshot
         },
         onProgress: async ({ type, text, plan, toolName, uiSnapshot: progressSnapshot, workContext }) => {
-        showProcessingStage(type);
-        if (type === 'work_acknowledgement' && text) {
-          appendMessage('assistant', text);
-          showPlanProgressComment('scope:check', plan, 'scope');
-          try {
-            await runtime.repositories.conversation.appendMessage({
-              conversationId: conversation.id, role: 'assistant', text, workId: activeWorkId
-            });
-          } catch (error) {
-            errorReporter.report(error, 'AIチャット 初回応答保存');
-          }
-        } else if (type === 'answer_generation') {
-          showPlanProgressComment('answer:compose', plan, 'answer');
-        } else if (type === 'hierarchy_retrieval') {
-          showPlanProgressComment('hierarchy:retrieve', plan, 'hierarchy');
-        } else if (type === 'hierarchy_ready') {
-          showPlanProgressComment('hierarchy:organize-parents', plan, 'organization');
-        } else if (type === 'interim_report') {
+        showProcessingStage(type, plan);
+        if (type === 'interim_report') {
           const interimReport = createInterimReport({
             scopeSnapshot: workContext?.scopeSnapshot || progressSnapshot?.scopeSnapshot
           }, plan);
           if (interimReport) appendMessage('assistant', interimReport);
-        } else if (type === 'proposal_generation') {
-          showPlanProgressComment(`proposal:compose:${plan?.structureMode || 'existing'}`, plan, 'proposal');
-        } else if (type === 'proposal_research') {
-          showPlanProgressComment('proposal:research', plan, 'research');
-        } else if (type === 'proposal_validation') {
-          showPlanProgressComment('proposal:validate', plan, 'validation');
-        } else if (type === 'proposal_repair') {
-          showPlanProgressComment('proposal:repair', plan, 'repair');
         }
         }
       });
