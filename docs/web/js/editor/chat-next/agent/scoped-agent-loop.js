@@ -24,7 +24,8 @@ export async function runScopedAgentLoop({
   executeTool,
   textFormat,
   maxOutputTokens,
-  signal
+  signal,
+  onProgress
 }) {
   let requestInput = [...input];
   let toolRounds = 0;
@@ -52,6 +53,7 @@ export async function runScopedAgentLoop({
     const outputs = [];
     let madeProgress = false;
     for (const call of calls) {
+      await onProgress?.({ type: 'tool_call', toolName: call.name });
       let args;
       try {
         args = parseArguments(call);
@@ -62,6 +64,7 @@ export async function runScopedAgentLoop({
         }
         seenCalls.add(signature);
         const result = await executeTool(call.name, args, { signal });
+        await onProgress?.({ type: 'tool_result', toolName: call.name, result });
         outputs.push(callOutput(call, result));
         const records = [
           ...(Array.isArray(result?.items) ? result.items : []),

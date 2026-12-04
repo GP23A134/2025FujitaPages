@@ -24,7 +24,7 @@ function operationBadges(operations) {
   });
 }
 
-export function createProposalResponseView({ onPreview, onError = () => {} }) {
+export function createProposalResponseView({ onPreview, onError = () => {}, getClassLabel = () => '' }) {
   let currentRows = new Map();
 
   function render(result, host) {
@@ -92,6 +92,41 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       description.className = 'ai-proposal-list-description';
       description.textContent = item.proposal.summary || item.proposal.title || '';
       main.append(meta, description);
+      const operations = item.proposal.operations || [];
+      const temporaryLabels = new Map(operations
+        .filter((operation) => operation.type === 'addClass' && operation.temporaryId)
+        .map((operation) => [operation.temporaryId, operation.label]));
+      const labelFor = (classId) => temporaryLabels.get(classId) || getClassLabel(classId) || '';
+      const operationDetails = [];
+      for (const operation of operations) {
+        if (operation.type !== 'addClass') continue;
+        const parentLabel = operation.parentId ? labelFor(operation.parentId) : '';
+        operationDetails.push(parentLabel
+          ? `追加する親クラス：「${operation.label}」（親階層：「${parentLabel}」）`
+          : `追加する親クラス：「${operation.label}」`);
+      }
+      const movesByDestination = new Map();
+      for (const operation of operations) {
+        if (operation.type !== 'moveClass') continue;
+        const destination = labelFor(operation.destinationId);
+        const target = labelFor(operation.classId);
+        if (!destination || !target) continue;
+        if (!movesByDestination.has(destination)) movesByDestination.set(destination, []);
+        movesByDestination.get(destination).push(target);
+      }
+      for (const [destination, targets] of movesByDestination) {
+        operationDetails.push(`「${destination}」へ移動するクラス：「${targets.join('」「')}」`);
+      }
+      if (operationDetails.length) {
+        const details = document.createElement('ul');
+        details.className = 'ai-proposal-list-operation-details';
+        for (const text of operationDetails) {
+          const detail = document.createElement('li');
+          detail.textContent = text;
+          details.append(detail);
+        }
+        main.append(details);
+      }
       if (item.proposal.reason) {
         const reason = document.createElement('p');
         reason.className = 'ai-proposal-list-reason';

@@ -13,13 +13,13 @@ export async function generateProposalWithSingleRepair({ generate, validate }) {
   if (typeof generate !== 'function' || typeof validate !== 'function') {
     throw new TypeError('提案生成と検証の関数が必要です。');
   }
-  const check = (response) => {
-    try { return validate(response); }
+  const check = async (response) => {
+    try { return await validate(response); }
     catch (error) { return { proposals: [], scopeRequests: [], blocked: [{ reason: error?.message || 'AI応答を検証できませんでした。' }] }; }
   };
 
   const firstResponse = await generate();
-  const firstResult = check(firstResponse);
+  const firstResult = await check(firstResponse);
   if (hasUsableProposals(firstResult) || firstResult?.scopeRequests?.length) {
     return { response: firstResponse, validation: firstResult, attempts: 1 };
   }
@@ -28,5 +28,5 @@ export async function generateProposalWithSingleRepair({ generate, validate }) {
     previousResponse: firstResponse,
     errors: validationErrors(firstResult)
   });
-  return { response: repairResponse, validation: check(repairResponse), attempts: 2 };
+  return { response: repairResponse, validation: await check(repairResponse), attempts: 2 };
 }

@@ -45,6 +45,8 @@ export function createHandleTurn({
         unsupportedParts: []
       }
       : receivedPlan;
+    const deniesReorganization = /(?:再編|再設計|組み直し?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|伴わない)/u.test(message);
+    const deniesMovement = /(?:移動|移し替え?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|含めない)/u.test(message);
     const selectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])
       .filter((item) => item.access === 'editable');
     const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
@@ -59,6 +61,8 @@ export function createHandleTurn({
       && selectedMoveOperations.length > 0
       && selectedEditableClasses.every((item) => selectedMoveOperationByType[item.type])
       && /選択/u.test(message)
+      && !deniesMovement
+      && !deniesReorganization
       && !/再編|再設計|組み直/u.test(message)
       && /移動|移し|移す|移せ/u.test(message);
     const selectionAwarePlan = selectedHierarchyMoveRequest ? {
@@ -88,19 +92,32 @@ export function createHandleTurn({
       },
       scopeNeeds: { ...routedPlan.scopeNeeds, changeBeyondSelection: false }
     } : routedPlan;
-    const asksForReorganization = /再編|再設計|組み直/u.test(message);
-    const ordinaryMoveRequest = /移動|移し|移す|移せ/u.test(message) && !asksForReorganization;
-    const structureAwarePlan = asksForReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+    const asksForReorganization = !deniesReorganization && (selectionAwarePlan?.reorganizationStyle === 'rebuild_subclasses'
+      || /再編|再設計|組み直/u.test(message));
+    const moveOperations = ['move_target_class', 'move_middle_class', 'move_top_class'];
+    const ordinaryMoveRequest = !asksForReorganization && !deniesMovement
+      && selectionAwarePlan?.changeOperations?.length > 0
+      && selectionAwarePlan.changeOperations.every((operation) => moveOperations.includes(operation));
+    const structureAwarePlan = deniesReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+      ? { ...selectionAwarePlan, structureMode: 'existing', reorganizationStyle: 'not_applicable' }
+      : asksForReorganization && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
       ? { ...selectionAwarePlan, structureMode: 'design', reorganizationStyle: 'rebuild_subclasses' }
+      : deniesMovement && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+        ? {
+          ...selectionAwarePlan,
+          structureMode: 'existing',
+          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => !moveOperations.includes(operation))
+        }
       : ordinaryMoveRequest && ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
         ? {
           ...selectionAwarePlan,
           structureMode: 'existing',
           reorganizationStyle: 'targeted_adjustment',
-          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) =>
-            ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation))
+          changeOperations: (selectionAwarePlan.changeOperations || []).filter((operation) => moveOperations.includes(operation))
         }
-        : selectionAwarePlan;
+        : ['start_work', 'continue_work'].includes(selectionAwarePlan?.turnDisposition)
+          ? { ...selectionAwarePlan, structureMode: selectionAwarePlan.structureMode === 'design' ? 'design' : 'existing' }
+          : selectionAwarePlan;
     // A broad subclass-reorganization request authorizes drafting common structural
     // options for preview. It does not authorize applying them; the editor scope,
     // proposal validator, and explicit preview approval still gate every change.
@@ -125,10 +142,12 @@ export function createHandleTurn({
 
     if (plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
       || plan.dataNeeds.parentContext !== 'none' || plan.scopeNeeds.referenceBeyondSelection) {
+      if (typeof onProgress === 'function') await onProgress({ type: 'hierarchy_retrieval', plan });
       uiSnapshot = await retrieveContextForPlan({ plan, uiSnapshot, message, conversationState });
       if (uiSnapshot?.retrievalVerification?.status === 'stale') {
         return { status: 'stale', message: '情報取得中にクラス階層が変わったため、最新状態で依頼し直してください。', plan };
       }
+      if (typeof onProgress === 'function') await onProgress({ type: 'hierarchy_ready', plan });
     }
 
     if (plan.status === 'ready' && plan.turnDisposition === 'respond'
@@ -193,7 +212,8 @@ export function createHandleTurn({
         pendingInteraction: conversationState.pendingInteraction,
         message,
         plan,
-        signal
+        signal,
+        onProgress
       });
     }
 
@@ -232,7 +252,8 @@ export function createHandleTurn({
         message,
         plan: executablePlan,
         workContext,
-        signal
+        signal,
+        onProgress
       });
     }
     return invoke(workCoordinator, 'startWork', {
@@ -240,7 +261,8 @@ export function createHandleTurn({
       message,
       plan: executablePlan,
       workContext,
-      signal
+      signal,
+      onProgress
     });
   };
 }

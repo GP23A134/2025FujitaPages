@@ -3,7 +3,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
     || typeof workRepository.update !== 'function') throw new TypeError('作業リポジトリが必要です。');
   if (typeof buildProposal !== 'function') throw new TypeError('提案作成機能が必要です。');
 
-  async function startWork({ conversationId, message, plan, workContext, signal }) {
+  async function startWork({ conversationId, message, plan, workContext, signal, onProgress }) {
     const work = await workRepository.create({
       conversationId,
       objective: plan.executionBrief.objective,
@@ -25,15 +25,15 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       updatedAt: now()
     });
     if (!work || typeof work.id !== 'string' || !work.id) throw new Error('作業IDを保存層で発行できませんでした。');
-    return run(work, { message, plan, workContext, signal });
+    return run(work, { message, plan, workContext, signal, onProgress });
   }
 
-  async function continueWork({ conversationId, workId, message, plan, workContext, signal }) {
+  async function continueWork({ conversationId, workId, message, plan, workContext, signal, onProgress }) {
     const work = await workRepository.get({ conversationId, workId });
     if (!work || !['running', 'awaiting_user', 'interrupted', 'proposal_review'].includes(work.status)) {
       return { status: 'work_not_resumable', workId };
     }
-    return run(work, { message, plan, workContext, signal });
+    return run(work, { message, plan, workContext, signal, onProgress });
   }
 
   async function awaitUser({ conversationId, plan, workContext, pendingInteraction, requestedOperations, effectiveOperations }) {

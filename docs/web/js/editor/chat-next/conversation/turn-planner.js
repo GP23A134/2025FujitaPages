@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261203-structure-mode-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261204-non-move-requests-v1';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 

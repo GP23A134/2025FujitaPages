@@ -1,10 +1,10 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261203-structure-mode-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-non-move-requests-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261203-parent-grouped-reorg-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-non-move-requests-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v2';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-inline-proposal-v2';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-chat-progress-stages-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -107,24 +107,35 @@ function appendMessage(role, text) {
 function updateProgressIndicator(text) {
   if (!activeProgressIndicator) {
     activeProgressIndicator = document.createElement('div');
-    activeProgressIndicator.className = 'ai-thinking-indicator';
+    activeProgressIndicator.className = 'ai-thinking-indicator ai-chat-progress';
     activeProgressIndicator.setAttribute('role', 'status');
     activeProgressIndicator.setAttribute('aria-live', 'polite');
+    const heading = document.createElement('strong');
+    heading.className = 'ai-chat-progress-heading';
+    heading.textContent = '進行状況';
+    const steps = document.createElement('ol');
+    steps.className = 'ai-chat-progress-steps';
+    activeProgressIndicator.append(heading, steps);
   }
   activeProgressIndicator.classList.remove('is-complete');
-  activeProgressIndicator.textContent = text;
+  const steps = activeProgressIndicator.querySelector('.ai-chat-progress-steps');
+  if (steps?.lastElementChild?.textContent !== text) {
+    steps?.lastElementChild?.classList.replace('is-current', 'is-complete');
+    const step = document.createElement('li');
+    step.className = 'is-current';
+    step.textContent = text;
+    steps?.append(step);
+  }
   messages.append(activeProgressIndicator);
   messages.scrollTop = messages.scrollHeight;
 }
 
 function finishProgressIndicator(text = '') {
   if (!activeProgressIndicator) return;
-  if (text) {
-    activeProgressIndicator.classList.add('is-complete');
-    activeProgressIndicator.textContent = text;
-  } else {
-    activeProgressIndicator.remove();
-  }
+  if (text) updateProgressIndicator(text);
+  activeProgressIndicator.classList.add('is-complete');
+  activeProgressIndicator.querySelector('.ai-chat-progress-steps')?.lastElementChild?.classList
+    .replace('is-current', 'is-complete');
   activeProgressIndicator = null;
 }
 
@@ -231,7 +242,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         scopeSnapshot,
         expandedScopeSnapshot
       },
-      onProgress: async ({ type, text }) => {
+      onProgress: async ({ type, text, plan, toolName }) => {
         if (type === 'work_acknowledgement' && text) {
           appendMessage('assistant', text);
           updateProgressIndicator('対象範囲を確認しています…');
@@ -244,15 +255,34 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           }
         } else if (type === 'answer_generation') {
           updateProgressIndicator('回答をまとめています…');
+        } else if (type === 'hierarchy_retrieval') {
+          updateProgressIndicator('関連するクラス階層を確認しています…');
+        } else if (type === 'hierarchy_ready') {
+          updateProgressIndicator('確認した階層から移動先の親クラスを整理しています…');
         } else if (type === 'proposal_generation') {
-          updateProgressIndicator('変更案を作成しています…');
+          updateProgressIndicator(plan?.structureMode === 'design'
+            ? '再編する親クラスごとに移動案を組み立てています…'
+            : '既存の親クラスごとに移動案を組み立てています…');
+        } else if (type === 'proposal_research') {
+          const stages = {
+            read_hierarchy_index: '関連する階層を調べています…',
+            read_direct_children: '親クラスの配下を確認しています…',
+            read_class_details: '移動候補のクラス情報を確認しています…'
+          };
+          updateProgressIndicator(stages[toolName] || '移動先の親クラスを確認しています…');
+        } else if (type === 'proposal_validation') {
+          updateProgressIndicator('親クラスごとの移動案と操作順を検証しています…');
+        } else if (type === 'proposal_repair') {
+          updateProgressIndicator('検証結果をもとに移動案を整え直しています…');
         }
       }
     });
     const answer = showResult(result);
+    finishProgressIndicator(result?.status === 'proposal_review'
+      ? '移動案をチャットに表示しました。'
+      : result?.status === 'responded' ? '回答を表示しました。' : '確認結果を表示しました。');
     if (result?.status === 'proposal_review') appendProposalMessage(result);
     else appendMessage('assistant', answer);
-    finishProgressIndicator();
     if (result?.status === 'needs_clarification') followupQuestions = result.questions;
     if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
       const question = result.pendingInteraction.question;
@@ -363,7 +393,7 @@ async function start() {
   runtime = createBrowserChatRuntime({
     getApiKey: () => keyInput.value,
     discussionResponder: (input) => capabilities.respond(input),
-    pendingAnswerHandler: async ({ conversationState, message, plan, signal }) => {
+    pendingAnswerHandler: async ({ conversationState, message, plan, signal, onProgress }) => {
       const work = conversationState.activeWork;
       const savedScope = work?.scope;
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
@@ -387,6 +417,7 @@ async function start() {
         effectiveOperations: work.effectiveOperations || [],
         blockedOperations: []
       };
+      await onProgress?.({ type: 'proposal_generation', plan: { ...executablePlan, structureMode: work.structureMode } });
       return runtimeReference.workCoordinator.continueWork({
         conversationId: conversationState.id,
         workId: conversationState.activeWorkId,
@@ -408,7 +439,8 @@ async function start() {
             fingerprint: scopeSnapshot.fingerprint
           }
         },
-        signal
+        signal,
+        onProgress
       });
     },
     buildProposal: (input) => capabilities.buildProposal(input),
@@ -493,6 +525,7 @@ async function start() {
   });
   proposalResponseView = createProposalResponseView({
     onPreview: (items) => previewHost.show(items),
+    getClassLabel: (classId) => editorContext.editor.getState().classes.find((item) => item.id === classId)?.label || '',
     onError: (error) => {
       status.textContent = error.message || 'プレビューを開けませんでした。';
       errorReporter.report(error, 'AIチャット プレビュー');

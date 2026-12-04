@@ -1,5 +1,5 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261203-structure-mode-v1';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261203-structure-mode-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261204-non-move-requests-v1';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261204-non-move-requests-v1';
 
 function hasHandler(value, method) {
   return typeof value === 'function' || typeof value?.[method] === 'function';

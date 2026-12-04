@@ -1,8 +1,8 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261203-proposal-user-text-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-parent-grouped-reorg-v1';
-import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-single-repair-v1';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-complete-scope-retrieval-v1';
+import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261203-chat-progress-stages-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-chat-progress-stages-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
@@ -122,7 +122,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
   }
 
-  async function buildProposal({ work, plan, message, signal, workContext }) {
+  async function buildProposal({ work, plan, message, signal, workContext, onProgress }) {
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
     let snapshot;
     try { snapshot = createAgentSnapshot(editorContext, workContext.scopeSnapshot, workContext.expandedScopeSnapshot); }
@@ -144,9 +144,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const scopedTools = createReadTools(editorContext, snapshot);
     const structureMode = work.structureMode || plan.structureMode || 'existing';
     const reorganizationStyle = work.reorganizationStyle || plan.reorganizationStyle || 'not_applicable';
+    const moveOperationTypes = ['move_target_class', 'move_middle_class', 'move_top_class'];
+    const moveOnlyRequest = plan.effectiveOperations.length > 0
+      && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
     const structureInstructions = structureMode === 'design'
       ? '再編モードです。現在の構成をそのまま前提にせず、依頼範囲に合う新しい構成を設計してください。提案は移動先の親クラスごとに分け、1提案につき移動先の親クラスを1つだけ扱ってください。同じ親クラスへ移動する対象は1提案にまとめてください。新しい中間クラスが必要なら、そのクラスの追加と、その配下へ移す対象の移動を同じ提案に含めてください。追加クラスが複数必要なら追加クラスごとに別の提案に分けてください。既存クラスを使う方が適切な部分は再利用できます。'
-      : '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。';
+      : moveOnlyRequest
+        ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
+        : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`;
     const proposalInput = [
       { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}` },
       { role: 'user', content: JSON.stringify({
@@ -164,7 +169,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         scope: agentScopeSummary(snapshot)
       }) }
     ];
-    const requestProposal = ({ previousResponse, errors = [] } = {}) => {
+    const requestProposal = async ({ previousResponse, errors = [] } = {}) => {
+      if (previousResponse) await onProgress?.({ type: 'proposal_repair', plan });
       const repairInput = previousResponse ? [
         ...(previousResponse.input || proposalInput),
         { role: 'assistant', content: extractText(previousResponse.response) || JSON.stringify(previousResponse.response) },
@@ -179,14 +185,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
-        maxOutputTokens: config.maxOutputTokens
+        maxOutputTokens: config.maxOutputTokens,
+        onProgress: async ({ toolName }) => onProgress?.({ type: 'proposal_research', toolName, plan })
       });
     };
     let generated;
     try {
       generated = await generateProposalWithSingleRepair({
         generate: requestProposal,
-        validate: (response) => {
+        validate: async (response) => {
+          await onProgress?.({ type: 'proposal_validation', plan });
           const raw = JSON.parse(requireText(response.response));
           return validateProposalResponse(localizeReferences(raw, snapshot), {
             editor: editorContext.editor,
