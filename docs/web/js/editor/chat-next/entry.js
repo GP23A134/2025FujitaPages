@@ -2,9 +2,9 @@ import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=2026
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-conflict-alternatives-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-paragraph-display-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-alternative-status-refresh-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-paragraph-display-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -156,6 +156,60 @@ function appendMessage(role, text, elapsed = '') {
   return article;
 }
 
+function waitForParagraph(signal) {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    };
+    const timer = setTimeout(finish, 500);
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+      reject(signal.reason || Object.assign(new Error('表示を中止しました。'), { name: 'AbortError' }));
+    };
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+async function appendParagraphsSequentially(container, text) {
+  const paragraphs = String(text || '').split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean);
+  let lastParagraph = null;
+  for (const [index, content] of paragraphs.entries()) {
+    if (index > 0) await waitForParagraph(activeController?.signal);
+    const paragraph = document.createElement('p');
+    paragraph.textContent = content;
+    container.append(paragraph);
+    lastParagraph = paragraph;
+    if (processingStatusText) messages.append(status);
+    messages.scrollTop = messages.scrollHeight;
+  }
+  return lastParagraph;
+}
+
+async function appendAssistantMessage(text, elapsed = '') {
+  const article = document.createElement('article');
+  article.className = 'ai-message';
+  const body = document.createElement('div');
+  body.className = 'ai-message-body';
+  article.append(body);
+  messages.append(article);
+  try {
+    const lastParagraph = await appendParagraphsSequentially(body, text);
+    if (elapsed && lastParagraph) {
+      const duration = document.createElement('small');
+      duration.className = 'ai-message-time';
+      duration.textContent = `(${elapsed})`;
+      lastParagraph.append(document.createTextNode(' '), duration);
+    }
+  } catch (error) {
+    article.remove();
+    throw error;
+  }
+  return article;
+}
+
 function createInterimReport(uiSnapshot, plan) {
   const classes = uiSnapshot?.scopeSnapshot?.context?.classes || [];
   const editable = classes.filter((item) => item.access === 'editable');
@@ -226,27 +280,30 @@ function finishProgressIndicator() {
   messages.querySelectorAll('.ai-progress-message').forEach((message) => message.remove());
 }
 
-function appendProposalMessage(result, elapsed = '') {
+async function appendProposalMessage(result, elapsed = '') {
   const article = document.createElement('article');
   article.className = 'ai-message';
   const body = document.createElement('div');
   body.className = 'ai-message-body';
-  if (result.conversationReply) {
-    const reply = document.createElement('p');
-    reply.className = 'ai-proposal-conversation-reply';
-    reply.textContent = result.conversationReply;
-    body.append(reply);
+  article.append(body);
+  messages.append(article);
+  try {
+    if (result.conversationReply) {
+      await appendParagraphsSequentially(body, result.conversationReply);
+    }
+    await proposalResponseView.render(result, body, appendParagraphsSequentially);
+  } catch (error) {
+    article.remove();
+    throw error;
   }
-  proposalResponseView.render(result, body);
   if (elapsed) {
     const duration = document.createElement('small');
     duration.className = 'ai-message-time';
     duration.textContent = `(${elapsed})`;
     body.append(duration);
   }
-  article.append(body);
-  messages.append(article);
   messages.scrollTop = messages.scrollHeight;
+  return article;
 }
 
 function showResult(result) {
@@ -368,9 +425,11 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       });
     const answer = showResult(result);
     const elapsed = formatElapsedDuration(Date.now() - requestStartedAt);
+    processingStatusText = '回答文を表示中';
+    renderProcessingStatus({ announce: true });
+    if (result?.status === 'proposal_review') await appendProposalMessage(result, elapsed);
+    else await appendAssistantMessage(answer, elapsed);
     finishProgressIndicator();
-    if (result?.status === 'proposal_review') appendProposalMessage(result, elapsed);
-    else appendMessage('assistant', answer, elapsed);
     if (result?.status === 'needs_clarification') followupQuestions = result.questions;
     if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
       const question = result.pendingInteraction.question;

@@ -1,14 +1,14 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-mixed-conversation-v1';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261203-bounded-proposals-v1';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261203-parent-grouped-reorg-v1';
-import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-conflict-alternatives-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-paragraph-display-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-target-coverage-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-target-coverage-v1';
+import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-chat-progress-stages-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
-const PROPOSAL_OUTPUT_RULES = '確認質問への回答履歴をすべて指示として考慮し、直近の「AIの判断で進めて」は直前までに合意した対象範囲を縮小しないでください。全件の再分類を求められた場合は、確認なしに一部だけを未整理として残さず、合意した分類軸で対象全体を提案してください。分類根拠が弱いクラスは、理由を示して保留にしてください。利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明してください。内部の検証エラーや修復・再生成の経緯は説明せず、確認した事実・提案・理由だけを述べてください。';
+const PROPOSAL_OUTPUT_RULES = '確認質問への回答履歴をすべて指示として考慮してください。継続作業への回答は確認された条件だけを更新し、元の目的と保存済みの編集対象範囲を縮小しないでください。直近の「AIの判断で進めて」は直前までに合意した対象範囲を縮小しないでください。全件の再分類を求められた場合は、確認なしに一部だけを未整理として残さず、合意した分類軸で対象全体を提案してください。通常移動のみの依頼ではeditableClassesの各idをtargetReviewsに一度ずつ含め、move・unchanged・holdのいずれかを判定してください。targetIdはeditableClasses.idの値を使います。moveには必ず対応する移動操作を含め、unchangedとholdには移動操作を含めず、holdには理由を記載してください。移動対象でないクラスも省略せず、理由が不要なmove・unchangedのreasonは空文字にしてください。確認質問が残る場合はtargetReviewsを空配列にして質問を返してください。通常移動以外ではtargetReviewsを空配列にします。分類根拠が弱いクラスは、理由を示して保留にしてください。利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明してください。内部の検証エラーや修復・再生成の経緯は説明せず、確認した事実・提案・理由だけを述べてください。';
 
 function requireText(response) {
   const text = extractText(response);
@@ -23,6 +23,13 @@ function localizeReferences(response, context) {
     ? text.replace(/\bC\d+\b/gu, (id) => labelsByOpaqueId.get(id) || id)
     : text;
   value.message = localizeText(value.message);
+  for (const review of Array.isArray(value.targetReviews) ? value.targetReviews : []) {
+    if (!review || typeof review !== 'object' || typeof review.targetId !== 'string') continue;
+    const id = context.localIdByOpaqueId.get(review.targetId);
+    if (!id) throw new Error('対象判定に今回の選択範囲外のクラスが含まれています。');
+    review.targetId = id;
+    review.reason = localizeText(review.reason);
+  }
   for (const proposal of Array.isArray(value.proposals) ? value.proposals : []) {
     if (!proposal || typeof proposal !== 'object') continue;
     for (const key of ['title', 'summary', 'reason']) proposal[key] = localizeText(proposal[key]);
@@ -207,7 +214,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             allowedOperations: plan.effectiveOperations,
             structureMode,
             targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
-            dataVersion: snapshot.dataVersion
+            dataVersion: snapshot.dataVersion,
+            requireTargetCoverage: moveOnlyRequest && !raw.proposals?.some((proposal) => proposal.questions?.length)
           });
         }
       });
@@ -220,6 +228,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return { status: 'stale', checkpoint: { scope: work.scope || null }, message: '変更案を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
     }
     const result = generated.validation;
+    const targetReviewSummary = (() => {
+      if (!result.targetReviews?.length) return '';
+      const counts = { move: 0, unchanged: 0, hold: 0 };
+      result.targetReviews.forEach((review) => { counts[review.disposition] += 1; });
+      const parts = [`選択範囲${result.targetReviews.length}件を確認：移動案${counts.move}件、移動不要${counts.unchanged}件、判断保留${counts.hold}件。`];
+      const holds = result.targetReviews.filter((review) => review.disposition === 'hold');
+      if (holds.length) parts.push(`判断保留：${holds.map((review) => `${review.targetLabel}（${review.reason}）`).join('、')}`);
+      return parts.join('\n');
+    })();
     const proposalItems = result.proposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
       excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
@@ -241,7 +258,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const evaluatedIds = work.scope?.editableIds || [];
       return {
         status: 'completed',
-        message: agentResult.message || '評価の結果、変更案はありません。',
+        message: [agentResult.message || '評価の結果、変更案はありません。', targetReviewSummary].filter(Boolean).join('\n\n'),
         checkpoint: {
           stage: 'completed_no_changes',
           cursor: evaluatedIds.length,
@@ -252,7 +269,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       };
     }
     if (!proposals.length) return createProposalValidationFailure(result, work.scope || null);
-    return { status: 'proposal_review', message: result.message, proposals, alternativeGroups, blocked: result.blocked, scopeRequests: result.scopeRequests };
+    return {
+      status: 'proposal_review',
+      message: [result.message, targetReviewSummary].filter(Boolean).join('\n\n'),
+      proposals, alternativeGroups, blocked: result.blocked, scopeRequests: result.scopeRequests
+    };
   }
 
   return Object.freeze({ respond, buildProposal });

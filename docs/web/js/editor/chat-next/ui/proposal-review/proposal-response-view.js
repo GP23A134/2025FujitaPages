@@ -67,7 +67,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     renderStatusCounts();
   }
 
-  function render(result, host) {
+  async function render(result, host, appendTextGradually = null) {
     currentRows = new Map();
     currentProposals = result.proposals || [];
     currentAlternativeGroups = result.alternativeGroups || [];
@@ -75,7 +75,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     currentPreviewAll = null;
     const opening = document.createElement('p');
     opening.textContent = result.message || '変更案を作成しました。プレビューで内容を確認してください。';
-    host.append(opening);
+    if (typeof appendTextGradually === 'function') await appendTextGradually(host, opening.textContent);
+    else host.append(opening);
     if (!result.proposals?.length) return;
 
     const queue = document.createElement('section');

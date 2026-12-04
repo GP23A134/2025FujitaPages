@@ -75,11 +75,12 @@ function toEditorOperation(operation, byId, temporaryIds, targetRenameEnabled) {
   throw new Error('未対応の提案操作です。');
 }
 
-export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null, structureMode = 'existing' }) {
+export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null, structureMode = 'existing', requireTargetCoverage = false }) {
   const errors = [];
   const scopeRequests = new Map();
-  if (!record(response) || !only(response, ['message', 'proposals', 'alternativeGroups'])) throw new Error('変更案の応答形式が不正です。');
-  if (!nonempty(response.message) || !Array.isArray(response.proposals) || !Array.isArray(response.alternativeGroups)) throw new Error('変更案の必須項目がありません。');
+  if (!record(response) || !only(response, ['message', 'proposals', 'alternativeGroups', 'targetReviews'])) throw new Error('変更案の応答形式が不正です。');
+  if (!nonempty(response.message) || !Array.isArray(response.proposals) || !Array.isArray(response.alternativeGroups)
+    || !Array.isArray(response.targetReviews)) throw new Error('変更案の必須項目がありません。');
   if (structureMode === 'design') {
     const proposalByDestination = new Map();
     for (const proposal of response.proposals) {
@@ -311,7 +312,67 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
     if (group.proposalIds.length < 2) alternativeGroups.splice(index, 1);
   }
 
-  return { message: response.message, proposals: validated, alternativeGroups, blocked: errors, scopeRequests: [...scopeRequests.values()] };
+  const targetReviews = [];
+  let targetCoverageErrorCount = 0;
+  if (requireTargetCoverage) {
+    const errorsBeforeCoverage = errors.length;
+    const expectedTargetIds = new Set(changeIds);
+    const reviewByTargetId = new Map();
+    for (const review of response.targetReviews) {
+      if (!record(review) || !only(review, ['targetId', 'disposition', 'reason'])
+        || !nonempty(review.targetId) || !['move', 'unchanged', 'hold'].includes(review.disposition)
+        || typeof review.reason !== 'string') {
+        errors.push({ proposalId: null, reason: '選択対象の判定形式が不正です。' });
+        continue;
+      }
+      if (!expectedTargetIds.has(review.targetId)) {
+        errors.push({ proposalId: null, reason: `選択範囲外の対象「${review.targetId}」が判定結果に含まれています。` });
+        continue;
+      }
+      if (reviewByTargetId.has(review.targetId)) {
+        errors.push({ proposalId: null, reason: `対象「${review.targetId}」の判定が重複しています。` });
+        continue;
+      }
+      if (review.disposition === 'hold' && !nonempty(review.reason)) {
+        errors.push({ proposalId: null, reason: `保留対象「${review.targetId}」に理由がありません。` });
+        continue;
+      }
+      reviewByTargetId.set(review.targetId, review);
+    }
+    const proposedMoveIds = new Set(validated.flatMap(({ proposal }) => proposal.operations
+      .filter((operation) => operation.type.startsWith('move_'))
+      .map((operation) => operation.target?.kind === 'existing_class' ? operation.target.classId : null)
+      .filter(Boolean)));
+    expectedTargetIds.forEach((targetId) => {
+      const review = reviewByTargetId.get(targetId);
+      if (!review) {
+        errors.push({ proposalId: null, reason: `選択対象「${targetId}」の判定がありません。` });
+        return;
+      }
+      const hasMove = proposedMoveIds.has(targetId);
+      if ((review.disposition === 'move') !== hasMove) {
+        errors.push({ proposalId: null, reason: `選択対象「${targetId}」の判定と移動操作が一致しません。` });
+        return;
+      }
+      const item = byId.get(targetId);
+      targetReviews.push({
+        targetId,
+        targetLabel: item?.label || targetId,
+        disposition: review.disposition,
+        reason: review.reason.trim()
+      });
+    });
+    targetCoverageErrorCount = errors.length - errorsBeforeCoverage;
+  }
+
+  return {
+    message: response.message,
+    proposals: targetCoverageErrorCount ? [] : validated,
+    alternativeGroups,
+    targetReviews,
+    blocked: errors,
+    scopeRequests: [...scopeRequests.values()]
+  };
 }
 
 export function createProposalValidationFailure(validation, workScope = null) {

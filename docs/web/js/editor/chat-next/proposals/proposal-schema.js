@@ -59,7 +59,16 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
       type: 'object', additionalProperties: false,
       properties: { id: { type: 'string' }, proposalIds: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'string' } } },
       required: ['id', 'proposalIds']
+    } },
+    targetReviews: { type: 'array', items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        targetId: { type: 'string' },
+        disposition: { type: 'string', enum: ['move', 'unchanged', 'hold'] },
+        reason: { type: 'string' }
+      },
+      required: ['targetId', 'disposition', 'reason']
     } }
   },
-  required: ['message', 'proposals', 'alternativeGroups']
+  required: ['message', 'proposals', 'alternativeGroups', 'targetReviews']
 });

@@ -57,7 +57,8 @@ test('connects automatically detected conflicting proposals to the same alternat
   const validated = validateProposalResponse({
     message: '移動案',
     proposals: [makeProposal('move-a', 'middle-1'), makeProposal('move-b', 'middle-2')],
-    alternativeGroups: []
+    alternativeGroups: [],
+    targetReviews: [{ targetId: 'class-1', disposition: 'move', reason: '' }]
   }, { editor, referenceIds: ['top-1', 'middle-1', 'middle-2', 'class-1'], changeIds: ['class-1'] });
   const connected = connectAlternativeGroups(validated.proposals, validated.alternativeGroups);
 
@@ -67,4 +68,103 @@ test('connects automatically detected conflicting proposals to the same alternat
   ]);
   assert.equal(connected.proposals[0].alternativeGroupId, 'conflict_1');
   assert.equal(connected.proposals[1].alternativeGroupId, 'conflict_1');
+});
+
+test('requires a disposition for every selected target in move-only work', () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '移動先' },
+    { id: 'class-1', type: 'class', label: '移動対象' },
+    { id: 'class-2', type: 'class', label: '対象外にしないクラス' }
+  ];
+  const relations = [{ child: 'class-1', parent: 'middle-1' }, { child: 'class-2', parent: 'middle-1' }];
+  const editor = {
+    getState: () => ({ classes, relations }),
+    applyOperations: () => ({ classes, relations })
+  };
+  const existing = (classId) => ({ kind: 'existing_class', classId, tempId: null });
+  const incomplete = validateProposalResponse({
+    message: '移動案',
+    proposals: [{
+      id: 'move-one', title: '移動', summary: '対象を移動', reason: '分類を整理', uncertainties: [], questions: [],
+      operations: [{
+        type: 'move_target_class', target: existing('class-1'), newParent: existing('middle-1'), tempId: null, label: null
+      }]
+    }],
+    alternativeGroups: [],
+    targetReviews: [{ targetId: 'class-1', disposition: 'unchanged', reason: '' }]
+  }, {
+    editor, referenceIds: ['middle-1', 'class-1', 'class-2'], changeIds: ['class-1', 'class-2'], requireTargetCoverage: true
+  });
+
+  assert.match(incomplete.blocked.map((item) => item.reason).join(' '), /class-2/u);
+  assert.equal(incomplete.proposals.length, 0);
+});
+
+test('accepts complete move, unchanged, and hold dispositions that match proposal operations', () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '移動先' },
+    { id: 'class-1', type: 'class', label: '移動対象' },
+    { id: 'class-2', type: 'class', label: '移動不要対象' },
+    { id: 'class-3', type: 'class', label: '保留対象' }
+  ];
+  const relations = [
+    { child: 'class-1', parent: 'middle-1' },
+    { child: 'class-2', parent: 'middle-1' },
+    { child: 'class-3', parent: 'middle-1' }
+  ];
+  const editor = {
+    getState: () => ({ classes, relations }),
+    applyOperations: () => ({ classes, relations })
+  };
+  const existing = (classId) => ({ kind: 'existing_class', classId, tempId: null });
+  const result = validateProposalResponse({
+    message: '移動案',
+    proposals: [{
+      id: 'move-one', title: '移動', summary: '対象を移動', reason: '分類を整理', uncertainties: [], questions: [],
+      operations: [{
+        type: 'move_target_class', target: existing('class-1'), newParent: existing('middle-1'), tempId: null, label: null
+      }]
+    }],
+    alternativeGroups: [],
+    targetReviews: [
+      { targetId: 'class-1', disposition: 'move', reason: '' },
+      { targetId: 'class-2', disposition: 'unchanged', reason: '' },
+      { targetId: 'class-3', disposition: 'hold', reason: '用途を特定できない' }
+    ]
+  }, {
+    editor,
+    referenceIds: ['middle-1', 'class-1', 'class-2', 'class-3'],
+    changeIds: ['class-1', 'class-2', 'class-3'],
+    requireTargetCoverage: true
+  });
+
+  assert.deepEqual(result.blocked, []);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.targetReviews.map(({ targetLabel, disposition }) => ({ targetLabel, disposition })))), [
+    { targetLabel: '移動対象', disposition: 'move' },
+    { targetLabel: '移動不要対象', disposition: 'unchanged' },
+    { targetLabel: '保留対象', disposition: 'hold' }
+  ]);
+});
+
+test('requires a reason for held targets and returns readable labels for covered targets', () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '移動先' },
+    { id: 'class-1', type: 'class', label: '判断保留対象' }
+  ];
+  const relations = [{ child: 'class-1', parent: 'middle-1' }];
+  const editor = {
+    getState: () => ({ classes, relations }),
+    applyOperations: () => ({ classes, relations })
+  };
+  const validate = (reason) => validateProposalResponse({
+    message: '確認結果', proposals: [], alternativeGroups: [],
+    targetReviews: [{ targetId: 'class-1', disposition: 'hold', reason }]
+  }, { editor, referenceIds: ['middle-1', 'class-1'], changeIds: ['class-1'], requireTargetCoverage: true });
+
+  const missingReason = validate('');
+  assert.match(missingReason.blocked.map((item) => item.reason).join(' '), /理由がありません/u);
+  const complete = validate('移動先を特定できない');
+  assert.deepEqual(JSON.parse(JSON.stringify(complete.targetReviews)), [{
+    targetId: 'class-1', targetLabel: '判断保留対象', disposition: 'hold', reason: '移動先を特定できない'
+  }]);
 });
