@@ -32,6 +32,6 @@ test('chat reply limits inline detail and points to the preview for remaining pr
 
 test('proposal prompt asks the model for a concise, natural explanation in its own message field', () => {
   const prompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/discussion/discussion-prompt.js'), 'utf8');
-  assert.match(prompt, /messageには利用者への自然な日本語の返答を2〜4文/u);
+  assert.match(prompt, /messageには利用者へ自然に話しかける口語の日本語/u);
   assert.match(prompt, /確認した現状、提案する変更の方向、その理由/u);
 });

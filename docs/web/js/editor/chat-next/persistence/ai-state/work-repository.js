@@ -6,6 +6,7 @@ const STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'unsupp
 const safeText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const safeIds = (value) => Array.isArray(value)
   ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))] : [];
+const safeMetric = (value) => Number.isFinite(value) && value >= 0 ? Math.min(value, 1_000_000_000_000) : 0;
 
 function normalizeProposalCheckpoint(item) {
   if (!item || typeof item !== 'object' || !item.proposal || typeof item.proposal !== 'object') return null;
@@ -23,11 +24,23 @@ function normalizeProposalCheckpoint(item) {
     type: safeText(item.type, 40),
     proposal,
     status: safeText(item.status, 40),
+    stage: safeText(item.stage, 40),
+    structurePlanId: safeText(item.structurePlanId, 256),
+    structureDependencyId: safeText(item.structureDependencyId, 256),
+    structureGateIds: safeIds(item.structureGateIds),
+    structureGateGroups: Array.isArray(item.structureGateGroups)
+      ? item.structureGateGroups.slice(0, 1000).map(safeIds).filter((ids) => ids.length > 1) : [],
+    resolvedTemporaryIds: item.resolvedTemporaryIds && typeof item.resolvedTemporaryIds === 'object'
+      ? Object.fromEntries(Object.entries(item.resolvedTemporaryIds).filter(([temporaryId, realId]) =>
+        typeof temporaryId === 'string' && temporaryId.length <= 256 && typeof realId === 'string' && realId.length <= 256).slice(0, 500)) : {},
     excludedOperationIndexes: Array.isArray(item.excludedOperationIndexes)
       ? item.excludedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
     selectedConflictChoices: item.selectedConflictChoices && typeof item.selectedConflictChoices === 'object'
       ? item.selectedConflictChoices : {},
+    editableIds: safeIds(item.editableIds),
+    availableIds: safeIds(item.availableIds),
     operationPolicy: item.operationPolicy && typeof item.operationPolicy === 'object' ? item.operationPolicy : null,
+    baseFingerprint: safeText(item.baseFingerprint, 500000),
     baseDataHash: safeText(item.baseDataHash, 256),
     executionJob: job ? {
       status: safeText(job.status, 40),
@@ -36,7 +49,8 @@ function normalizeProposalCheckpoint(item) {
       operationIndexes: Array.isArray(job.operationIndexes) ? job.operationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
       completedOperationIndexes: Array.isArray(job.completedOperationIndexes)
         ? job.completedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
-      nextBatchIndex: Number.isSafeInteger(job.nextBatchIndex) ? job.nextBatchIndex : 0
+      nextBatchIndex: Number.isSafeInteger(job.nextBatchIndex) ? job.nextBatchIndex : 0,
+      expectedFingerprint: safeText(job.expectedFingerprint, 500000)
     } : null
   };
 }
@@ -71,8 +85,41 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      metrics: record.checkpoint.metrics && typeof record.checkpoint.metrics === 'object' ? {
+        apiCalls: safeMetric(record.checkpoint.metrics.apiCalls),
+        retries: safeMetric(record.checkpoint.metrics.retries),
+        requestBytes: safeMetric(record.checkpoint.metrics.requestBytes),
+        largestRequestBytes: safeMetric(record.checkpoint.metrics.largestRequestBytes),
+        elapsedMs: safeMetric(record.checkpoint.metrics.elapsedMs),
+        validationExclusionCount: safeMetric(record.checkpoint.metrics.validationExclusionCount),
+        batchFailureCount: safeMetric(record.checkpoint.metrics.batchFailureCount)
+      } : null,
+      structurePlan: record.checkpoint.structurePlan && typeof record.checkpoint.structurePlan === 'object' ? {
+        id: safeText(record.checkpoint.structurePlan.id, 256),
+        createdAt: Number.isFinite(record.checkpoint.structurePlan.createdAt) ? record.checkpoint.structurePlan.createdAt : 0,
+        sourceFingerprint: safeText(record.checkpoint.structurePlan.sourceFingerprint, 500000),
+        targetIds: safeIds(record.checkpoint.structurePlan.targetIds),
+        referenceIds: safeIds(record.checkpoint.structurePlan.referenceIds),
+        allowedOperations: Array.isArray(record.checkpoint.structurePlan.allowedOperations)
+          ? [...new Set(record.checkpoint.structurePlan.allowedOperations.filter((operation) => CHANGE_OPERATIONS.includes(operation)))] : [],
+        structureProposalIds: safeIds(record.checkpoint.structurePlan.structureProposalIds),
+        structureOperationIds: safeIds(record.checkpoint.structurePlan.structureOperationIds),
+        structureAlternativeGroups: Array.isArray(record.checkpoint.structurePlan.structureAlternativeGroups)
+          ? record.checkpoint.structurePlan.structureAlternativeGroups.slice(0, 1000).map(safeIds).filter((ids) => ids.length > 1) : [],
+        moveDependencies: Array.isArray(record.checkpoint.structurePlan.moveDependencies)
+          ? record.checkpoint.structurePlan.moveDependencies.slice(0, 10000).flatMap((item) =>
+            item && typeof item === 'object' && typeof item.movementProposalId === 'string'
+              && typeof item.structureProposalId === 'string'
+              ? [{
+                movementProposalId: safeText(item.movementProposalId, 256),
+                structureProposalId: safeText(item.structureProposalId, 256),
+                requiredStructureProposalIds: safeIds(item.requiredStructureProposalIds),
+                structureAlternativeGroups: Array.isArray(item.structureAlternativeGroups)
+                  ? item.structureAlternativeGroups.slice(0, 1000).map(safeIds).filter((ids) => ids.length > 1) : []
+              }] : []) : []
+      } : null,
       targetReviews: Array.isArray(record.checkpoint.targetReviews) ? record.checkpoint.targetReviews.slice(0, 10000).flatMap((item) => {
-        if (!item || typeof item !== 'object' || !['move', 'unchanged', 'hold'].includes(item.disposition)) return [];
+        if (!item || typeof item !== 'object' || !['move', 'unchanged', 'hold', 'unprocessed'].includes(item.disposition)) return [];
         return [{
           targetId: safeText(item.targetId, 256),
           targetLabel: safeText(item.targetLabel, 500),

@@ -1,5 +1,6 @@
 const statusOf = (item) => {
   if (item.status === 'applied') return { key: 'applied', label: '適用済み' };
+  if (item.status === 'waiting_structure') return { key: 'unjudged', label: '構造変更待ち' };
   if (item.status === 'dismissed' || item.status === 'alternative-rejected') return { key: 'dismissed', label: '見送り' };
   if (item.status === 'invalid') return { key: 'unjudged', label: '適用不可' };
   return { key: 'unjudged', label: '未判断' };
@@ -32,7 +33,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
   let currentPreviewAll = null;
 
   const previewableProposals = () => currentProposals.filter((item) =>
-    !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status));
+    !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status));
 
   function renderStatusCounts() {
     if (!currentCounts) return;
@@ -58,7 +59,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       if (badge) { badge.className = `ai-proposal-status-badge is-${state.key}`; badge.textContent = state.label; }
       const button = row.querySelector('.ai-proposal-preview');
       if (button) {
-        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers'].includes(item.status);
+        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers', 'waiting_structure'].includes(item.status);
         button.disabled = disabled;
         button.textContent = state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
       }
@@ -81,10 +82,11 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       const details = document.createElement('details');
       details.className = 'ai-target-review-details';
       const summary = document.createElement('summary');
-      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動・現状維持・保留）`;
+      const unprocessedCount = result.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
+      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動・現状維持・保留${unprocessedCount ? `・未処理${unprocessedCount}件` : ''}）`;
       const list = document.createElement('ul');
       list.className = 'ai-target-review-list';
-      const labels = { move: '移動', unchanged: '現状維持', hold: '保留' };
+      const labels = { move: '移動', unchanged: '現状維持', hold: '保留', unprocessed: '未処理' };
       for (const review of result.targetReviews) {
         const row = document.createElement('li');
         const destination = review.disposition === 'move' && review.destinationLabel
@@ -162,7 +164,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.type = 'button';
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
-      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status);
+      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status);
       button.addEventListener('click', () => void onPreview(previewableProposals(), item).catch(onError));
       actions.append(stateBadge, button);
       row.append(main, actions);

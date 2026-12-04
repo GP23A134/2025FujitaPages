@@ -16,12 +16,12 @@ const { validateProposalResponse, createProposalValidationFailure } = load('prop
   'validateProposalResponse', 'createProposalValidationFailure'
 ]);
 const { connectAlternativeGroups } = load('proposals/alternative-groups.js', ['connectAlternativeGroups']);
-const { groupValidatedMovesByParent, splitTargetIds } = load('proposals/proposal-batching.js', ['groupValidatedMovesByParent', 'splitTargetIds']);
+const { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } = load('proposals/proposal-batching.js', ['groupValidatedMovesByParent', 'mapBatchesConcurrent', 'splitTargetIds']);
 const { generateProposalWithSingleRepair } = load('proposals/generate-with-repair.js', ['generateProposalWithSingleRepair']);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
-    ...Array.from({ length: 42 }, (_, index) => ({ id: `class-${index + 1}`, type: 'class', label: `対象${index + 1}` }))
+    ...Array.from({ length: 142 }, (_, index) => ({ id: `class-${index + 1}`, type: 'class', label: `対象${index + 1}` }))
   ];
   const relations = classes.slice(1).map((item) => ({ child: item.id, parent: 'middle-1' }));
   const selectedIds = classes.slice(1).map((item) => item.id);
@@ -68,7 +68,7 @@ test('large move selections run in bounded units, retain all target reviews, and
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
-    validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent,
+    validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
     splitTargetIds, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
@@ -88,8 +88,8 @@ test('large move selections run in bounded units, retain all target reviews, and
 
   assert.equal(aiCalls, 2);
   assert.equal(result.status, 'proposal_review');
-  assert.equal(result.targetReviews.length, 42);
-  assert.equal(result.proposals.length, 1);
-  assert.equal(result.proposals[0].proposal.operations.length, 42);
-  assert.equal(result.proposals[0].proposal.title, '移動案（既存の親）');
+  assert.equal(result.targetReviews.length, 142);
+  assert.equal(result.proposals.length, 2);
+  assert.deepEqual(result.proposals.map((item) => item.proposal.operations.length), [100, 42]);
+  assert.equal(result.proposals[0].proposal.title, '移動案（既存の親） 1');
 });

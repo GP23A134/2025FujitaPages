@@ -1,15 +1,14 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-target-review-checkpoint-v2';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-staged-reorganization-v2';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-batched-parent-group-proposals-v2';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-render-performance-v2';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-target-review-list-v2';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-staged-reorganization-v6';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
-
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
@@ -72,10 +71,17 @@ function serializeProposalCheckpoint(item) {
     type: item.type,
     proposal: item.proposal,
     status: item.status,
+    stage: item.stage || null,
+    structurePlanId: item.structurePlanId || null,
+    structureDependencyId: item.structureDependencyId || null,
+    structureGateIds: item.structureGateIds || [],
+    structureGateGroups: item.structureGateGroups || [],
+    resolvedTemporaryIds: item.resolvedTemporaryIds || {},
     alternativeGroupId: item.alternativeGroupId || null,
     excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
     selectedConflictChoices: item.selectedConflictChoices || {},
     operationPolicy: item.operationPolicy || null,
+    baseFingerprint: item.baseFingerprint || '',
     baseDataHash: item.baseDataHash || '',
     executionJob: item.executionJob || null
   };
@@ -103,17 +109,25 @@ function attachBatchCheckpoint(proposals, workId) {
     item.onBatchCheckpoint = async (executionJob) => {
       const work = await runtime.repositories.work.get({ conversationId: conversation.id, workId });
       if (!work) throw new Error('分割作業の保存先が見つかりません。');
-      const completed = executionJob.completedOperationIndexes || [];
-      const allIndexes = executionJob.operationIndexes || item.proposal.operations.map((_, index) => index);
       const savedProposals = proposals.map((proposal) => serializeProposalCheckpoint(proposal));
+      const completedIds = proposals.flatMap((proposal) => {
+        const completed = new Set(proposal.executionJob?.completedOperationIndexes || []);
+        return (proposal.proposal.operations || []).flatMap((_, index) =>
+          proposal.status === 'applied' || completed.has(index) ? [`${proposal.proposal.id}:operation-${index}`] : []);
+      });
+      const remainingIds = proposals.flatMap((proposal) => (proposal.proposal.operations || [])
+        .flatMap((_, index) => proposal.status === 'applied'
+          || proposal.executionJob?.completedOperationIndexes?.includes(index) ? [] : [`${proposal.proposal.id}:operation-${index}`]));
+      const isComplete = proposals.length > 0 && proposals.every((proposal) => proposal.status === 'applied');
+      const waitingForStructure = proposals.some((proposal) => proposal.status === 'waiting_structure');
       const updated = await runtime.repositories.work.update({ id: workId, patch: {
-        status: 'running',
+        status: isComplete ? 'completed' : 'proposal_review',
         checkpoint: {
           ...(work.checkpoint || {}),
-          stage: executionJob.status === 'completed' ? 'batch_complete' : 'batch_apply',
-          cursor: completed.length,
-          completedIds: completed.map((index) => `operation-${index}`),
-          remainingIds: allIndexes.filter((index) => !completed.includes(index)).map((index) => `operation-${index}`),
+          stage: isComplete ? 'completed' : waitingForStructure ? 'structure_review' : 'movement_review',
+          cursor: completedIds.length,
+          completedIds,
+          remainingIds,
           dataVersion: work.scope?.dataVersion || '',
           proposals: savedProposals
         }

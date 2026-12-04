@@ -41,22 +41,32 @@ function wait(ms, signal, sleepImpl) {
 }
 
 export function createOpenAIClient({ fetchImpl = fetch, sleepImpl = null, random = Math.random, maxRetries = DEFAULT_MAX_RETRIES, onUsage = null } = {}) {
-  async function request({ apiKey, model, input, textFormat, tools, maxOutputTokens, signal, onRetry, beforeRetry }) {
+  async function request({ apiKey, model, input, textFormat, tools, maxOutputTokens, maxRequestBytes, signal, onRetry, onRequest, beforeRetry }) {
     if (typeof apiKey !== 'string' || !apiKey.trim()) throw new TypeError('OpenAI APIキーを入力してください。');
     if (typeof model !== 'string' || !model.trim()) throw new TypeError('AIモデルを選択してください。');
     let totalWaitMs = 0;
     for (let attempt = 0; ; attempt += 1) {
       try {
+        const requestBody = JSON.stringify({
+          model,
+          input,
+          ...(textFormat ? { text: { format: textFormat } } : {}),
+          ...(tools?.length ? { tools } : {}),
+          ...(Number.isSafeInteger(maxOutputTokens) ? { max_output_tokens: maxOutputTokens } : {})
+        });
+        if (Number.isSafeInteger(maxRequestBytes) && maxRequestBytes > 0
+          && new TextEncoder().encode(requestBody).byteLength > maxRequestBytes) {
+          const error = new Error(`AIリクエストがサイズ上限（${maxRequestBytes}バイト）を超えました。対象範囲または参照範囲を小さくして再依頼してください。`);
+          error.code = 'request_too_large';
+          error.sourceModule = 'adapters/ai/openai-client.js';
+          throw error;
+        }
+        try { onRequest?.({ model, requestBytes: new TextEncoder().encode(requestBody).byteLength, attempt }); }
+        catch { /* Metrics callbacks must not interrupt the API request. */ }
         const response = await fetchImpl(RESPONSES_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
-          body: JSON.stringify({
-            model,
-            input,
-            ...(textFormat ? { text: { format: textFormat } } : {}),
-            ...(tools?.length ? { tools } : {}),
-            ...(Number.isSafeInteger(maxOutputTokens) ? { max_output_tokens: maxOutputTokens } : {})
-          }),
+          body: requestBody,
           signal
         });
         const body = await response.json().catch(() => ({}));
@@ -69,6 +79,10 @@ export function createOpenAIClient({ fetchImpl = fetch, sleepImpl = null, random
         error.status = response.status;
         error.type = body?.error?.type || null;
         error.code = body?.error?.code || null;
+        if (/context_length_exceeded|input_too_long|request_too_large/iu.test(`${error.code || ''} ${message}`)) {
+          error.providerCode = error.code;
+          error.code = 'request_too_large';
+        }
         error.retryAfterMs = retryAfterMs(response);
         error.retryable = isRetryableError(response.status, error.type, error.code);
         error.sourceModule = 'adapters/ai/openai-client.js';

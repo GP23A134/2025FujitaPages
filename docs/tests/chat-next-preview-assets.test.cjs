@@ -14,7 +14,7 @@ test('preview markup and styling are owned by chat-next while retaining the exis
 
   assert.match(page, /id="chat-next-preview-mount"/u);
   assert.match(page, /chat-next\/ui\/proposal-review\/proposal-preview\.css/u);
-  assert.ok(page.indexOf('browse-responsive.css') < page.indexOf('chat-next-preview-v2'), 'chat-next preview styling loads after shared responsive styles');
+  assert.ok(page.indexOf('browse-responsive.css') < page.indexOf('web/js/editor/chat-next/ui/proposal-review/proposal-preview.css'), 'chat-next preview styling loads after shared responsive styles');
   assert.doesNotMatch(page, /<dialog id="ai-preview-dialog"/u);
   assert.match(markup, /<dialog id="ai-preview-dialog"/u);
   for (const sectionId of ['ai-preview-overview-page', 'ai-preview-change-page', 'ai-preview-final-page']) {
@@ -37,10 +37,10 @@ test('chat-next preview host mounts only its own static dialog template', () => 
 test('proposal replies render the old inline review queue inside the chat message', () => {
   const entry = read('web/js/editor/chat-next/entry.js');
   const view = read('web/js/editor/chat-next/ui/proposal-review/proposal-response-view.js');
-  assert.match(entry, /appendProposalMessage\(result\)/u);
+  assert.match(entry, /appendProposalMessage\(result,\s*elapsed\)/u);
   assert.match(view, /ai-proposal-queue ai-proposal-queue-compact/u);
   assert.match(view, /ai-proposal-list-item/u);
   assert.match(view, /proposal\.summary/u);
   assert.match(view, /proposal\.reason/u);
-  assert.match(view, /onPreview\(previewable\)/u);
+  assert.match(view, /onPreview\(previewableProposals\(\), item\)/u);
 });

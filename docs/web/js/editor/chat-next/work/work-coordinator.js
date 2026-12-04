@@ -59,6 +59,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
     const started = await workRepository.update({ id: work.id, patch: {
       status: 'running',
       checkpoint: {
+        ...(work.checkpoint || {}),
         stage: 'proposal_generation',
         cursor: work.checkpoint?.cursor || 0,
         completedIds: work.checkpoint?.completedIds || [],
@@ -86,11 +87,19 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
         dataVersion: work.scope?.dataVersion || ''
       };
       if (Array.isArray(result.targetReviews)) checkpoint.targetReviews = result.targetReviews;
+      if (result.metrics && typeof result.metrics === 'object') checkpoint.metrics = result.metrics;
+      if (result.structurePlan && typeof result.structurePlan === 'object') checkpoint.structurePlan = result.structurePlan;
       if (status === 'proposal_review') {
         checkpoint.proposals = (result.proposals || []).map((item) => ({
           type: item.type,
           proposal: item.proposal,
           status: item.status,
+          stage: item.stage || null,
+          structurePlanId: item.structurePlanId || null,
+          structureDependencyId: item.structureDependencyId || null,
+          structureGateIds: item.structureGateIds || [],
+          structureGateGroups: item.structureGateGroups || [],
+          resolvedTemporaryIds: item.resolvedTemporaryIds || {},
           excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
           selectedConflictChoices: item.selectedConflictChoices || {},
           editableIds: item.editableIds || [],
@@ -113,6 +122,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       await workRepository.update({ id: work.id, patch: {
         status: 'failed',
         errorCode: typeof error?.code === 'string' ? error.code : Number.isFinite(error?.status) ? `HTTP_${error.status}` : 'WORK_FAILED',
+        ...(error?.proposalMetrics ? { checkpoint: { ...(work.checkpoint || {}), metrics: error.proposalMetrics } } : {}),
         updatedAt: now()
       } });
       throw error;

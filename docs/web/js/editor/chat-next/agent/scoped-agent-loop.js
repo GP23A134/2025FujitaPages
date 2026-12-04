@@ -24,6 +24,8 @@ export async function runScopedAgentLoop({
   executeTool,
   textFormat,
   maxOutputTokens,
+  maxRequestBytes,
+  onRequest,
   signal,
   onProgress
 }) {
@@ -41,7 +43,7 @@ export async function runScopedAgentLoop({
       apiKey, model, input: boundedInput,
       ...(toolsAvailable ? { tools } : {}),
       ...(textFormat ? { textFormat } : {}),
-      maxOutputTokens, signal
+      maxOutputTokens, maxRequestBytes, onRequest, signal
     });
     const calls = functionCalls(response);
     if (!calls.length) return { response, toolRounds, input: requestInput };

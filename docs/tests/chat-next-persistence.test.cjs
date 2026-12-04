@@ -82,10 +82,10 @@ test('browser session storage survives repository recreation and retains convers
   assert.deepEqual(work.checkpoint.proposals[0].excludedOperationIndexes, [1]);
   assert.deepEqual(work.checkpoint.proposals[0].selectedConflictChoices, { choice: 0 });
   assert.deepEqual(work.scope.editableIds, ['target-1']);
-  assert.equal(Object.hasOwn(work.checkpoint.proposals[0], 'editableIds'), false);
-  assert.equal(Object.hasOwn(work.checkpoint.proposals[0], 'availableIds'), false);
-  assert.equal(Object.hasOwn(work.checkpoint.proposals[0], 'baseFingerprint'), false);
-  assert.equal(Object.hasOwn(work.checkpoint.proposals[0].executionJob, 'expectedFingerprint'), false);
+  assert.deepEqual(work.checkpoint.proposals[0].editableIds, ['target-1']);
+  assert.deepEqual(work.checkpoint.proposals[0].availableIds, ['target-1', 'target-2']);
+  assert.equal(work.checkpoint.proposals[0].baseFingerprint, 'large-state-fingerprint');
+  assert.equal(work.checkpoint.proposals[0].executionJob.expectedFingerprint, 'large-state-fingerprint');
 });
 
 test('chat startup clears saved conversation and work state before starting a fresh consultation', () => {

@@ -29,7 +29,7 @@ export function createProposalPreviewController({
   });
   document.getElementById('ai-preview-close').addEventListener('click', closePreview);
   document.getElementById('ai-dismiss-proposal').addEventListener('click', async () => {
-    const dismissed = proposalPreview.dismissCurrentProposal();
+    const dismissed = await proposalPreview.dismissCurrentProposal();
     if (!dismissed) return;
     if (typeof dismissed.currentProposal?.agentDismiss === 'function') {
       dismissed.currentProposal.agentDismiss();

@@ -2,10 +2,13 @@ import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/dis
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-batched-target-reviews-v2';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-isolated-proposal-validation-v2';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
-import { groupValidatedMovesByParent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v1';
+import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261203-chat-progress-stages-v1';
+import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261204-staged-reorganization-v4';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261204-request-size-guard-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
+
+const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
@@ -179,6 +182,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
   }
 
   async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true }) {
+    const unitStartedAt = Date.now();
+    const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0 };
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
     let snapshot;
     try { snapshot = createAgentSnapshot(editorContext, workContext.scopeSnapshot, workContext.expandedScopeSnapshot); }
@@ -245,6 +250,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         executeTool: scopedTools.execute,
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
         maxOutputTokens: config.maxOutputTokens,
+        maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES,
+        onRequest: ({ requestBytes, attempt }) => {
+          requestMetrics.apiCalls += 1;
+          if (attempt > 0) requestMetrics.retries += 1;
+          requestMetrics.requestBytes += requestBytes;
+          requestMetrics.largestRequestBytes = Math.max(requestMetrics.largestRequestBytes, requestBytes);
+        },
         onProgress: async ({ type, toolName, result: toolResult }) => {
           if (type === 'tool_call') {
             await onProgress?.({ type: 'proposal_research', toolName, plan });
@@ -302,6 +314,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       });
     } catch (error) {
       if (error?.code === 'stale_scope') return { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message };
+      if (error && typeof error === 'object') {
+        error.proposalMetrics = { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt };
+      }
       throw error;
     }
     const agentResult = generated.response;
@@ -333,14 +348,53 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       baseDataHash: snapshot.dataVersion, candidate: item.candidate
     }));
     const connected = connectAlternativeGroups(proposalItems, result.alternativeGroups);
-    const proposals = groupValidatedMovesByParent(connected.proposals, connected.alternativeGroups, editorContext.editor);
-    const { alternativeGroups } = connected;
+    const staged = structureMode === 'design'
+      ? stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id)
+      : { proposals: connected.proposals, alternativeGroups: connected.alternativeGroups };
+    if (structureMode === 'design') {
+      const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
+      const structureGroups = staged.alternativeGroups
+        .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
+        .filter((ids) => ids.length > 1);
+      const groupedIds = new Set(structureGroups.flat());
+      const independentStructureIds = structureIds.filter((id) => !groupedIds.has(id));
+      staged.proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId).forEach((item) => {
+        item.structureGateIds = independentStructureIds;
+        item.structureGateGroups = structureGroups;
+      });
+    }
+    const proposals = groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editorContext.editor);
+    const { alternativeGroups } = staged;
+    const structurePlan = structureMode === 'design' ? {
+      id: work.id,
+      createdAt: Date.now(),
+      sourceFingerprint: snapshot.fingerprint,
+      targetIds: [...snapshot.editableIds],
+      referenceIds: [...snapshot.referenceIds],
+      allowedOperations: [...plan.effectiveOperations],
+      structureProposalIds: proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id),
+      structureOperationIds: proposals.filter((item) => item.stage === 'structure')
+        .flatMap((item) => item.proposal.operations.map((_, index) => `${item.proposal.id}:operation-${index}`)),
+      structureAlternativeGroups: alternativeGroups
+        .map((group) => group.proposalIds.filter((id) => proposals.some((item) => item.stage === 'structure' && item.proposal.id === id)))
+        .filter((ids) => ids.length > 1),
+      moveDependencies: proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId)
+        .map((item) => ({
+          movementProposalId: item.proposal.id,
+          structureProposalId: item.structureDependencyId,
+          requiredStructureProposalIds: item.structureGateIds || [],
+          structureAlternativeGroups: item.structureGateGroups || []
+        }))
+    } : null;
     console.info('[AI変更案] 検証結果', {
       requestType: structureMode,
       targetCount: snapshot.editableIds.length,
       reviewedTargetCount: result.targetReviews?.length || 0,
       proposalCount: proposals.length,
       proposalOperationCounts: proposals.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
+      elapsedMs: Date.now() - unitStartedAt,
+      ...requestMetrics,
+      validationExclusionCount: (result.blocked || []).length,
       failureReasons: (result.blocked || []).map((item) => item.reason).filter(Boolean).slice(0, 12)
     });
     if (typeof getCurrentDataHash === 'function') {
@@ -351,7 +405,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     if (unanswered) return {
       status: 'awaiting_user',
       pendingInteraction: { question: unanswered.proposal.questions[0].text, options: unanswered.proposal.questions[0].options.map((option) => option.label) },
-      checkpoint: { scope: work.scope || null }
+      checkpoint: { scope: work.scope || null },
+      metrics: { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt, validationExclusionCount: (result.blocked || []).length }
     };
     if (!proposals.length && !result.blocked?.length && !result.scopeRequests?.length) {
       const evaluatedIds = work.scope?.editableIds || [];
@@ -365,25 +420,34 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           completedIds: evaluatedIds,
           remainingIds: [],
           dataVersion: work.scope?.dataVersion || ''
-        }
+        },
+        metrics: { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt, validationExclusionCount: (result.blocked || []).length }
       };
     }
-    if (!proposals.length) return createProposalValidationFailure(result, work.scope || null);
+    if (!proposals.length) return {
+      ...createProposalValidationFailure(result, work.scope || null),
+      metrics: { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt, validationExclusionCount: (result.blocked || []).length }
+    };
     return {
       status: 'proposal_review',
       message: [result.message, includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
-      proposals, alternativeGroups, targetReviews: result.targetReviews, blocked: result.blocked, scopeRequests: result.scopeRequests
+      proposals, alternativeGroups, targetReviews: result.targetReviews, blocked: result.blocked, scopeRequests: result.scopeRequests,
+      ...(structurePlan ? { structurePlan } : {}),
+      metrics: { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt, validationExclusionCount: (result.blocked || []).length }
     };
   }
 
   async function buildProposal({ work, plan, message, signal, workContext, onProgress }) {
+    const proposalStartedAt = Date.now();
     const fullSnapshot = workContext.expandedScopeSnapshot || workContext.scopeSnapshot;
     const targetIds = [...(fullSnapshot?.editableIds || [])];
     const moveTypes = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
-    const largeMoveWork = targetIds.length > 40 && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
-    if (!largeMoveWork) return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
+    const moveWork = targetIds.length > 0 && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
+    if (!moveWork || (work.structureMode || plan.structureMode) === 'design') {
+      return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
+    }
 
-    const batches = splitTargetIds(targetIds, 40);
+    const batches = splitTargetIds(targetIds, 100);
     const proposalItems = [];
     const alternativeGroups = [];
     const targetReviews = [];
@@ -393,9 +457,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     let completedUnits = 0;
     const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
 
-    for (let index = 0; index < batches.length; index += 1) {
-      if (signal?.aborted) return { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } };
-      const batchIds = batches[index];
+    const processBatch = async (batchIds, index, unitLabel) => {
+      if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
       const unitSnapshot = editorContext.createSnapshot({
         message: '',
         selectedIds: batchIds,
@@ -405,9 +468,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         additionalReferenceIds: []
       });
       if (unitSnapshot.fingerprint !== fullSnapshot.fingerprint || editorContext.getFingerprint() !== unitSnapshot.fingerprint) {
-        return { status: 'stale', checkpoint: { scope: work.scope || null }, message: '分割処理中にクラス階層が変わりました。最新状態で依頼し直してください。' };
+        return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: '分割処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
       }
-      await onProgress?.({ type: 'interim_report', text: `選択範囲を${batches.length}単位に分けて確認しています（${index + 1}/${batches.length}）。` });
+      await onProgress?.({ type: 'interim_report', text: `選択範囲を${batches.length}単位に分けて確認しています（${unitLabel}）。` });
       let unitResult;
       try {
         unitResult = await buildProposalInUnit({
@@ -424,21 +487,70 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }
         });
       } catch (error) {
-        if (signal?.aborted || error?.name === 'AbortError') return { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } };
-        if (error?.code === 'stale_scope') return { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message };
+        if (signal?.aborted || error?.name === 'AbortError') return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
+        if (error?.code === 'stale_scope') return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message } };
+        if (error?.code === 'request_too_large' && batchIds.length > 1) {
+          const halves = splitTargetIds(batchIds, Math.ceil(batchIds.length / 2));
+          const children = [];
+          for (let childIndex = 0; childIndex < halves.length; childIndex += 1) {
+            children.push(await processBatch(halves[childIndex], index, `${unitLabel}.${childIndex + 1}`));
+          }
+          return { split: children };
+        }
         const reason = error?.message || '詳細不明';
-        blocked.push({ reason: `対象${batchIds.length}件を含む処理単位${index + 1}/${batches.length}に失敗しました: ${reason}` });
-        console.warn('[AI変更案] 処理単位に失敗しました。', { unit: index + 1, unitCount: batches.length, targetCount: batchIds.length, reason });
-        continue;
+        return { failed: true, reason, targetIds: batchIds, unitLabel, metrics: error?.proposalMetrics || null };
       }
       if (unitResult?.status === 'stale' || unitResult?.status === 'awaiting_user'
-        || unitResult?.status === 'unsupported' || unitResult?.status === 'interrupted') return unitResult;
-      if (unitResult?.message) messages.push(unitResult.message);
+        || unitResult?.status === 'unsupported' || unitResult?.status === 'interrupted') return { terminal: unitResult };
       if (unitResult?.status === 'failed') {
-        blocked.push({ reason: `対象${batchIds.length}件を含む処理単位${index + 1}/${batches.length}で失敗しました: ${unitResult.message || '詳細不明'}` });
+        return { failed: true, reason: unitResult.message || '詳細不明', targetIds: batchIds, unitLabel, metrics: unitResult.metrics || null };
+      }
+      const proposalIdMap = new Map();
+      const unitPrefix = `unit_${unitLabel.replaceAll('.', '_')}_`;
+      const unitProposals = (unitResult.proposals || []).map((item) => {
+        const id = `${unitPrefix}${item.proposal.id}`;
+        proposalIdMap.set(item.proposal.id, id);
+        return { ...item, proposal: { ...item.proposal, id } };
+      });
+      const unitGroups = (unitResult.alternativeGroups || []).map((group) => ({
+        ...group,
+        id: `${unitPrefix}${group.id}`,
+        proposalIds: group.proposalIds.map((id) => proposalIdMap.get(id)).filter(Boolean)
+      })).filter((group) => group.proposalIds.length >= 2);
+      return { unitResult, unitProposals, unitGroups, targetIds: batchIds, unitLabel };
+    };
+
+    const rootResults = await mapBatchesConcurrent(
+      batches,
+      (batchIds, index) => processBatch(batchIds, index, String(index + 1)),
+      5
+    );
+    const flattenResults = (outcome) => outcome?.split
+      ? outcome.split.flatMap(flattenResults)
+      : [outcome];
+    const unitResults = rootResults.flatMap(flattenResults);
+
+    for (const outcome of unitResults) {
+      if (outcome?.terminal) return outcome.terminal;
+      if (outcome?.failed) {
+        const classesById = new Map(editorContext.editor.getState().classes.map((item) => [item.id, item]));
+        for (const targetId of outcome.targetIds) {
+          const target = classesById.get(targetId);
+          targetReviews.push({
+            targetId,
+            targetLabel: target?.label || targetId,
+            disposition: 'unprocessed',
+            reason: outcome.reason
+          });
+        }
+        blocked.push({ reason: `対象${outcome.targetIds.length}件を含む処理単位${outcome.unitLabel}に失敗しました: ${outcome.reason}`, targetIds: outcome.targetIds, disposition: 'unprocessed' });
+        console.warn('[AI変更案] 処理単位に失敗しました。', { unit: outcome.unitLabel, targetCount: outcome.targetIds.length, reason: outcome.reason });
         continue;
       }
+      if (!outcome) continue;
       completedUnits += 1;
+      const unitResult = outcome.unitResult;
+      if (unitResult.message) messages.push(unitResult.message);
       targetReviews.push(...(unitResult.targetReviews || []));
       blocked.push(...(unitResult.blocked || []));
       (unitResult.scopeRequests || []).forEach((request) => {
@@ -447,28 +559,31 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         previous.needsChange ||= request.needsChange;
         scopeRequests.set(request.classId, previous);
       });
-      const proposalIdMap = new Map();
-      const unitPrefix = `unit_${index + 1}_`;
-      const unitProposals = (unitResult.proposals || []).map((item) => {
-        const id = `${unitPrefix}${item.proposal.id}`;
-        proposalIdMap.set(item.proposal.id, id);
-        return { ...item, proposal: { ...item.proposal, id } };
-      });
-      proposalItems.push(...unitProposals);
-      alternativeGroups.push(...(unitResult.alternativeGroups || []).map((group) => ({
-        ...group,
-        id: `${unitPrefix}${group.id}`,
-        proposalIds: group.proposalIds.map((id) => proposalIdMap.get(id)).filter(Boolean)
-      })).filter((group) => group.proposalIds.length >= 2));
+      proposalItems.push(...outcome.unitProposals);
+      alternativeGroups.push(...outcome.unitGroups);
     }
 
     const scopeRequestList = [...scopeRequests.values()];
     const groups = groupValidatedMovesByParent(proposalItems, alternativeGroups, editorContext.editor);
     const failureReasons = blocked.map((item) => item.reason).filter(Boolean).slice(0, 12);
+    const requestMetrics = unitResults.reduce((summary, outcome) => {
+      const metrics = outcome?.unitResult?.metrics || outcome?.metrics;
+      if (!metrics) return summary;
+      summary.apiCalls += metrics.apiCalls || 0;
+      summary.retries += metrics.retries || 0;
+      summary.requestBytes += metrics.requestBytes || 0;
+      summary.largestRequestBytes = Math.max(summary.largestRequestBytes, metrics.largestRequestBytes || 0);
+      summary.elapsedMs += metrics.elapsedMs || 0;
+      summary.validationExclusionCount += metrics.validationExclusionCount || 0;
+      return summary;
+    }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, elapsedMs: 0, validationExclusionCount: 0 });
     const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
-    targetReviews.forEach((review) => { reviewCounts[review.disposition] += 1; });
+    targetReviews.forEach((review) => {
+      if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1;
+    });
+    const unprocessedCount = targetReviews.filter((review) => review.disposition === 'unprocessed').length;
     const targetReviewSummary = targetReviews.length
-      ? `選択範囲${targetReviews.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件。`
+      ? `選択範囲${targetIds.length}件：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件、未処理${unprocessedCount}件。`
       : '';
     const validationNotice = blocked.length
       ? `安全確認で${blocked.length}件の提案または処理単位を除外しました。除外した案はプレビューに含めていません。`
@@ -484,19 +599,32 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       reviewedTargetCount: targetReviews.length,
       proposalCount: groups.length,
       proposalOperationCounts: groups.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
+      unprocessedTargetCount: unprocessedCount,
+      ...requestMetrics,
+      elapsedMs: Date.now() - proposalStartedAt,
       failureReasons
     });
     if (!groups.length && !blocked.length && !scopeRequestList.length) return {
       status: 'completed', message: combinedMessage || '評価の結果、変更案はありません。', targetReviews,
-      checkpoint: { stage: 'completed_no_changes', cursor: targetIds.length, completedIds: targetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' }
+      checkpoint: { stage: 'completed_no_changes', cursor: targetIds.length, completedIds: targetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' },
+      metrics: { ...requestMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
     };
     if (!groups.length) {
-      if (scopeRequestList.length) return { status: 'scope_blocked', scopeRequests: scopeRequestList, blocked, checkpoint: { scope: work.scope || null } };
-      return createProposalValidationFailure({ blocked, scopeRequests: scopeRequestList }, work.scope || null);
+      if (scopeRequestList.length) return {
+        status: 'scope_blocked', scopeRequests: scopeRequestList, blocked, targetReviews,
+        checkpoint: { scope: work.scope || null },
+        metrics: { ...requestMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: blocked.filter((item) => item.disposition === 'unprocessed').length }
+      };
+      return {
+        ...createProposalValidationFailure({ blocked, scopeRequests: scopeRequestList }, work.scope || null),
+        targetReviews, blocked,
+        metrics: { ...requestMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: blocked.filter((item) => item.disposition === 'unprocessed').length }
+      };
     }
     return {
       status: 'proposal_review', message: combinedMessage,
       targetReviews,
+      metrics: { ...requestMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: blocked.filter((item) => item.disposition === 'unprocessed').length },
       proposals: groups.map((item) => ({
         type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
         excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,

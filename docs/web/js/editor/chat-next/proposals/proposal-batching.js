@@ -1,4 +1,4 @@
-export function splitTargetIds(targetIds, batchSize = 40) {
+export function splitTargetIds(targetIds, batchSize = 100) {
   if (!Array.isArray(targetIds) || !Number.isInteger(batchSize) || batchSize < 1) {
     throw new TypeError('対象IDと正の処理単位サイズが必要です。');
   }
@@ -7,6 +7,24 @@ export function splitTargetIds(targetIds, batchSize = 40) {
     batches.push(targetIds.slice(offset, offset + batchSize));
   }
   return batches;
+}
+
+export async function mapBatchesConcurrent(batches, worker, concurrency = 3) {
+  if (!Array.isArray(batches) || typeof worker !== 'function'
+    || !Number.isInteger(concurrency) || concurrency < 1) {
+    throw new TypeError('処理単位、処理関数、正の並列数が必要です。');
+  }
+  const results = new Array(batches.length);
+  let cursor = 0;
+  const runWorker = async () => {
+    while (cursor < batches.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await worker(batches[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, batches.length) }, () => runWorker()));
+  return results;
 }
 
 export function groupValidatedMovesByParent(proposalItems, alternativeGroups, editor, maxOperations = 100) {
@@ -20,6 +38,7 @@ export function groupValidatedMovesByParent(proposalItems, alternativeGroups, ed
     const canGroup = operations.length > 0
       && operations.every((operation) => operation.type === 'moveClass')
       && destinationIds.size === 1
+      && !item.structureDependencyId
       && !protectedIds.has(item.proposal?.id)
       && !item.proposal?.questions?.length;
     if (!canGroup) {

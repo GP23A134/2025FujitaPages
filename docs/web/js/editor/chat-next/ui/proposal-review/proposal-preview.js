@@ -1232,6 +1232,9 @@ export const createProposalPreview = ({
     document.getElementById('ai-preview-proposal-heading').textContent = `変更案（${operationsCount}件・${status}${questionStatus}）`;
   };
   const showPreview = async (proposalItem, applyRequested = false, fastUpdate = false) => {
+    if (proposalItem.status === 'waiting_structure' || proposalItem.structureDependencyId) {
+      throw new Error('構造変更の適用後に移動案を再検証します。');
+    }
     const requestId = ++previewRequestId;
     const isCurrentRequest = () => requestId === previewRequestId;
     const previewColumns = document.querySelector('.ai-preview-columns');
@@ -1676,6 +1679,9 @@ export const createProposalPreview = ({
       return null;
     }
     const currentProposal = plan.proposalItem;
+    if (currentProposal.status === 'waiting_structure' || currentProposal.structureDependencyId) {
+      throw new Error('先に依存する構造変更を適用してください。');
+    }
     const conflictGroups = currentProposal.proposal.conflictGroups || [];
     if (!conflictChoicesComplete(currentProposal.proposal, currentProposal.selectedConflictChoices)) {
       throw new Error('すべての競合箇所で候補を選択してください。');
@@ -1722,6 +1728,21 @@ export const createProposalPreview = ({
     const activeEntries = candidateOperations.map((operation, index) => ({ operation, originalIndex: activeIndexes[index] }));
     const chunks = partitionIndependentOperations(candidateOperations, editor.getState().relations)
       .map((entries) => entries.map((entry) => ({ operation: entry.operation, originalIndex: activeIndexes[entry.index] })));
+    currentProposal.executionJob = {
+      ...(currentProposal.executionJob || {}),
+      status: 'applying',
+      operationIndexes: activeIndexes,
+      completedOperationIndexes: currentProposal.executionJob?.completedOperationIndexes || [],
+      totalOperations: activeIndexes.length,
+      expectedFingerprint: plan.expectedFingerprint
+    };
+    await currentProposal.onBatchCheckpoint?.({
+      status: 'applying',
+      operationIndexes: activeIndexes,
+      completedOperationIndexes: [],
+      totalOperations: activeIndexes.length,
+      expectedFingerprint: plan.expectedFingerprint
+    });
     let editHistory;
     const hasResumableBatch = (currentProposal.executionJob?.completedOperationIndexes || []).length > 0;
     if ((candidateOperations.length > 100 && chunks.length > 1) || hasResumableBatch) {
@@ -1812,6 +1833,14 @@ export const createProposalPreview = ({
       });
     }
     currentProposal.status = 'applied';
+    currentProposal.executionJob = {
+      ...(currentProposal.executionJob || {}),
+      status: 'completed',
+      operationIndexes: activeIndexes,
+      completedOperationIndexes: activeIndexes,
+      totalOperations: activeIndexes.length,
+      expectedFingerprint: stateFingerprint()
+    };
     const proposalGroup = getCurrentConversation().items.find((item) => item.type === 'proposal'
       && (currentProposal.responseGroupId
         ? item.responseGroupId === currentProposal.responseGroupId
@@ -1825,6 +1854,85 @@ export const createProposalPreview = ({
         item.status = item.alternativeGroupId && (item.alternativeGroupId === currentProposal.alternativeGroupId || alternativeAlreadyChosen)
           ? 'alternative-rejected' : 'stale';
       });
+    if (currentProposal.stage === 'structure') {
+      const temporaryToReal = new Map();
+      const knownTemporaryIds = new Set((currentProposal.proposal.operations || [])
+        .filter((operation) => operation.type === 'addClass').map((operation) => operation.temporaryId));
+      for (const operation of candidateOperations) {
+        if (operation.type !== 'addClass') continue;
+        const resolved = candidate.classes.find((item) => item.type === operation.classType
+          && item.label.trim() === String(operation.label || '').trim());
+        if (resolved) temporaryToReal.set(operation.temporaryId, resolved.id);
+      }
+      const currentFingerprint = stateFingerprint();
+      let appliedHash = '';
+      try { appliedHash = await currentDataHash(); } catch { /* Keep dependent proposals stale until the next preview can revalidate data. */ }
+      for (const dependent of conversationItems.filter((item) => item.type === 'proposal'
+        && (item.structureDependencyId || item.structureGateIds?.length || item.structureGateGroups?.length))) {
+        const dependency = conversationItems.find((item) => item.type === 'proposal'
+          && item.proposal.id === dependent.structureDependencyId);
+        if (dependency?.status === 'applied' && dependent.structureDependencyId === currentProposal.id) {
+          const remapped = (dependent.proposal.operations || []).map((operation) => {
+            const next = { ...operation };
+            for (const key of ['classId', 'parentId', 'destinationId']) {
+              if (temporaryToReal.has(next[key])) next[key] = temporaryToReal.get(next[key]);
+            }
+            return next;
+          });
+          const unresolved = remapped.some((operation) => ['classId', 'parentId', 'destinationId']
+            .some((key) => knownTemporaryIds.has(operation[key])));
+          if (unresolved) {
+            dependent.status = 'invalid';
+            dependent.proposal.uncertainties ||= [];
+            dependent.proposal.uncertainties.push('依存する一時IDを実IDへ解決できなかったため、移動案を停止しました。');
+            continue;
+          }
+          dependent.proposal.operations = remapped;
+          dependent.operations = remapped;
+          dependent.resolvedTemporaryIds = {
+            ...(dependent.resolvedTemporaryIds || {}), ...Object.fromEntries(temporaryToReal)
+          };
+          dependent.editableIds = [...new Set([...(dependent.editableIds || []), ...temporaryToReal.values()])];
+          dependent.availableIds = [...new Set([...(dependent.availableIds || []), ...temporaryToReal.values()])];
+          dependent.baseFingerprint = currentFingerprint;
+          dependent.baseDataHash = appliedHash;
+          dependent.structureDependencyId = null;
+        }
+        const required = dependent.structureGateIds || [];
+        const groups = dependent.structureGateGroups || [];
+        const allItems = conversationItems.filter((item) => item.type === 'proposal');
+        const statusFor = (proposalId) => allItems.find((item) => item.proposal.id === proposalId)?.status || 'missing';
+        const directDependencyFailed = dependent.structureDependencyId
+          && ['dismissed', 'alternative-rejected', 'invalid', 'missing'].includes(statusFor(dependent.structureDependencyId));
+        const hasFailedRequired = directDependencyFailed
+          || required.some((id) => ['dismissed', 'alternative-rejected', 'invalid', 'missing'].includes(statusFor(id)));
+        const failedGroup = groups.some((ids) => !ids.some((id) => statusFor(id) === 'applied')
+          && ids.every((id) => ['dismissed', 'alternative-rejected', 'invalid', 'missing'].includes(statusFor(id))));
+        if (hasFailedRequired || failedGroup) {
+          dependent.status = failedGroup ? 'alternative-rejected' : 'dismissed';
+          continue;
+        }
+        const ready = required.every((id) => statusFor(id) === 'applied')
+          && groups.every((ids) => ids.some((id) => statusFor(id) === 'applied'))
+          && !dependent.structureDependencyId;
+        if (ready) {
+          dependent.structureGateIds = [];
+          dependent.structureGateGroups = [];
+          dependent.baseFingerprint = currentFingerprint;
+          dependent.baseDataHash = appliedHash;
+          dependent.status = appliedHash ? 'pending' : 'stale';
+        } else {
+          dependent.status = 'waiting_structure';
+        }
+      }
+    }
+    await currentProposal.onBatchCheckpoint?.({
+      status: 'completed',
+      operationIndexes: currentProposal.proposal.operations.map((_, index) => index),
+      completedOperationIndexes: currentProposal.proposal.operations.map((_, index) => index),
+      totalOperations: currentProposal.proposal.operations.length,
+      expectedFingerprint: stateFingerprint()
+    });
     if (editHistory) editHistory.proposalStatusesAfter = conversationItems.filter((item) => item.type === 'proposal')
       .map((item) => ({ item, status: item.status }));
     const nextProposal = nextUnjudgedProposal(currentProposal);
@@ -1843,13 +1951,24 @@ export const createProposalPreview = ({
       previewableProposals,
       hasUnsubmittedQuestions,
       applyCurrentProposal,
-      dismissCurrentProposal() {
+      async dismissCurrentProposal() {
         const item = previewPlan?.proposalItem;
         if (!item || ['applied', 'alternative-rejected', 'superseded', 'invalid'].includes(item.status)) return null;
         item.status = 'dismissed';
-        const proposalGroup = getCurrentConversation().items.find((entry) => entry.type === 'proposal'
+        const conversationItems = getCurrentConversation().items;
+        conversationItems.filter((entry) => entry.type === 'proposal'
+          && (entry.structureDependencyId === item.proposal.id || entry.structureGateIds?.includes(item.proposal.id)))
+          .forEach((entry) => { entry.status = 'dismissed'; });
+        const proposalGroup = conversationItems.find((entry) => entry.type === 'proposal'
           && (item.responseGroupId ? entry.responseGroupId === item.responseGroupId : entry === item));
         if (proposalGroup) proposalGroup.proposalListOpen = true;
+        await item.onBatchCheckpoint?.({
+          status: 'dismissed',
+          operationIndexes: item.proposal.operations.map((_, index) => index),
+          completedOperationIndexes: [],
+          totalOperations: item.proposal.operations.length,
+          expectedFingerprint: stateFingerprint()
+        });
         return { currentProposal: item, nextProposal: nextUnjudgedProposal(item) };
       },
       clear() { previewRequestId += 1; previewPlan = null; previewPageIndex = 0; previewGroups = []; activeReviewGroupIndex = 0; refreshReviewGroup = null; },

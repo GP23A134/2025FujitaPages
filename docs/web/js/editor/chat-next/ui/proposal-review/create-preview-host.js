@@ -1,5 +1,5 @@
-import { createProposalPreview } from './proposal-preview.js?v=20261204-preview-render-performance-v2';
-import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-preview-sibling-apply-recovery-v1';
+import { createProposalPreview } from './proposal-preview.js?v=20261204-staged-apply-v5';
+import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-staged-dismiss-checkpoint-v3';
 import { createProposalFormatters } from './proposal-formatters.js';
 
 const stableState = (editor) => {
