@@ -68,7 +68,15 @@ export async function createPreviewHost({ editor, setStatus, onApplied }) {
     setStatus, reportPreviewError: reportError,
     applyLegacyProposal: async () => {
       const result = await preview.applyCurrentProposal();
-      if (result) { setStatus('変更案を適用しました。'); onApplied?.(result); }
+      if (!result) return;
+      onApplied?.(result);
+      if (result.nextProposal) {
+        setStatus('提案を適用しました。次の未判断案を確認しています。');
+        await preview.transitionPreview(() => preview.showPreview(result.nextProposal));
+      } else {
+        controller.closePreview();
+        setStatus('変更案を適用しました。');
+      }
     }
   });
   return Object.freeze({

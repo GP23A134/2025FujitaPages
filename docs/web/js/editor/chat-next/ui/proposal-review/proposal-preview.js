@@ -1609,7 +1609,16 @@ export const createProposalPreview = ({
     }
     await verifyLoadedDataVersion();
     const currentHash = await currentDataHash();
-    if (currentHash !== plan.expectedBaseHash) throw new Error('提案の作成後にデータが変更されました。最新データで提案し直してください。');
+    if (currentHash !== plan.expectedBaseHash) {
+      currentProposal.status = 'stale';
+      try {
+        const refreshed = await showPreview(currentProposal);
+        if (refreshed) setStatus?.('編集データが変わったため、最新の状態でプレビューを更新しました。内容を確認してから再度適用してください。');
+      } catch (error) {
+        reportPreviewError(error);
+      }
+      return null;
+    }
     const candidateOperations = plan.operations.filter((_, index) => !currentProposal.excludedOperationIndexes.has(index));
     const candidate = editor.applyOperations(candidateOperations, plan.expectedFingerprint, currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
     if (typeof currentProposal.agentApply === 'function') {

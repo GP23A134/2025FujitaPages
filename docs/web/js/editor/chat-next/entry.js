@@ -3,8 +3,8 @@ import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261203-agent-loop-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-non-move-requests-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261203-batch-jobs-v2';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261203-chat-progress-stages-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-final-proposal-navigation-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-chat-proposal-list-compact-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js';
@@ -86,7 +86,15 @@ function attachBatchCheckpoint(proposals, workId) {
   });
 }
 
-function appendMessage(role, text) {
+function formatElapsedDuration(milliseconds) {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${hours}h${minutes}m${seconds}s`;
+}
+
+function appendMessage(role, text, elapsed = '') {
   const article = document.createElement('article');
   article.className = `ai-message${role === 'user' ? ' is-user' : ''}`;
   const body = document.createElement('p');
@@ -94,6 +102,12 @@ function appendMessage(role, text) {
   const bodyContainer = document.createElement('div');
   bodyContainer.className = 'ai-message-body';
   bodyContainer.append(body);
+  if (elapsed) {
+    const duration = document.createElement('small');
+    duration.className = 'ai-message-time';
+    duration.textContent = `(${elapsed})`;
+    body.append(document.createTextNode(' '), duration);
+  }
   if (role === 'user') {
     const label = document.createElement('strong');
     label.textContent = 'あなた';
@@ -102,6 +116,7 @@ function appendMessage(role, text) {
   article.append(bodyContainer);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
+  return article;
 }
 
 function updateProgressIndicator(stageId, text) {
@@ -118,12 +133,18 @@ function finishProgressIndicator(stageId = '', text = '') {
   activeProgressMessages = null;
 }
 
-function appendProposalMessage(result) {
+function appendProposalMessage(result, elapsed = '') {
   const article = document.createElement('article');
   article.className = 'ai-message';
   const body = document.createElement('div');
   body.className = 'ai-message-body';
   proposalResponseView.render(result, body);
+  if (elapsed) {
+    const duration = document.createElement('small');
+    duration.className = 'ai-message-time';
+    duration.textContent = `(${elapsed})`;
+    body.append(duration);
+  }
   article.append(body);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
@@ -146,7 +167,6 @@ async function newConsultation() {
   finishProgressIndicator();
   conversation = await runtime.repositories.conversation.create();
   messages.replaceChildren();
-  appendMessage('assistant', '新しい相談を始めます。依頼内容を入力してください。');
   composer.setAssistantReply(false);
   status.textContent = '';
   composer.focus();
@@ -185,6 +205,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     keyInput.focus();
     return;
   }
+  const requestStartedAt = Date.now();
   activeRequestText = message;
   activeController = new AbortController();
   const signal = activeController.signal;
@@ -196,7 +217,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
   activeProgressMessages = new Set();
-  updateProgressIndicator('request:organize', '依頼内容を確認し、必要な作業を整理しています。');
+  updateProgressIndicator('request:organize', '依頼内容と対象範囲を確認しますね。');
   let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
@@ -225,7 +246,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       onProgress: async ({ type, text, plan, toolName }) => {
         if (type === 'work_acknowledgement' && text) {
           appendMessage('assistant', text);
-          updateProgressIndicator('scope:check', '対象範囲を確認しています…');
+          updateProgressIndicator('scope:check', 'まず、選択された範囲を確認します。');
           try {
             await runtime.repositories.conversation.appendMessage({
               conversationId: conversation.id, role: 'assistant', text, workId: activeWorkId
@@ -234,35 +255,36 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
             errorReporter.report(error, 'AIチャット 初回応答保存');
           }
         } else if (type === 'answer_generation') {
-          updateProgressIndicator('answer:compose', '確認した情報をもとに回答をまとめています。');
+          updateProgressIndicator('answer:compose', '確認した内容をもとに回答をまとめます。');
         } else if (type === 'hierarchy_retrieval') {
-          updateProgressIndicator('hierarchy:retrieve', '依頼に関係するクラス階層を調べています。');
+          updateProgressIndicator('hierarchy:retrieve', '依頼に関係するクラス階層を見てきますね。');
         } else if (type === 'hierarchy_ready') {
-          updateProgressIndicator('hierarchy:organize-parents', '確認した階層から、移動先にできる親クラスを整理しています。');
+          updateProgressIndicator('hierarchy:organize-parents', '確認できた階層から、移動先の候補を整理します。');
         } else if (type === 'proposal_generation') {
           updateProgressIndicator(`proposal:compose:${plan?.structureMode || 'existing'}`, plan?.structureMode === 'design'
-            ? '新しい構成を検討し、親クラスごとに移動案をまとめています。'
-            : '既存の親クラスを候補にして、クラスごとの移動先をまとめています。');
+            ? '新しい構成を検討し、親クラスごとに案をまとめます。'
+            : '既存の親クラスから、クラスごとの移動先を考えます。');
         } else if (type === 'proposal_research') {
           const stages = {
-            read_hierarchy_index: '関連するクラスの階層を確認しています。',
-            read_direct_children: '親クラスの配下にあるクラスを確認しています。',
-            read_class_details: '移動候補のクラス情報を確認しています。'
+            read_hierarchy_index: '関連するクラス階層を確認します。',
+            read_direct_children: '候補の親クラスの配下も見てみます。',
+            read_class_details: '必要なクラス情報を確認します。'
           };
           updateProgressIndicator(`proposal:research:${toolName || 'unknown'}`, stages[toolName] || '移動先の親クラスを確認しています。');
         } else if (type === 'proposal_validation') {
-          updateProgressIndicator('proposal:validate', '親クラスごとの移動案と操作順を確認しています。');
+          updateProgressIndicator('proposal:validate', '提案内容に矛盾がないか確認します。');
         } else if (type === 'proposal_repair') {
-          updateProgressIndicator('proposal:repair', '確認結果をもとに、移動案を整え直しています。');
+          updateProgressIndicator('proposal:repair', '確認結果を反映して案を整えます。');
         }
       }
     });
     const answer = showResult(result);
+    const elapsed = formatElapsedDuration(Date.now() - requestStartedAt);
     finishProgressIndicator(`result:${result?.status || 'unknown'}`, result?.status === 'proposal_review'
-      ? '移動案をチャットに表示しました。'
-      : result?.status === 'responded' ? '回答を表示しました。' : '確認結果を表示しました。');
-    if (result?.status === 'proposal_review') appendProposalMessage(result);
-    else appendMessage('assistant', answer);
+      ? '移動案ができました。プレビューを用意しました。'
+      : result?.status === 'responded' ? '回答をまとめました。' : '確認結果をまとめました。');
+    if (result?.status === 'proposal_review') appendProposalMessage(result, elapsed);
+    else appendMessage('assistant', answer, elapsed);
     if (result?.status === 'needs_clarification') followupQuestions = result.questions;
     if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
       const question = result.pendingInteraction.question;
@@ -505,7 +527,6 @@ async function start() {
   });
   proposalResponseView = createProposalResponseView({
     onPreview: (items) => previewHost.show(items),
-    getClassLabel: (classId) => editorContext.editor.getState().classes.find((item) => item.id === classId)?.label || '',
     onError: (error) => {
       status.textContent = error.message || 'プレビューを開けませんでした。';
       errorReporter.report(error, 'AIチャット プレビュー');
