@@ -2,7 +2,7 @@ import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=2026
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-ignore-unknown-reviews-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-parent-group-proposals-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-render-performance-v2';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-paragraph-display-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';

@@ -185,6 +185,7 @@ window.addEventListener('ai-request-state-change', (event) => {
 });
 
 function applyTreeSubtreeSelection(rootIds, selected) {
+  if (aiSelectionLocked) return;
   const childrenByParent = new Map();
   data.classData.relations.forEach(({ child, parent }) => {
     if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);

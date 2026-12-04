@@ -35,11 +35,15 @@ function requireText(response) {
   return text.trim();
 }
 
-function localizeReferences(response, context) {
+function localizeReferences(response, context, { completeTargetCoverage = false } = {}) {
   const value = JSON.parse(JSON.stringify(response));
   const labelsByOpaqueId = new Map((context.context?.classes || []).map(({ id, label }) => [id, label]));
   const targetReviews = [];
   const unknownTargetReviewIds = [];
+  const outOfSelectionReviewIds = [];
+  const duplicateTargetReviewIds = [];
+  const editableIds = new Set(context.editableIds || []);
+  const seenTargetIds = new Set();
   const localizeText = (text) => typeof text === 'string'
     ? text.replace(/\bC\d+\b/gu, (id) => labelsByOpaqueId.get(id) || id)
     : text;
@@ -51,17 +55,18 @@ function localizeReferences(response, context) {
       unknownTargetReviewIds.push(review.targetId);
       continue;
     }
+    if (!editableIds.has(id)) {
+      outOfSelectionReviewIds.push(review.targetId);
+      continue;
+    }
+    if (seenTargetIds.has(id)) {
+      duplicateTargetReviewIds.push(review.targetId);
+      continue;
+    }
+    seenTargetIds.add(id);
     review.targetId = id;
     review.reason = localizeText(review.reason);
     targetReviews.push(review);
-  }
-  value.targetReviews = targetReviews;
-  if (unknownTargetReviewIds.length) {
-    console.warn('[AI変更案] 参照範囲外の対象判定を除外しました。', {
-      count: unknownTargetReviewIds.length,
-      ids: unknownTargetReviewIds.slice(0, 20),
-      truncated: unknownTargetReviewIds.length > 20
-    });
   }
   for (const proposal of Array.isArray(value.proposals) ? value.proposals : []) {
     if (!proposal || typeof proposal !== 'object') continue;
@@ -87,6 +92,33 @@ function localizeReferences(response, context) {
         }
       }
     }
+  }
+  if (completeTargetCoverage) {
+    const proposedMoveIds = new Set((value.proposals || []).flatMap((proposal) => (proposal.operations || [])
+      .filter((operation) => typeof operation.type === 'string' && operation.type.startsWith('move_') && operation.target?.kind === 'existing_class')
+      .map((operation) => operation.target.classId)));
+    const reviewedIds = new Set(targetReviews.map((review) => review.targetId));
+    for (const id of editableIds) {
+      if (reviewedIds.has(id)) continue;
+      const isProposedMove = proposedMoveIds.has(id);
+      targetReviews.push({
+        targetId: id,
+        disposition: isProposedMove ? 'move' : 'hold',
+        reason: isProposedMove
+          ? '移動操作が提案されているため、移動案として扱います。'
+          : '有効な対象判定が返されなかったため、移動判断を保留します。'
+      });
+    }
+  }
+  value.targetReviews = targetReviews;
+  const omittedReviewCount = unknownTargetReviewIds.length + outOfSelectionReviewIds.length + duplicateTargetReviewIds.length;
+  if (omittedReviewCount) {
+    const preview = [...unknownTargetReviewIds, ...outOfSelectionReviewIds, ...duplicateTargetReviewIds].slice(0, 20);
+    console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', {
+      count: omittedReviewCount,
+      ids: preview,
+      truncated: omittedReviewCount > preview.length
+    });
   }
   return value;
 }
@@ -118,6 +150,46 @@ function agentScopeSummary(snapshot) {
     editableClasses: classes.filter((item) => item.access === 'editable').map(({ id, label, type, parentId }) => ({ id, label, type, ...(parentId ? { parentId } : {}) })),
     referenceDataAvailable: classes.some((item) => item.access === 'reference_only')
   };
+}
+
+function splitLargeParentMoveProposals(items, alternativeGroups, classLabels, threshold = 5) {
+  const alternativeProposalIds = new Set((alternativeGroups || []).flatMap((group) => group.proposalIds || []));
+  const usedIds = new Set(items.map((item) => item.proposal?.id).filter(Boolean));
+  return items.flatMap((item) => {
+    const proposal = item.proposal || {};
+    const operations = item.operations || [];
+    if (alternativeProposalIds.has(proposal.id) || proposal.questions?.length
+      || proposal.conflictGroups?.length || operations.length < threshold
+      || !operations.every((operation) => operation.type === 'moveClass' && operation.destinationId)) return [item];
+
+    const byParent = new Map();
+    operations.forEach((operation, index) => {
+      if (!byParent.has(operation.destinationId)) byParent.set(operation.destinationId, []);
+      byParent.get(operation.destinationId).push({ operation, index });
+    });
+    if (byParent.size < 2 || ![...byParent.values()].some((group) => group.length >= threshold)) return [item];
+
+    return [...byParent.entries()].map(([parentId, group], groupIndex) => {
+      const parentLabel = classLabels.get(parentId) || parentId;
+      const title = `${proposal.title || '移動案'}（${parentLabel}）`;
+      let id = `${proposal.id}__parent_${groupIndex + 1}`;
+      let suffix = groupIndex + 1;
+      while (usedIds.has(id)) id = `${proposal.id}__parent_${++suffix}`;
+      usedIds.add(id);
+      const groupOperations = group.map(({ operation }) => operation);
+      return {
+        ...item,
+        proposal: {
+          ...proposal,
+          id,
+          title,
+          summary: `移動先「${parentLabel}」への変更 ${groupOperations.length}件`,
+          operations: groupOperations
+        },
+        operations: groupOperations
+      };
+    });
+  });
 }
 
 function createReadTools(editorContext, snapshot) {
@@ -272,7 +344,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         validate: async (response) => {
           await onProgress?.({ type: 'proposal_validation', plan });
           const raw = JSON.parse(requireText(response.response));
-          return validateProposalResponse(localizeReferences(raw, snapshot), {
+          const requireTargetCoverage = moveOnlyRequest && !raw.proposals?.some((proposal) => proposal.questions?.length);
+          return validateProposalResponse(localizeReferences(raw, snapshot, { completeTargetCoverage: requireTargetCoverage }), {
             editor: editorContext.editor,
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,
@@ -280,7 +353,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             structureMode,
             targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
             dataVersion: snapshot.dataVersion,
-            requireTargetCoverage: moveOnlyRequest && !raw.proposals?.some((proposal) => proposal.questions?.length)
+            requireTargetCoverage
           });
         }
       });
@@ -306,7 +379,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       return parts.join('\n');
     })();
-    const proposalItems = result.proposals.map((item) => ({
+    const classLabels = new Map(editorContext.editor.getState().classes.map((item) => [item.id, item.label]));
+    const splitProposals = moveOnlyRequest
+      ? splitLargeParentMoveProposals(result.proposals, result.alternativeGroups, classLabels)
+      : result.proposals;
+    const proposalItems = splitProposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
       excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
       operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
