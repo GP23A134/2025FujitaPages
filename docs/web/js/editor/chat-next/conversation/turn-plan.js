@@ -29,6 +29,9 @@ export function validateTurnPlan(plan, conversationState) {
   if (!TURN_DISPOSITIONS.includes(plan.turnDisposition)) errors.push('turnDispositionが不正です。');
   if (!['ready', 'needs_clarification', 'partially_supported', 'unsupported'].includes(plan.status)) errors.push('statusが不正です。');
   if (!['read_only', 'change', 'mixed'].includes(plan.taskType)) errors.push('taskTypeが不正です。');
+  if (!Array.isArray(plan.targetTypes) || plan.targetTypes.length < 1 || plan.targetTypes.length > 3
+    || plan.targetTypes.some((type) => !['top', 'middle', 'class'].includes(type))
+    || new Set(plan.targetTypes).size !== plan.targetTypes.length) errors.push('targetTypesが不正です。');
   if (!isText(plan.summary)) errors.push('summaryが必要です。');
   if (typeof plan.reply !== 'string') errors.push('replyは文字列が必要です。');
   if (plan.progressComments !== undefined && (!isRecord(plan.progressComments)

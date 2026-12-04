@@ -6,6 +6,57 @@ function invoke(dependency, method, input) {
   throw new TypeError(`処理 ${method} が接続されていません。`);
 }
 
+const MOVE_OPERATIONS = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
+
+function applyTargetTypesToSnapshot(snapshot, targetTypes) {
+  if (!snapshot) return snapshot;
+  const allowedTypes = new Set(targetTypes);
+  const selectedIds = [...(snapshot.selectedIds || [])];
+  const selectedIdSet = new Set(selectedIds);
+  const classesByOpaqueId = new Map((snapshot.context?.classes || []).map((item) => [item.id, item]));
+  const editableIds = selectedIds.filter((localId) => {
+    const opaqueId = snapshot.opaqueIdByLocalId?.get(localId);
+    const item = classesByOpaqueId.get(opaqueId);
+    return item && allowedTypes.has(item.type);
+  });
+  const editableIdSet = new Set(editableIds);
+  const editableOpaqueIds = editableIds.map((localId) => snapshot.opaqueIdByLocalId?.get(localId)).filter(Boolean);
+  const context = snapshot.context ? {
+    ...snapshot.context,
+    classes: (snapshot.context.classes || []).map((item) => {
+      const localId = snapshot.localIdByOpaqueId?.get(item.id);
+      return {
+        ...item,
+        access: localId && selectedIdSet.has(localId) && !editableIdSet.has(localId)
+          ? 'reference_only'
+          : selectedIdSet.has(localId) ? 'editable' : item.access
+      };
+    })
+  } : snapshot.context;
+  return {
+    ...snapshot,
+    editableIds,
+    targetTypes: [...targetTypes],
+    editableOpaqueIds,
+    selectedClasses: (snapshot.selectedClasses || []).filter((item) => editableIdSet.has(item.id)),
+    context,
+    scope: snapshot.scope ? { ...snapshot.scope, editableIds } : snapshot.scope
+  };
+}
+
+function applyPlanTargetTypes(uiSnapshot, plan) {
+  if (!uiSnapshot || !Array.isArray(plan?.targetTypes)) return uiSnapshot;
+  const scopeSnapshot = applyTargetTypesToSnapshot(uiSnapshot.scopeSnapshot, plan.targetTypes);
+  const expandedScopeSnapshot = applyTargetTypesToSnapshot(uiSnapshot.expandedScopeSnapshot, plan.targetTypes);
+  return {
+    ...uiSnapshot,
+    selectedIds: scopeSnapshot?.editableIds || uiSnapshot.selectedIds,
+    scopeContext: scopeSnapshot?.context || uiSnapshot.scopeContext,
+    scopeSnapshot,
+    expandedScopeSnapshot
+  };
+}
+
 export function createHandleTurn({
   planTurn,
   getConversationState,
@@ -54,6 +105,27 @@ export function createHandleTurn({
       turnDisposition: conversationState.activeWorkId ? 'continue_work' : 'start_work',
       reply: routedPlan.reply || 'ご依頼を確認し、回答と変更案を用意します。'
     } : routedPlan;
+    const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
+      && mixedRoutedPlan.targetTypes.length > 0
+      && mixedRoutedPlan.targetTypes.length <= 3
+      && mixedRoutedPlan.targetTypes.every((type) => ['top', 'middle', 'class'].includes(type))
+      && new Set(mixedRoutedPlan.targetTypes).size === mixedRoutedPlan.targetTypes.length;
+    const targetTypesPlan = hasValidTargetTypes && ['start_work', 'continue_work'].includes(mixedRoutedPlan?.turnDisposition)
+      && mixedRoutedPlan.changeOperations?.some((operation) => MOVE_OPERATIONS.has(operation))
+      ? mixedRoutedPlan
+      : null;
+    if (targetTypesPlan) {
+      const originalEditableCount = uiSnapshot?.scopeSnapshot?.editableIds?.length || 0;
+      uiSnapshot = applyPlanTargetTypes(uiSnapshot, targetTypesPlan);
+      if (originalEditableCount && !uiSnapshot?.scopeSnapshot?.editableIds?.length) {
+        const names = targetTypesPlan.targetTypes.map((type) => ({ top: '上位', middle: '中間', class: '末端' }[type]));
+        return {
+          status: 'needs_clarification',
+          questions: [`選択範囲に${names.join('・')}クラスがありません。移動対象にする階層のクラスを選択してください。`],
+          plan: targetTypesPlan
+        };
+      }
+    }
     const deniesReorganization = /(?:再編|再設計|組み直し?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|伴わない)/u.test(message);
     const deniesMovement = /(?:移動|移し替え?)(?:は|を|や|も)?(?:しない|行わない|不要|なし(?:で|に)?|せず(?:に)?|含めない)/u.test(message);
     const selectedEditableClasses = (uiSnapshot?.scopeSnapshot?.context?.classes || [])

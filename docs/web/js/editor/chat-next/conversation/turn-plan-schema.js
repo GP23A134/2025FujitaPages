@@ -42,6 +42,7 @@ export const TURN_PLAN_SCHEMA = Object.freeze({
     taskType: { type: 'string', enum: ['read_only', 'change', 'mixed'] },
     structureMode: { type: 'string', enum: ['existing', 'design'] },
     reorganizationStyle: { type: 'string', enum: ['not_applicable', 'undetermined', 'targeted_adjustment', 'rebuild_subclasses'] },
+    targetTypes: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', enum: ['top', 'middle', 'class'] } },
     summary: { type: 'string' },
     reply: { type: 'string' },
     progressComments: progressCommentsSchema,
@@ -78,7 +79,7 @@ export const TURN_PLAN_SCHEMA = Object.freeze({
     unsupportedParts: { type: 'array', items: unsupportedPartSchema }
   },
   required: [
-    'turnDisposition', 'status', 'taskType', 'structureMode', 'reorganizationStyle', 'summary', 'reply', 'progressComments',
+    'turnDisposition', 'status', 'taskType', 'structureMode', 'reorganizationStyle', 'targetTypes', 'summary', 'reply', 'progressComments',
     'executionBrief', 'steps', 'dataNeeds', 'scopeNeeds', 'changeOperations', 'questions', 'unsupportedParts'
   ]
 });

@@ -1,8 +1,8 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-ai-progress-comments-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261204-turn-target-types-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-no-change-evaluation-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261204-turn-target-types-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-preview-legacy-flow-parity-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-mixed-conversation-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
@@ -62,17 +62,6 @@ function serializeProposalCheckpoint(item) {
 
 function countInputCharacters(value) {
   return Array.from(String(value || '')).length;
-}
-
-function requestedMoveTargetTypes(message) {
-  const text = String(message || '').normalize('NFKC');
-  const patterns = [
-    ['class', /末端クラス(?:だけ|のみ)?(?:の(?:移動|移動案|評価)|を(?:移動|評価))/u],
-    ['middle', /中間クラス(?:だけ|のみ)?(?:の(?:移動|移動案|評価)|を(?:移動|評価))/u],
-    ['top', /上位クラス(?:だけ|のみ)?(?:の(?:移動|移動案|評価)|を(?:移動|評価))/u]
-  ];
-  const matches = patterns.filter(([, pattern]) => pattern.test(text)).map(([type]) => type);
-  return matches.length === 1 ? matches : [];
 }
 
 function attachBatchCheckpoint(proposals, workId) {
@@ -269,19 +258,16 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   let followupQuestions = null;
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
-    const targetTypes = requestedMoveTargetTypes(message);
     const scopeSnapshot = editorContext.createSnapshot({
       message,
       referenceHierarchy: false,
-      selectedIds: window.classEditorAI?.selectedIds || [],
-      targetTypes
+      selectedIds: window.classEditorAI?.selectedIds || []
     });
     const expandedScopeSnapshot = referenceHierarchy
       ? editorContext.createSnapshot({
         message,
         referenceHierarchy: true,
         selectedIds: scopeSnapshot.selectedIds,
-        targetTypes,
         additionalReferenceIds: scopeSnapshot.referenceIds
       })
       : null;
@@ -291,17 +277,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     await runtime.repositories.conversation.appendMessage({
       conversationId: conversation.id, role: 'user', text: message, workId: activeWorkId
     });
-    const result = targetTypes.length && !scopeSnapshot.editableIds.length
-      ? {
-        status: 'needs_clarification',
-        questions: [`選択範囲に移動対象となる${targetTypes[0] === 'class' ? '末端' : targetTypes[0] === 'middle' ? '中間' : '上位'}クラスがありません。対象クラスを選択して依頼してください。`]
-      }
-      : await runtime.app.handleTurn({
+    const result = await runtime.app.handleTurn({
         conversationId: conversation.id,
         message,
         signal,
         uiSnapshot: {
-          selectedIds: scopeSnapshot.editableIds,
+          selectedIds: scopeSnapshot.selectedIds,
           referenceParents: fullGraphScope.getAttribute('aria-checked') === 'true',
           referenceIntermediate: fullGraphScope.getAttribute('aria-checked') === 'true',
           scopeContext: scopeSnapshot.context,

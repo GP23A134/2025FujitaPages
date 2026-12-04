@@ -161,6 +161,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         policy: work.policy,
         structureMode,
         reorganizationStyle,
+        targetTypes: plan.targetTypes,
         structureInstructions,
         clarificationHistory: (workContext.clarificationHistory || []).slice(-12).map(({ role, text }) => ({
           role: role === 'assistant' ? 'assistant' : 'user',
