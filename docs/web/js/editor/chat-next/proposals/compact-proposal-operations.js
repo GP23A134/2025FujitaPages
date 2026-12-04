@@ -13,62 +13,75 @@ function existingReference(id) {
 
 export function expandCompactProposalOperations(response, snapshot, allowedOperations = []) {
   if (!response || typeof response !== 'object' || !Array.isArray(response.proposals)) return response;
-  const classTypeById = new Map((snapshot?.context?.classes || []).map((item) => [item.id, item.type]));
+  const existingClassTypes = new Map((snapshot?.context?.classes || []).map((item) => [item.id, item.type]));
   const editableOpaqueIds = (snapshot?.context?.classes || [])
     .filter((item) => item.access === 'editable').map((item) => item.id);
   const isAllowed = (type) => allowedOperations.includes(type);
-  const expand = (tuple) => {
-    if (!Array.isArray(tuple) || tuple.length < 2 || tuple.length > 5
-      || tuple.some((value) => typeof value !== 'string')) {
-      throw new Error('短縮形式の提案操作が不正です。');
-    }
-    const [code, first, second, third, fourth] = tuple;
-    const targetType = classTypeById.get(first);
-    if (code === 'm' && tuple.length === 3) {
-      const type = MOVE_TYPE_BY_CLASS[targetType];
-      if (!type || !isAllowed(type)) throw new Error('短縮形式の移動操作が許可範囲外です。');
-      return { type, target: existingReference(first), newParent: existingReference(second), tempId: null, label: null };
-    }
-    if (code === 'p' && tuple.length === 2 && targetType === 'middle' && isAllowed('promote_middle_class')) {
-      return { type: 'promote_middle_class', target: existingReference(first), newParent: null, tempId: null, label: null };
-    }
-    if (code === 'd' && tuple.length === 2) {
-      const type = DELETE_TYPE_BY_CLASS[targetType];
-      if (!type || !isAllowed(type)) throw new Error('短縮形式の削除操作が許可範囲外です。');
-      return { type, target: existingReference(first), newParent: null, tempId: null, label: null };
-    }
-    if (code === 'a' && tuple.length === 5) {
-      const [, classType, tempId, label, parentId] = tuple;
-      const type = classType === 'top' ? 'add_top_class' : classType === 'middle' ? 'add_middle_class' : '';
-      if (!type || !isAllowed(type) || !tempId || tempId.startsWith('@') || !label
-        || (classType === 'top' ? parentId !== '-' : !parentId || parentId === '-')) {
-        throw new Error('短縮形式の追加操作が不正または許可範囲外です。');
+  const expandProposal = (proposal) => {
+    const classTypeById = new Map(existingClassTypes);
+    const expand = (tuple) => {
+      if (!Array.isArray(tuple) || tuple.length < 2 || tuple.length > 5
+        || tuple.some((value) => typeof value !== 'string')) {
+        throw new Error('短縮形式の提案操作が不正です。');
       }
-      return {
-        type, target: null,
-        newParent: parentId === '-' ? null : existingReference(parentId),
-        tempId, label
-      };
+      const [code, first, second, third, fourth] = tuple;
+      const targetKey = first.startsWith('@') ? first.slice(1) : first;
+      const targetType = classTypeById.get(targetKey);
+      if (code === 'm' && tuple.length === 3) {
+        const type = MOVE_TYPE_BY_CLASS[targetType];
+        if (!type || !isAllowed(type)) throw new Error('短縮形式の移動操作が許可範囲外です。');
+        return { type, target: existingReference(first), newParent: existingReference(second), tempId: null, label: null };
+      }
+      if (code === 'p' && tuple.length === 2 && targetType === 'middle' && isAllowed('promote_middle_class')) {
+        return { type: 'promote_middle_class', target: existingReference(first), newParent: null, tempId: null, label: null };
+      }
+      if (code === 'd' && tuple.length === 2) {
+        const type = DELETE_TYPE_BY_CLASS[targetType];
+        if (!type || !isAllowed(type)) throw new Error('短縮形式の削除操作が許可範囲外です。');
+        return { type, target: existingReference(first), newParent: null, tempId: null, label: null };
+      }
+      if (code === 'a' && tuple.length === 5) {
+        const [, classType, tempId, label, parentId] = tuple;
+        const type = classType === 'top' ? 'add_top_class' : classType === 'middle' ? 'add_middle_class' : '';
+        if (!type || !isAllowed(type) || !tempId || tempId.startsWith('@') || !label
+          || (classType === 'top' ? parentId !== '-' : !parentId || parentId === '-')) {
+          throw new Error('短縮形式の追加操作が不正または許可範囲外です。');
+        }
+        classTypeById.set(tempId, classType);
+        return {
+          type, target: null,
+          newParent: parentId === '-' ? null : existingReference(parentId),
+          tempId, label
+        };
+      }
+      if (code === 'r' && tuple.length === 3) {
+        const type = RENAME_TYPE_BY_CLASS[targetType];
+        if (!type || !isAllowed(type)) throw new Error('短縮形式の名称変更が許可範囲外です。');
+        return { type, target: existingReference(first), newParent: null, tempId: null, label: second };
+      }
+      throw new Error('短縮形式の提案操作コードまたは引数が不正です。');
+    };
+    if (!Array.isArray(proposal?.operations)) return proposal;
+    try {
+      return { ...proposal, operations: proposal.operations.map(expand) };
+    } catch {
+      // Let the regular proposal validator reject this proposal alone.
+      return { ...proposal, operations: [{ type: 'invalid_compact_operation' }] };
     }
-    if (code === 'r' && tuple.length === 3) {
-      const type = RENAME_TYPE_BY_CLASS[targetType];
-      if (!type || !isAllowed(type)) throw new Error('短縮形式の名称変更が許可範囲外です。');
-      return { type, target: existingReference(first), newParent: null, tempId: null, label: second };
-    }
-    throw new Error('短縮形式の提案操作コードまたは引数が不正です。');
   };
-  const proposals = response.proposals.map((proposal) => ({
-    ...proposal,
-    operations: Array.isArray(proposal?.operations) ? proposal.operations.map(expand) : proposal?.operations
-  }));
+  const proposals = response.proposals.map(expandProposal);
   const moves = new Map();
-  proposals.forEach((proposal) => (proposal.operations || []).forEach((operation) => {
-    if (operation.type.startsWith('move_') && operation.target?.kind === 'existing_class') {
-      moves.set(operation.target.classId, {
-        targetId: operation.target.classId, disposition: 'move', reason: ''
-      });
-    }
-  }));
+  proposals.forEach((proposal) => {
+    if (!Array.isArray(proposal?.operations)) return;
+    proposal.operations.forEach((operation) => {
+      if (typeof operation?.type === 'string' && operation.type.startsWith('move_')
+        && operation.target?.kind === 'existing_class') {
+        moves.set(operation.target.classId, {
+          targetId: operation.target.classId, disposition: 'move', reason: ''
+        });
+      }
+    });
+  });
   const reviews = [...moves.values()];
   const compactReviews = response.targetReviews;
   if (!compactReviews || typeof compactReviews !== 'object' || Array.isArray(compactReviews)

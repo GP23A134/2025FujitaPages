@@ -5,7 +5,7 @@ import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=2
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261204-staged-reorganization-v4';
-import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v1';
+import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261204-request-size-guard-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
@@ -642,7 +642,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
         excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
         operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
-        baseDataHash: work.scope?.dataVersion || '', candidate: item.candidate
+        baseDataHash: item.baseDataHash || work.scope?.dataVersion || '', candidate: item.candidate
       })),
       alternativeGroups, blocked, scopeRequests: scopeRequestList
     };
