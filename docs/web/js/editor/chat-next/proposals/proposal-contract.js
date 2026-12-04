@@ -337,6 +337,10 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
         errors.push({ proposalId: null, reason: `保留対象「${review.targetId}」に理由がありません。` });
         continue;
       }
+      if (review.disposition === 'unchanged' && !nonempty(review.reason)) {
+        errors.push({ proposalId: null, reason: `現在の配置を維持する対象「${review.targetId}」に判断根拠がありません。` });
+        continue;
+      }
       reviewByTargetId.set(review.targetId, review);
     }
     const proposedMoveIds = new Set(validated.flatMap(({ proposal }) => proposal.operations

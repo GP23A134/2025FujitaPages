@@ -128,7 +128,7 @@ test('accepts complete move, unchanged, and hold dispositions that match proposa
     alternativeGroups: [],
     targetReviews: [
       { targetId: 'class-1', disposition: 'move', reason: '' },
-      { targetId: 'class-2', disposition: 'unchanged', reason: '' },
+      { targetId: 'class-2', disposition: 'unchanged', reason: '現在の分類先が適切' },
       { targetId: 'class-3', disposition: 'hold', reason: '用途を特定できない' }
     ]
   }, {
