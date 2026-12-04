@@ -13,6 +13,7 @@ import { formatProposalResponse } from './ui/proposal-review/proposal-response-t
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
+const progressModeButtons = [...document.querySelectorAll('[data-progress-mode]')];
 const keyInput = $('#ai-api-key');
 const modelSelect = $('#ai-model');
 const maxOutputTokensInput = $('#ai-max-output-tokens');
@@ -37,6 +38,8 @@ let busy = false;
 let activeController = null;
 let activeRequestText = '';
 let activeProgressMessages = null;
+let progressDisplayMode = 'bubble';
+let processingStatusText = '';
 let editorContext;
 let capabilities;
 let previewHost;
@@ -128,10 +131,28 @@ function updateProgressIndicator(stageId, text) {
   messages.scrollTop = messages.scrollHeight;
 }
 
+function renderProcessingStatus() {
+  status.textContent = processingStatusText;
+  status.classList.toggle('is-loading', Boolean(processingStatusText) && progressDisplayMode === 'loading');
+  status.classList.toggle('is-progress-bubble', Boolean(processingStatusText) && progressDisplayMode === 'bubble');
+}
+
 function finishProgressIndicator(stageId = '', text = '') {
   if (stageId && text) updateProgressIndicator(stageId, text);
+  if (!stageId) {
+    processingStatusText = '';
+    status.textContent = '';
+    status.classList.remove('is-loading');
+    status.classList.remove('is-progress-bubble');
+  }
   activeProgressMessages = null;
 }
+
+progressModeButtons.forEach((button) => button.addEventListener('click', () => {
+  progressDisplayMode = button.dataset.progressMode === 'loading' ? 'loading' : 'bubble';
+  progressModeButtons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+  renderProcessingStatus();
+}));
 
 function appendProposalMessage(result, elapsed = '') {
   const article = document.createElement('article');
@@ -196,6 +217,7 @@ function cancelRequest() {
   finishProgressIndicator('cancelled', '処理を中止しました。');
   status.textContent = '処理を中止しました。依頼文を入力欄に戻しました。';
   status.classList.remove('is-loading');
+  status.classList.remove('is-progress-bubble');
 }
 
 async function sendMessage(message, { showUserMessage = true } = {}) {
@@ -220,7 +242,10 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   busy = true;
   status.classList.remove('is-error');
   status.classList.remove('is-loading');
+  status.classList.remove('is-progress-bubble');
   status.textContent = '';
+  processingStatusText = '処理中です…';
+  renderProcessingStatus();
   composer.clearInput();
   if (showUserMessage) appendMessage('user', message);
   activeProgressMessages = new Set();
@@ -318,6 +343,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       finishProgressIndicator();
       status.textContent = error?.message || 'AIへの送信に失敗しました。';
       status.classList.remove('is-loading');
+      status.classList.remove('is-progress-bubble');
       status.classList.add('is-error');
       errorReporter.report(error, 'AIチャット 送信');
     }
@@ -418,6 +444,23 @@ async function start() {
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
         return { status: 'stale', message: '作業中に編集データが変わったため、確認回答を反映できません。最新状態で依頼し直してください。' };
+      }
+      const requestsAnotherDestination = /(?:別|ほか|他)の既存クラスを移動先にしたい/u.test(message);
+      const namesKnownClass = (scopeSnapshot.context?.classes || []).some((item) =>
+        typeof item.label === 'string' && item.label.trim().length > 0 && message.includes(item.label.trim()))
+        || /\bC\d+\b/u.test(message);
+      if (requestsAnotherDestination && !namesKnownClass) {
+        const pendingInteraction = {
+          id: work.pendingInteraction?.id || conversationState.pendingInteraction?.id || 'move-destination',
+          question: '移動先にしたい既存クラス名を教えてください。',
+          options: []
+        };
+        const saved = await runtime.repositories.work.update({
+          id: conversationState.activeWorkId,
+          patch: { status: 'awaiting_user', pendingInteraction }
+        });
+        if (!saved) throw new Error('移動先の確認を保存できませんでした。');
+        return { status: 'awaiting_user', pendingInteraction, workId: conversationState.activeWorkId, plan };
       }
       const expandedScopeSnapshot = scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null;
       const executablePlan = {

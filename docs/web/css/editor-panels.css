@@ -335,6 +335,14 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-assistant-panel[hidden] { display: none; }
 .ai-chat-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .ai-chat-header > strong { color: #334155; font-size: 0.95rem; }
+.ai-chat-progress-label { color: #64748b; font-size: 0.76rem; font-weight: 650; }
+.ai-progress-mode-toggle { display: inline-flex; flex: 0 0 auto; gap: 0.15rem; padding: 0.15rem; border: 1px solid #cbd5e1; border-radius: 999px; background: #f8fafc; }
+.ai-progress-mode-toggle button { min-height: 1.75rem; padding: 0.2rem 0.55rem; border: 0; border-radius: 999px; color: #64748b; background: transparent; font: inherit; font-size: 0.7rem; cursor: pointer; }
+.ai-progress-mode-toggle button[aria-pressed="true"] { color: #075985; background: #e0f2fe; font-weight: 700; }
+.ai-progress-mode-toggle button:focus-visible { outline: 2px solid #0284c7; outline-offset: 2px; }
+.ai-progress-message { align-self: flex-start; max-width: 92%; padding: 0.45rem 0.65rem; border: 1px solid #dbeafe; border-radius: 12px; color: #475569; background: #f8fbff; font-size: 0.82rem; }
+.ai-progress-message .ai-message-body { margin-top: 0; }
+.ai-status.is-progress-bubble { align-self: flex-start; padding: 0.35rem 0.65rem; border: 1px solid #dbeafe; border-radius: 999px; color: #475569; background: #f8fbff; font-size: 0.78rem; }
 .ai-response-mode-toggle { flex: 0 0 auto; padding: 0.3rem 0.65rem; border: 1px solid #94a3b8; border-radius: 999px; color: #334155; background: #fff; font: inherit; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
 .ai-response-mode-toggle:hover { background: #f1f5f9; }
 .ai-response-mode-toggle.is-proposal-mode { border-color: #0369a1; color: #075985; background: #f0f9ff; }
