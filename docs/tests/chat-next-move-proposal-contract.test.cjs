@@ -123,6 +123,24 @@ test('failed executions release work refs for checkpoint retries; completion and
     conversationId: 'conversation-1', workId: 'work-3', dataFingerprint: 'fingerprint-3'
   }).reason, 'unknown_or_reused');
 
+  const staleRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-4', dataFingerprint: 'fingerprint-4' });
+  const staleLease = registry.begin(staleRef, {
+    conversationId: 'conversation-1', workId: 'work-4', dataFingerprint: 'fingerprint-4'
+  });
+  assert.equal(staleLease.finish('stale'), true);
+  assert.equal(registry.begin(staleRef, {
+    conversationId: 'conversation-1', workId: 'work-4', dataFingerprint: 'fingerprint-4'
+  }).reason, 'unknown_or_reused');
+
+  const budgetRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-5', dataFingerprint: 'fingerprint-5' });
+  const budgetLease = registry.begin(budgetRef, {
+    conversationId: 'conversation-1', workId: 'work-5', dataFingerprint: 'fingerprint-5'
+  });
+  assert.equal(budgetLease.finish('budget_exceeded'), true);
+  assert.equal(registry.begin(budgetRef, {
+    conversationId: 'conversation-1', workId: 'work-5', dataFingerprint: 'fingerprint-5'
+  }).reason, 'unknown_or_reused');
+
   const expiring = contract.createMoveToolWorkRefRegistry({
     tabSessionId: 'tab-a', createId: () => 'opaque-2', now: () => now, ttlMs: 10
   });
@@ -131,6 +149,26 @@ test('failed executions release work refs for checkpoint retries; completion and
   assert.equal(expiring.begin(expiredRef, {
     conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
   }).reason, 'expired');
+});
+
+test('invalidates a retryable work ref after the configured retry limit', () => {
+  let nextId = 0;
+  const registry = contract.createMoveToolWorkRefRegistry({
+    tabSessionId: 'tab-retry-limit', createId: () => `retry-${++nextId}`, maxRetries: 1
+  });
+  const workRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-limit', dataFingerprint: 'fp-limit' });
+  const firstAttempt = registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-limit', dataFingerprint: 'fp-limit'
+  });
+  assert.equal(firstAttempt.finish('page_failed'), true);
+  const oneRetry = registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-limit', dataFingerprint: 'fp-limit'
+  });
+  assert.equal(oneRetry.valid, true);
+  assert.equal(oneRetry.finish('network_error'), true);
+  assert.equal(registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-limit', dataFingerprint: 'fp-limit'
+  }).reason, 'unknown_or_reused');
 });
 
 test('result contract distinguishes terminal states and never completes with unprocessed targets', () => {
