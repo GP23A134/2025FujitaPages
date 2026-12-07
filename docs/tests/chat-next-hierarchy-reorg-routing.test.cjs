@@ -151,7 +151,7 @@ test('reorganization planning enables middle class additions when classification
   assert.match(plannerPrompt, /新しい分類を一つ追加するだけならexistingの追加操作/u);
 });
 
-test('asks before a bounded rebuild and keeps its design plan for execution', async () => {
+test('starts a rebuild without preflight confirmation and keeps its design plan', async () => {
   const plan = {
     turnDisposition: 'start_work', status: 'ready', taskType: 'change',
     structureMode: 'existing', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'],
@@ -162,48 +162,47 @@ test('asks before a bounded rebuild and keeps its design plan for execution', as
     executionBrief: { objective: '選択範囲の分類を再編する', successCriteria: [], expectedResult: '変更案' }
   };
   let received;
+  let awaitUserCalls = 0;
   const handle = createHandleTurn({
     planTurn: async () => plan,
     getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
     authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
     createWorkContext: async () => ({ scope: { editableIds: ['class-1'] }, scopeSnapshot: { editableIds: ['class-1'] } }),
     workCoordinator: {
-      startWork: async () => { throw new Error('must wait for confirmation'); },
-      awaitUser: async (input) => { received = input; return { id: 'reorg-preflight' }; }
+      startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
+      awaitUser: async () => { awaitUserCalls += 1; throw new Error('reorganization must not request preflight confirmation'); }
     }
   });
 
   const result = await handle({ conversationId: 'conversation-1', message: '選択範囲を再編して', uiSnapshot: null });
-  assert.equal(result.status, 'awaiting_user');
-  assert.equal(received.pendingInteraction.id, 'reorganization-preflight');
-  assert.match(received.pendingInteraction.question, /対象は1件/u);
-  assert.match(received.pendingInteraction.question, /合計約2回/u);
+  assert.equal(result.status, 'proposal_review');
   assert.equal(received.plan.structureMode, 'design');
   assert.deepEqual(received.plan.requestedOperations, ['move_target_class', 'add_middle_class']);
   assert.deepEqual(received.plan.effectiveOperations, ['move_target_class', 'add_middle_class']);
+  assert.equal(awaitUserCalls, 0);
 });
 
-test('allows reorganization scopes above 100 targets and estimates the required pages', async () => {
+test('starts an uncapped reorganization scope without a page-count confirmation', async () => {
   const plan = {
     ...mutationPlan(['move_target_class']), structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
     changeOperations: ['move_target_class'], status: 'ready'
   };
-  let workSaved = false;
+  let received;
+  let awaitUserCalls = 0;
   const handle = createHandleTurn({
     planTurn: async () => plan,
     getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
     authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
     createWorkContext: async () => ({ scope: { editableIds: Array.from({ length: 101 }, (_, i) => `c-${i}`) } }),
     workCoordinator: {
-      startWork: async () => { workSaved = true; },
-      awaitUser: async () => { workSaved = true; return { id: 'reorg-preflight' }; }
+      startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
+      awaitUser: async () => { awaitUserCalls += 1; throw new Error('reorganization must not request preflight confirmation'); }
     }
   });
   const result = await handle({ conversationId: 'conversation-1', message: '再編して' });
-  assert.equal(result.status, 'awaiting_user');
-  assert.match(result.pendingInteraction.question, /対象は101件/u);
-  assert.match(result.pendingInteraction.question, /個別判定2ページの合計約3回/u);
-  assert.equal(workSaved, true);
+  assert.equal(result.status, 'proposal_review');
+  assert.equal(received.workContext.scope.editableIds.length, 101);
+  assert.equal(awaitUserCalls, 0);
 });
 
 function mutationPlan(changeOperations) {

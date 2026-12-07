@@ -62,14 +62,14 @@ test('large move selections run in bounded units, retain all target reviews, and
     aiCalls += 1;
     const request = JSON.parse(input[1].content);
     const targets = request.scope.editableClasses;
-    const parentOpaqueId = request.scope.editableClasses.length ? request.scope.editableClasses[0].parentId : null;
+    const parentOpaqueId = request.scope.editableClasses.length ? request.scope.editableClasses[0][3] : null;
     const payload = {
       message: '各対象を既存の親へまとめる案です。',
       structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: targets.length ? [{
         id: 'move-group', title: '移動案', summary: '既存の親へ移動', reason: '構成を整理',
         uncertainties: [], questions: [],
-        operations: targets.map((item) => ['m', item.id, parentOpaqueId])
+        operations: targets.map(([id]) => ['m', id, parentOpaqueId])
       }] : [],
       alternativeGroups: [],
       targetReviews: { unchangedIds: [], holds: [] }
@@ -148,12 +148,12 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
       error.code = 'request_too_large';
       throw error;
     }
-    const target = targets[0];
-    const destinationId = request.fixedReorganizationStructure.categories[0].classId;
+    const [targetId] = targets[0];
+    const destinationId = request.fixedReorganizationStructure.categories[0][1];
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
-      proposals: [{ id: `move-${target.id}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
-        operations: [['m', target.id, destinationId]] }], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
+      proposals: [{ id: `move-${targetId}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
+        operations: [['m', targetId, destinationId]] }], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
     }) }] }] } };
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {

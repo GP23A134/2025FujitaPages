@@ -200,8 +200,9 @@ test('selected change tool executes proposal preparation and returns it without 
   assert.equal(proposalCalls, 1);
 });
 
-test('the same generic change tool reaches the existing uncapped reorganization preflight', async () => {
-  let pending;
+test('the same generic change tool starts an uncapped reorganization without preflight confirmation', async () => {
+  let started;
+  let awaitUserCalls = 0;
   const plan = {
     ...makeMovePlan(),
     structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
@@ -220,18 +221,20 @@ test('the same generic change tool reaches the existing uncapped reorganization 
     authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
     createWorkContext: async ({ plan: executablePlan }) => ({
       scopeSnapshot: { editableIds: Array.from({ length: 166 }, (_, index) => `class-${index}`) },
+      scope: { editableIds: Array.from({ length: 166 }, (_, index) => `class-${index}`) },
       allowed: executablePlan.effectiveOperations
     }),
     workCoordinator: {
-      awaitUser: async (input) => { pending = input; return { id: 'reorg-preflight-work' }; }
+      startWork: async (input) => { started = input; return { status: 'proposal_review' }; },
+      awaitUser: async () => { awaitUserCalls += 1; throw new Error('reorganization must not request preflight confirmation'); }
     }
   });
   const result = await handle({
     conversationId: 'conversation-tool-reorg',
     message: '選択範囲の分類を作り直す'
   });
-  assert.equal(result.status, 'awaiting_user');
-  assert.match(pending.pendingInteraction.question, /166件/u);
-  assert.match(pending.pendingInteraction.question, /約3回/u);
-  assert.equal(pending.plan.structureMode, 'design');
+  assert.equal(result.status, 'proposal_review');
+  assert.equal(started.plan.structureMode, 'design');
+  assert.equal(started.workContext.scopeSnapshot.editableIds.length, 166);
+  assert.equal(awaitUserCalls, 0);
 });

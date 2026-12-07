@@ -66,29 +66,30 @@ test('enabled adapter calls the existing engine and adds only a bounded, class-f
   }
 });
 
-test('adapter leaves design and mixed-operation work on legacy, and asks before oversized work', async () => {
+test('adapter leaves design and mixed-operation work on legacy, and routes scopes over 20 through the move tool', async () => {
   let calls = 0;
   let issuedIds = 0;
   const adapter = createMoveProposalAdapter({
     enabled: true, tabSessionId: 'tab-1', createId: () => `id-${++issuedIds}`,
-    buildProposal: async () => { calls += 1; return { status: 'proposal_review' }; }
+    buildProposal: async (value) => {
+      calls += 1;
+      return {
+        status: 'proposal_review',
+        targetReviews: (value.workContext?.scopeSnapshot?.editableIds || []).map((targetId) => ({ targetId, disposition: 'unchanged' }))
+      };
+    }
   });
   await adapter.build({ ...input, plan: { ...input.plan, structureMode: 'design' } });
   await adapter.build({ ...input, plan: { ...input.plan, requestedOperations: ['move_target_class', 'rename_class'] } });
-  const oversized = await adapter.build({
+  const largerScopeIds = Array.from({ length: 21 }, (_, index) => `id-${index}`);
+  const largerScope = await adapter.build({
     ...input,
-    workContext: { scopeSnapshot: { editableIds: Array.from({ length: 21 }, (_, index) => `id-${index}`), fingerprint: 'fingerprint-1' } }
+    workContext: { scopeSnapshot: { editableIds: largerScopeIds, fingerprint: 'fingerprint-1' } }
   });
-  assert.equal(oversized.status, 'awaiting_user');
-  assert.deepEqual(oversized.pendingInteraction.options, ['従来経路で続行', 'キャンセルして範囲を選び直す']);
-  assert.equal(issuedIds, 0, 'the oversized confirmation is returned before any workRef is issued');
-  assert.equal(calls, 2);
-  const continued = await adapter.build({
-    ...input,
-    message: '従来経路で続行',
-    workContext: { scopeSnapshot: { editableIds: Array.from({ length: 21 }, (_, index) => `id-${index}`), fingerprint: 'fingerprint-1' } }
-  });
-  assert.equal(continued.status, 'proposal_review');
+  assert.equal(largerScope.status, 'proposal_review');
+  assert.equal(largerScope.toolSummary.counts.targets, 21);
+  assert.equal(largerScope.toolSummary.counts.unchanged, 21);
+  assert.equal(issuedIds, 1, 'the move tool issues a work ref for a scope over 20');
   assert.equal(calls, 3);
 });
 
@@ -173,7 +174,7 @@ test('work coordinator persists a retry question and resumes the same work with 
   assert.equal(issuedIds, 1);
 });
 
-test('legacy continuation keeps the saved target scope and authorized move operation', async () => {
+test('a scope over 20 is sent through the move adapter with its saved scope and authorization', async () => {
   let savedWork = null;
   let issuedIds = 0;
   let delegatedInput = null;
@@ -193,7 +194,10 @@ test('legacy continuation keeps the saved target scope and authorized move opera
     enabled: true, tabSessionId: 'tab-large', createId: () => `large-ref-${++issuedIds}`,
     buildProposal: async (value) => {
       delegatedInput = value;
-      return { status: 'proposal_review', message: 'legacy proposal', proposals: [] };
+      return {
+        status: 'proposal_review', message: 'proposal', proposals: [],
+        targetReviews: (value.workContext.scopeSnapshot.editableIds || []).map((targetId) => ({ targetId, disposition: 'unchanged' }))
+      };
     }
   });
   const coordinator = createWorkCoordinator({ workRepository, buildProposal: adapter.build });
@@ -203,21 +207,16 @@ test('legacy continuation keeps the saved target scope and authorized move opera
   };
   const scopeSnapshot = { editableIds: targets, fingerprint: 'large-fingerprint' };
   const context = { scope: { editableIds: targets, dataVersion: 'v-large' }, scopeSnapshot };
-  const confirmation = await coordinator.startWork({
+  const result = await coordinator.startWork({
     conversationId: 'conversation-1', message: '対象を移動', plan, workContext: context
-  });
-  assert.equal(confirmation.status, 'awaiting_user');
-  assert.equal(issuedIds, 0);
-  const result = await coordinator.continueWork({
-    conversationId: 'conversation-1', workId: confirmation.workId,
-    message: '従来経路で続行', plan, workContext: context
   });
   assert.equal(result.status, 'proposal_review');
   assert.deepEqual(delegatedInput.work.scope.editableIds, targets);
   assert.deepEqual(delegatedInput.work.requestedOperations, ['move_target_class']);
   assert.deepEqual(delegatedInput.work.effectiveOperations, ['move_target_class']);
   assert.deepEqual(delegatedInput.workContext.scopeSnapshot.editableIds, targets);
-  assert.equal(issuedIds, 0);
+  assert.equal(result.toolSummary.counts.targets, targets.length);
+  assert.equal(issuedIds, 1);
 });
 
 test('retry stops on fingerprint change and cannot exceed the configured attempt limit', async () => {

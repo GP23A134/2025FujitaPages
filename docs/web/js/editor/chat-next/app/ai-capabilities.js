@@ -306,7 +306,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
 
   async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false, structureInstructionsOverride = null }) {
     const unitStartedAt = Date.now();
-    const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0 };
+    const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
     let snapshot;
     try { snapshot = createAgentSnapshot(editorContext, workContext.scopeSnapshot, workContext.expandedScopeSnapshot); }
@@ -390,6 +390,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           if (attempt > 0) requestMetrics.retries += 1;
           requestMetrics.requestBytes += requestBytes;
           requestMetrics.largestRequestBytes = Math.max(requestMetrics.largestRequestBytes, requestBytes);
+        },
+        onRequestUsage: ({ usage }) => {
+          if (Number.isSafeInteger(usage?.total_tokens)
+            || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) requestMetrics.usageReportedCalls += 1;
+          requestMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
+          requestMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
+          requestMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens)
+            ? usage.total_tokens
+            : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
+              + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
         },
         onProgress: async ({ type, toolName, result: toolResult }) => {
           if (type === 'tool_call') {
@@ -648,7 +658,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     if (structureMode === 'design') {
       const classes = editorContext.editor.getState().classes;
       const totalMetrics = {
-        apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, elapsedMs: 0, validationExclusionCount: 0
+        apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0,
+        inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0,
+        elapsedMs: 0, validationExclusionCount: 0
       };
       const addMetrics = (metrics) => {
         if (!metrics) return;
@@ -656,6 +668,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         totalMetrics.retries += metrics.retries || 0;
         totalMetrics.requestBytes += metrics.requestBytes || 0;
         totalMetrics.largestRequestBytes = Math.max(totalMetrics.largestRequestBytes, metrics.largestRequestBytes || 0);
+        totalMetrics.inputTokens += metrics.inputTokens || 0;
+        totalMetrics.outputTokens += metrics.outputTokens || 0;
+        totalMetrics.totalTokens += metrics.totalTokens || 0;
+        totalMetrics.usageReportedCalls += metrics.usageReportedCalls || 0;
         totalMetrics.elapsedMs += metrics.elapsedMs || 0;
         totalMetrics.validationExclusionCount += metrics.validationExclusionCount || 0;
       };
@@ -742,7 +758,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return { status: 'failed', message: '全体構造案の入力を自動縮小してもサイズ上限を超えます。選択範囲を分けて再依頼してください。', metrics: totalMetrics };
         }
         let rawPlan;
-        const structureMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0 };
+        const structureMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
         let structureError = null;
         while (selectedInput) {
           if (selectedInput.profileIndex > 0) {
@@ -758,6 +774,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 if (attempt > 0) structureMetrics.retries += 1;
                 structureMetrics.requestBytes += requestBytes;
                 structureMetrics.largestRequestBytes = Math.max(structureMetrics.largestRequestBytes, requestBytes);
+              },
+              onRequestUsage: ({ usage }) => {
+                if (Number.isSafeInteger(usage?.total_tokens)
+                  || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) structureMetrics.usageReportedCalls += 1;
+                structureMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
+                structureMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
+                structureMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens)
+                  ? usage.total_tokens
+                  : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
+                    + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
               }
             });
             rawPlan = JSON.parse(requireText(response));
@@ -885,6 +911,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             }
           });
           addMetrics(result.metrics);
+          await onProgress?.({
+            type: 'interim_report',
+            text: `再編ページ${page.id}が完了しました（${page.targetIds.length}件、累計AI呼び出し${totalMetrics.apiCalls}回、使用トークン${totalMetrics.usageReportedCalls ? totalMetrics.totalTokens : '不明'}）。`
+          });
           if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
             return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ評価中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
           }
@@ -1142,6 +1172,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const scopeRequests = new Map();
     const messages = [];
     let completedUnits = 0;
+    const batchProgressMetrics = { apiCalls: 0, totalTokens: 0, usageReportedCalls: 0, completedUnits: 0 };
     const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
 
     const processBatch = async (batchIds, index, unitLabel) => {
@@ -1193,6 +1224,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (unitResult?.status === 'failed') {
         return { failed: true, reason: unitResult.message || '詳細不明', targetIds: batchIds, unitLabel, metrics: unitResult.metrics || null };
       }
+      batchProgressMetrics.completedUnits += 1;
+      batchProgressMetrics.apiCalls += unitResult.metrics?.apiCalls || 0;
+      batchProgressMetrics.totalTokens += unitResult.metrics?.totalTokens || 0;
+      batchProgressMetrics.usageReportedCalls += unitResult.metrics?.usageReportedCalls || 0;
+      await onProgress?.({
+        type: 'interim_report',
+        text: `分割判定の処理単位${unitLabel}が完了しました（完了${batchProgressMetrics.completedUnits}単位、累計AI呼び出し${batchProgressMetrics.apiCalls}回、使用トークン${batchProgressMetrics.usageReportedCalls ? batchProgressMetrics.totalTokens : '不明'}）。`
+      });
       const proposalIdMap = new Map();
       const unitPrefix = `unit_${unitLabel.replaceAll('.', '_')}_`;
       const unitProposals = (unitResult.proposals || []).map((item) => {
@@ -1261,10 +1300,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       summary.retries += metrics.retries || 0;
       summary.requestBytes += metrics.requestBytes || 0;
       summary.largestRequestBytes = Math.max(summary.largestRequestBytes, metrics.largestRequestBytes || 0);
+      summary.inputTokens += metrics.inputTokens || 0;
+      summary.outputTokens += metrics.outputTokens || 0;
+      summary.totalTokens += metrics.totalTokens || 0;
+      summary.usageReportedCalls += metrics.usageReportedCalls || 0;
       summary.elapsedMs += metrics.elapsedMs || 0;
       summary.validationExclusionCount += metrics.validationExclusionCount || 0;
       return summary;
-    }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, elapsedMs: 0, validationExclusionCount: 0 });
+    }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, elapsedMs: 0, validationExclusionCount: 0 });
     const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
     targetReviews.forEach((review) => {
       if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1;

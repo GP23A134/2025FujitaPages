@@ -38,3 +38,25 @@ test('classifies provider context-length errors as splittable request-size failu
     return true;
   });
 });
+
+test('reports token usage to both global and per-request observers', async () => {
+  const reported = [];
+  const usage = { input_tokens: 123, output_tokens: 45, total_tokens: 168 };
+  const client = createOpenAIClient({
+    onUsage: (item) => reported.push(['global', item]),
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ usage })
+    })
+  });
+
+  await client.request({
+    apiKey: 'key', model: 'model', input: [],
+    onRequestUsage: (item) => reported.push(['request', item])
+  });
+
+  assert.deepEqual(reported, [
+    ['global', { model: 'model', usage }],
+    ['request', { model: 'model', usage }]
+  ]);
+});

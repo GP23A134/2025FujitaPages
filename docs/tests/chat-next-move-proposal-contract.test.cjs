@@ -38,13 +38,12 @@ test('limits purpose to audit text and derives move authorization only from app 
   assert.deepEqual(forbiddenOperation.choices, ['continue_legacy', 'cancel']);
   assert.equal('invocation' in forbiddenOperation, false);
 
-  const oversizedScope = contract.validateMoveToolInvocation({
+  const largeScope = contract.validateMoveToolInvocation({
     input: { purpose: '移動する', constraintKind: 'existing_only' },
-    executionContext: appContext({ targetCount: contract.MAX_MOVE_TOOL_TARGETS + 1 })
+    executionContext: appContext({ targetCount: 1059 })
   });
-  assert.equal(oversizedScope.status, 'confirmation_required');
-  assert.equal(oversizedScope.reasonCode, 'scope_requires_legacy_flow');
-  assert.deepEqual(oversizedScope.choices, ['continue_legacy', 'narrow_scope', 'cancel']);
+  assert.equal(largeScope.status, 'ready');
+  assert.equal(largeScope.invocation.executionContext.targetCount, 1059);
 });
 
 test('requires a supported constraint and a bounded purpose', () => {
