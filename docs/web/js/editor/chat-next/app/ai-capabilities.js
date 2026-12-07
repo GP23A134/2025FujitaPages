@@ -155,6 +155,68 @@ function agentScopeSummary(snapshot) {
   };
 }
 
+function reorganizationStructureSummary(snapshot) {
+  const classes = snapshot?.context?.classes || [];
+  const byId = new Map(classes.map((item) => [item.id, item]));
+  const groups = new Map();
+  let exampleCount = 0;
+  const targets = classes.filter((item) => item.access === 'editable')
+    .sort((left, right) => left.id.localeCompare(right.id));
+  for (const target of targets) {
+    let current = target;
+    let middle = null;
+    let top = null;
+    const visited = new Set();
+    while (current && !visited.has(current.id)) {
+      visited.add(current.id);
+      if (!middle && current.type === 'middle') middle = current;
+      if (current.type === 'top') { top = current; break; }
+      current = current.parentId ? byId.get(current.parentId) : null;
+    }
+    const key = middle?.id || top?.id || `type:${target.type}`;
+    if (!groups.has(key)) groups.set(key, {
+      oldMiddleId: middle?.id || null,
+      oldMiddleLabel: middle?.label || null,
+      topId: top?.id || null,
+      topLabel: top?.label || null,
+      targetCount: 0,
+      examples: []
+    });
+    const group = groups.get(key);
+    group.targetCount += 1;
+    if (exampleCount < 500 && group.examples.length < 24) {
+      group.examples.push({ id: target.id, type: target.type, label: String(target.label || '').slice(0, 160) });
+      exampleCount += 1;
+    }
+  }
+  const summarizedGroups = [...groups.values()];
+  return {
+    referenceHierarchy: snapshot?.context?.referenceHierarchy === true,
+    editableCount: targets.length,
+    oldMiddleCount: new Set(summarizedGroups.map((group) => group.oldMiddleId).filter(Boolean)).size,
+    groups: summarizedGroups.slice(0, 100),
+    omittedGroupCount: Math.max(0, summarizedGroups.length - 100),
+    exampleLimit: 500
+  };
+}
+
+function presentStructurePlanForSnapshot(plan, snapshot) {
+  if (!plan || !snapshot) return plan;
+  const opaque = (id) => snapshot.opaqueIdByLocalId?.get(id) || null;
+  return {
+    version: plan.version,
+    rationale: plan.rationale || '',
+    additions: (plan.additions || []).map((item) => ({
+      temporaryId: item.temporaryId,
+      label: item.label,
+      parentId: opaque(item.parentId),
+      classType: item.classType,
+      description: item.description || ''
+    })),
+    excludedOldMiddleIds: (plan.excludedOldMiddleIds || []).map(opaque).filter(Boolean)
+  };
+}
+
 function createReadTools(editorContext, snapshot) {
   const scopedTools = createScopedClassTools({ editorContext, snapshot });
   return scopedTools;
@@ -200,7 +262,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
   }
 
-  async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false }) {
+  async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false, structureInstructionsOverride = null }) {
     const unitStartedAt = Date.now();
     const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0 };
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
@@ -227,11 +289,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const moveOperationTypes = ['move_target_class', 'move_middle_class', 'move_top_class'];
     const moveOnlyRequest = plan.effectiveOperations.length > 0
       && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
-    const structureInstructions = structureMode === 'design'
+    const fixedStructureInstructions = workContext.reorganizationStructurePlan
+      ? `再編の移動判定段階です。全体構造案は既に確定しており、今回のバッチも必ず同じ構造案を使います。fixedReorganizationStructure.additionsに記載された新設中間クラスだけを新規分類先として使い、descriptionを分類基準として参照してください。追加操作を出す場合はtemporaryId・label・parentIdを完全一致させてください。記載のないクラスを新設・改名・削除して構造案を変更してはいけません。excludedOldMiddleIdsにある旧中間クラスは参考情報としてのみ扱い、移動先に指定してはいけません。各対象を移動・現状維持・保留に判定し、移動案の移動先は固定済み構造案または許可範囲内の既存クラスにしてください。`
+      : null;
+    const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。UIでは構造提案を先に表示し、移動提案はその構造提案に依存する状態で続けます。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
-        : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`;
+        : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`);
     const proposalInput = [
       { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}` },
       { role: 'user', content: JSON.stringify({
@@ -243,13 +308,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         targetTypes: plan.targetTypes,
         structureInstructions,
         ...(workContext.reorganizationFeedback ? { reorganizationFeedback: workContext.reorganizationFeedback } : {}),
+        ...(workContext.reorganizationStructurePlan ? { fixedReorganizationStructure: presentStructurePlanForSnapshot(workContext.reorganizationStructurePlan, snapshot) } : {}),
+        ...(workContext.reorganizationStructureSummaryOnly ? { overallReorganizationSummary: reorganizationStructureSummary(snapshot) } : {}),
         clarificationHistory: (workContext.clarificationHistory || []).slice(-6).map(({ role, text }) => ({
           role: role === 'assistant' ? 'assistant' : 'user',
           text: String(text || '').slice(0, 600)
         })),
         ...((message || '').trim() && (message || '').trim() !== work.objective ? { latestUserResponse: message.trim() } : {}),
         operationTypes: plan.effectiveOperations,
-        scope: agentScopeSummary(snapshot)
+        scope: workContext.reorganizationStructureSummaryOnly
+          ? { referenceHierarchy: snapshot?.context?.referenceHierarchy === true, editableCount: snapshot?.editableIds?.length || 0 }
+          : agentScopeSummary(snapshot)
       }) }
     ];
     const reportedResearchMilestones = new Set();
@@ -322,7 +391,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
             && !raw.proposals?.some((proposal) => proposal.questions?.length);
           const expanded = expandCompactProposalOperations(raw, snapshot, plan.effectiveOperations);
-          return validateProposalResponse(localizeReferences(expanded, snapshot), {
+          const validated = validateProposalResponse(localizeReferences(expanded, snapshot), {
             editor: editorContext.editor,
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,
@@ -332,6 +401,25 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             dataVersion: snapshot.dataVersion,
             requireTargetCoverage
           });
+          const fixedStructure = workContext.reorganizationStructurePlan;
+          if (fixedStructure) {
+            const plannedAdditions = new Map((fixedStructure.additions || []).map((item) => [item.temporaryId,
+              JSON.stringify({ classType: item.classType, label: item.label, parentId: item.parentId || null })]));
+            for (const item of validated.proposals) {
+              const additions = item.operations.filter((operation) => operation.type === 'addClass');
+              for (const addition of additions) {
+                if (!plannedAdditions.has(addition.temporaryId)
+                  || plannedAdditions.get(addition.temporaryId) !== JSON.stringify({
+                    classType: addition.classType, label: addition.label, parentId: addition.parentId || null
+                  })) throw new Error('確定済みの再編構造案にないクラス追加、または異なる追加内容が含まれています。');
+              }
+              const excluded = new Set(fixedStructure.excludedOldMiddleIds || []);
+              if (item.operations.some((operation) => operation.type === 'moveClass' && excluded.has(operation.destinationId))) {
+                throw new Error('旧中間クラスは再編の移動先にできません。確定済み構造案の移動先を使用してください。');
+              }
+            }
+          }
+          return validated;
         }
       });
     } catch (error) {
@@ -504,7 +592,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const references = (fullSnapshot?.referenceIds || []).filter((id) => !targetIdSet.has(id))
         .sort((left, right) => String(left).localeCompare(String(right)));
       const scopeSignature = JSON.stringify({
-        version: 'paged-reorganization-v1',
+        version: 'fixed-structure-paged-reorganization-v2',
         sourceFingerprint: fullSnapshot?.fingerprint || '',
         targetIds: orderedTargetIds,
         referenceIds: references,
@@ -513,9 +601,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         pageSize
       });
       const savedPages = work.checkpoint?.pagedReorganization;
+      const savedStructure = savedPages?.structurePlan;
+      const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v1' });
+      const canReuseStructure = savedStructure?.version === 'fixed-reorganization-structure-v1'
+        && savedStructure?.sourceFingerprint === fullSnapshot?.fingerprint
+        && savedStructure?.structureSignature === structureSignature
+        && Array.isArray(savedStructure.additions)
+        && Array.isArray(savedStructure.excludedOldMiddleIds);
+      let fixedStructurePlan = canReuseStructure ? savedStructure : null;
       const canResume = savedPages?.sourceFingerprint === fullSnapshot?.fingerprint
         && savedPages?.scopeSignature === scopeSignature
-        && savedPages?.version === 'paged-reorganization-v1'
+        && savedPages?.version === 'fixed-structure-paged-reorganization-v2'
+        && canReuseStructure
         && savedPages?.pageSize === pageSize
         && Array.isArray(savedPages.pages)
         && savedPages.pages.flatMap((page) => page.targetIds || [])
@@ -526,6 +623,62 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const pageResultMap = new Map(pages.filter((page) => page.status === 'completed' && page.result)
         .map((page) => [page.id, page.result]));
       let revisionCount = canResume ? Math.min(savedPages.revisionCount || 0, MAX_REORGANIZATION_REVISIONS) : 0;
+      if (!fixedStructurePlan) {
+        const classById = new Map(classes.map((item) => [item.id, item]));
+        const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
+        const excludedOldMiddleIds = new Set();
+        for (const targetId of orderedTargetIds) {
+          let currentId = targetId;
+          const visited = new Set();
+          while (currentId && !visited.has(currentId)) {
+            visited.add(currentId);
+            if (classById.get(currentId)?.type === 'middle') excludedOldMiddleIds.add(currentId);
+            currentId = parentByChild.get(currentId);
+          }
+        }
+        await onProgress?.({ type: 'interim_report', text: `再編対象${orderedTargetIds.length}件の要約から、共通の新しい中間構造案を作成しています。` });
+        const structurePlanResult = await buildProposalInUnit({
+          work,
+          plan: { ...plan, effectiveOperations: ['add_middle_class'] },
+          message,
+          signal,
+          onProgress,
+          includeTargetReviewSummary: false,
+          deferDesignStaging: true,
+          structureInstructionsOverride: '再編対象全体のクラス名・現在の親・階層の要約を見て、必要な新しい中間クラスだけを設計してください。移動操作、改名、削除は提案しません。新しい中間クラスが不要なら空の提案を返します。旧中間クラスは参考情報であり、新しい分類先にはしません。',
+          workContext: { ...workContext, reorganizationStructurePlan: null, reorganizationStructureSummaryOnly: true }
+        });
+        addMetrics(structurePlanResult.metrics);
+        if (!['proposal_review', 'completed'].includes(structurePlanResult.status)) {
+          return { ...structurePlanResult, metrics: totalMetrics };
+        }
+        if (structurePlanResult.structureAssessment?.needsRevision) {
+          return {
+            status: 'awaiting_user',
+            message: structurePlanResult.structureAssessment.reason || '全体構造案を確定できませんでした。分類方針を追加してください。',
+            pendingInteraction: { question: '全体構造案を確定できませんでした。分類方針を追加してください。', options: [] },
+            metrics: totalMetrics
+          };
+        }
+        const additions = (structurePlanResult.proposals || []).flatMap((item) => (item.operations || [])
+          .filter((operation) => operation.type === 'addClass' && operation.classType === 'middle')
+          .map(({ temporaryId, label, parentId, classType }) => ({
+            temporaryId, label, parentId, classType,
+            description: [item.proposal?.summary, item.proposal?.reason].filter(Boolean).join(' — ').slice(0, 600)
+          })));
+        const structureKeys = additions.map((item) => JSON.stringify([item.classType, item.label.normalize('NFKC').trim().toLocaleLowerCase(), item.parentId]));
+        if (new Set(additions.map((item) => item.temporaryId)).size !== additions.length
+          || new Set(structureKeys).size !== structureKeys.length) {
+          return { status: 'failed', message: '全体構造案に重複する仮IDまたは同一の追加クラスが含まれています。', metrics: totalMetrics };
+        }
+        fixedStructurePlan = {
+          version: 'fixed-reorganization-structure-v1', structureSignature,
+          sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
+          excludedOldMiddleIds: [...excludedOldMiddleIds].sort(),
+          rationale: String(structurePlanResult.message || '').slice(0, 1200), additions
+        };
+      }
+      const structureParentIds = fixedStructurePlan.additions.map((item) => item.parentId).filter(Boolean);
       const persistPageState = async (stage) => {
         await onCheckpoint?.({
           stage,
@@ -535,12 +688,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             (result.targetReviews || []).some((review) => review.targetId === id))),
           dataVersion: work.scope?.dataVersion || '',
           pagedReorganization: {
-            version: 'paged-reorganization-v1', scopeSignature,
+            version: 'fixed-structure-paged-reorganization-v2', scopeSignature,
             sourceFingerprint: fullSnapshot?.fingerprint || '', pageSize, revisionCount,
+            structurePlan: fixedStructurePlan,
             pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
           }
         });
       };
+      await persistPageState('reorganization_structure_completed');
       const runPage = async (page, feedback = null) => {
         if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
         if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
@@ -549,7 +704,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
         const pageSnapshot = editorContext.createSnapshot({
           message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,
-          targetTypes: fullSnapshot.targetTypes, additionalReferenceIds: references
+          targetTypes: fullSnapshot.targetTypes, additionalReferenceIds: [...new Set([...references, ...structureParentIds])]
         });
         if (pageSnapshot.fingerprint !== fullSnapshot.fingerprint) {
           return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
@@ -560,6 +715,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             work, plan, message, signal, onProgress, includeTargetReviewSummary: false, deferDesignStaging: true,
             workContext: {
               ...workContext,
+              reorganizationStructurePlan: fixedStructurePlan,
               ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
               scopeSnapshot: pageSnapshot,
               expandedScopeSnapshot: referenceHierarchy ? pageSnapshot : null
@@ -620,7 +776,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return {
             status: 'failed', message: `再編ページ${failedPage.id}の評価に失敗したため、全体案を作成できません。${failedPage.error}`,
             targetReviews: partialReviews,
-            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'paged-reorganization-v1', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, pages } },
+            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v2', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, pages } },
             metrics: totalMetrics
           };
         }
@@ -663,7 +819,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (pageFailure) return {
           status: 'failed', message: `構造見直し中に影響ページの評価が失敗しました。${pageFailure.error?.message || ''}`,
           targetReviews: [...pageResultMap.values()].flatMap((result) => result.targetReviews || []),
-          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '' }, metrics: totalMetrics
+          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v2', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, pages } }, metrics: totalMetrics
         };
         revisionCount += 1;
         pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
@@ -726,7 +882,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           revisionReason: '',
           affectedTargetIds: [],
           categorySummary: combined.categorySummary,
-          pageSummaries: combined.pageSummaries
+          pageSummaries: combined.pageSummaries,
+          fixedStructurePlan
       };
       const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
       combined.targetReviews.forEach((review) => { if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1; });
@@ -754,7 +911,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         blocked: combined.blocked,
         scopeRequests: combined.scopeRequests,
         structurePlan,
-        checkpoint: { stage: finalProposals.length ? 'proposal_review' : 'completed_no_changes', cursor: orderedTargetIds.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'paged-reorganization-v1', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, pages } },
+        checkpoint: { stage: finalProposals.length ? 'proposal_review' : 'completed_no_changes', cursor: orderedTargetIds.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v2', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, pages } },
         metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
       };
     }
