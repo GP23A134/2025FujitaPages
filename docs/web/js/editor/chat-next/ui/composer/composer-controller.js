@@ -76,7 +76,7 @@ export function createComposerController({
     examplePrompts.clear();
     visibleExamples.forEach((example) => {
       if (!example?.id || !example?.title || !example?.prompt) return;
-      const category = example.category || 'その他';
+      const category = example.category || '';
       if (!groups.has(category)) groups.set(category, []);
       groups.get(category).push(example);
       examplePrompts.set(example.id, example.prompt);
@@ -85,10 +85,12 @@ export function createComposerController({
     groups.forEach((items, category) => {
       const group = document.createElement('div');
       group.className = 'ai-prompt-example-group';
-      const label = document.createElement('span');
-      label.className = 'ai-prompt-example-category';
-      label.textContent = category;
-      group.append(label);
+      if (category) {
+        const label = document.createElement('span');
+        label.className = 'ai-prompt-example-category';
+        label.textContent = category;
+        group.append(label);
+      }
       items.forEach((item) => {
         const button = document.createElement('button');
         button.type = 'button';
