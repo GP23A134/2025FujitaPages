@@ -438,17 +438,6 @@ export function createHandleTurn({
       ?? workContext?.expandedScopeSnapshot?.editableIds?.length
       ?? workContext?.scope?.editableIds?.length
       ?? 0;
-    if (isReorganization && reorganizationTargetCount > TARGET_BATCH_SIZE) {
-      return {
-        status: 'needs_clarification',
-        questions: [{
-          id: 'reorganization-scope-limit',
-          text: `再編は一度に${TARGET_BATCH_SIZE}件までです。現在の対象は${reorganizationTargetCount}件です。対象を${TARGET_BATCH_SIZE}件以内に絞ってから依頼してください。`,
-          options: []
-        }],
-        plan: executablePlan
-      };
-    }
     if (isReorganization) {
       const pageCount = Math.ceil(reorganizationTargetCount / TARGET_BATCH_SIZE);
       const estimatedCalls = 1 + pageCount;

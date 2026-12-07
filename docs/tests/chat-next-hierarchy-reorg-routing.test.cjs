@@ -182,7 +182,7 @@ test('asks before a bounded rebuild and keeps its design plan for execution', as
   assert.deepEqual(received.plan.effectiveOperations, ['move_target_class', 'add_middle_class']);
 });
 
-test('blocks reorganization scopes above the 100-target limit before saving work', async () => {
+test('allows reorganization scopes above 100 targets and estimates the required pages', async () => {
   const plan = {
     ...mutationPlan(['move_target_class']), structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
     changeOperations: ['move_target_class'], status: 'ready'
@@ -195,14 +195,14 @@ test('blocks reorganization scopes above the 100-target limit before saving work
     createWorkContext: async () => ({ scope: { editableIds: Array.from({ length: 101 }, (_, i) => `c-${i}`) } }),
     workCoordinator: {
       startWork: async () => { workSaved = true; },
-      awaitUser: async () => { workSaved = true; }
+      awaitUser: async () => { workSaved = true; return { id: 'reorg-preflight' }; }
     }
   });
   const result = await handle({ conversationId: 'conversation-1', message: '再編して' });
-  assert.equal(result.status, 'needs_clarification');
-  assert.match(result.questions[0].text, /100件まで/u);
-  assert.match(result.questions[0].text, /101件/u);
-  assert.equal(workSaved, false);
+  assert.equal(result.status, 'awaiting_user');
+  assert.match(result.pendingInteraction.question, /対象は101件/u);
+  assert.match(result.pendingInteraction.question, /個別判定2ページの合計約3回/u);
+  assert.equal(workSaved, true);
 });
 
 function mutationPlan(changeOperations) {
