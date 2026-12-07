@@ -437,14 +437,17 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-heading { margin: 0; color: #0f2942; font-size: 1.08rem; line-height: 1.3; }
 .ai-structure-plan-count { flex: 0 0 auto; padding: 0.25rem 0.55rem; border: 1px solid #bfdbfe; border-radius: 999px; color: #075985; background: #eff8ff; font-size: 0.75rem; font-weight: 700; }
 .ai-structure-plan-intro { margin: 0; color: #64748b; font-size: 0.82rem; line-height: 1.5; }
-.ai-structure-plan-list { display: grid; gap: 0.5rem; max-height: 24rem; overflow-y: auto; margin: 0; padding: 0 0.15rem 0 0; list-style: none; scrollbar-color: #cbd5e1 transparent; }
-.ai-structure-plan-item { display: grid; gap: 0.45rem; min-width: 0; padding: 0.7rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 11px; background: rgba(255, 255, 255, 0.92); }
+.ai-structure-plan-tree { display: grid; gap: 0.55rem; max-height: 24rem; overflow-y: auto; margin: 0; padding: 0 0.15rem 0 0; list-style: none; scrollbar-color: #cbd5e1 transparent; }
+.ai-structure-plan-node { display: grid; min-width: 0; }
+.ai-structure-plan-node-content { display: grid; gap: 0.4rem; min-width: 0; padding: 0.65rem 0.75rem; border: 1px solid #cfe2e4; border-left: 3px solid #0f766e; border-radius: 10px; background: #f4faf9; }
+.ai-structure-plan-children { display: grid; gap: 0.45rem; margin: 0.4rem 0 0 0.85rem; padding: 0.45rem 0 0.1rem 0.85rem; border-left: 2px solid #9ac8c7; list-style: none; }
+.ai-structure-plan-children > .ai-structure-plan-node > .ai-structure-plan-node-content { border-left-color: #3b82a0; background: #f6f8fc; }
 .ai-structure-plan-item-header { display: flex; min-width: 0; align-items: center; gap: 0.5rem; }
-.ai-structure-plan-index { display: grid; width: 1.6rem; height: 1.6rem; flex: 0 0 auto; place-items: center; border-radius: 7px; color: #475569; background: #f1f5f9; font-size: 0.68rem; font-variant-numeric: tabular-nums; font-weight: 750; }
 .ai-structure-plan-name { min-width: 0; flex: 1 1 auto; color: #1e293b; font-size: 0.9rem; overflow-wrap: anywhere; }
 .ai-structure-plan-kind { flex: 0 0 auto; padding: 0.17rem 0.45rem; border-radius: 999px; color: #475569; background: #f1f5f9; font-size: 0.65rem; font-weight: 700; }
 .ai-structure-plan-kind.is-new { color: #047857; background: #ecfdf5; }
-.ai-structure-plan-details { display: grid; gap: 0.28rem; padding-left: 2.1rem; }
+.ai-structure-plan-child-count { flex: 0 0 auto; margin-left: auto; color: #64748b; font-size: 0.72rem; }
+.ai-structure-plan-details { display: grid; gap: 0.28rem; }
 .ai-structure-plan-details p { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 0.45rem; margin: 0; color: #475569; font-size: 0.77rem; line-height: 1.45; overflow-wrap: anywhere; }
 .ai-structure-plan-detail-label { color: #94a3b8; font-size: 0.7rem; font-weight: 650; }
 .ai-structure-plan-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4rem; padding-top: 0.25rem; border-top: 1px solid #e8eef5; }
@@ -454,7 +457,7 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-actions .ai-structure-plan-approve:hover { border-color: #075985; background: #075985; }
 .ai-structure-plan-actions .ai-structure-plan-cancel { margin-right: auto; border-color: transparent; color: #64748b; }
 .ai-structure-plan-actions .ai-structure-plan-cancel:hover { border-color: #fecaca; color: #b91c1c; background: #fff7f7; }
-@media (max-width: 520px) { .ai-structure-plan-message { padding: 0.75rem; border-radius: 12px; } .ai-structure-plan-details { padding-left: 0; } }
+@media (max-width: 520px) { .ai-structure-plan-message { padding: 0.75rem; border-radius: 12px; } .ai-structure-plan-children { margin-left: 0.45rem; padding-left: 0.5rem; } .ai-structure-plan-details p { grid-template-columns: 4.5rem minmax(0, 1fr); } }
 .ai-inference-suggestions { display: grid; gap: 0.5rem; padding: 0.65rem 0.75rem; border: 1px solid #c4b5fd; border-left: 4px solid #8b5cf6; border-radius: 8px; background: #f5f3ff; }
 .ai-inference-suggestions .ai-message-heading { margin: 0; color: #5b21b6; }
 .ai-inference-suggestions ul, .ai-inference-suggestions ol { display: grid; gap: 0.35rem; margin: 0; padding-left: 1.25rem; }

@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-nested-middle-structure-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-reorganization-structure-tree-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -262,6 +262,18 @@ async function appendAssistantMessage(text, elapsed = '') {
 
 function appendReorganizationStructureCard(result, elapsed = '') {
   const items = result?.pendingInteraction?.structureItems || [];
+  const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
+  const childrenByKey = new Map();
+  const roots = [];
+  for (const item of items) {
+    const parent = item?.parentKey && itemByKey.has(item.parentKey) ? item.parentKey : null;
+    if (!parent) {
+      roots.push(item);
+      continue;
+    }
+    if (!childrenByKey.has(parent)) childrenByKey.set(parent, []);
+    childrenByKey.get(parent).push(item);
+  }
   const article = document.createElement('article');
   article.className = 'ai-message ai-structure-plan-message';
   article.setAttribute('aria-label', '再編後の中間クラス案');
@@ -281,45 +293,49 @@ function appendReorganizationStructureCard(result, elapsed = '') {
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = '分類先の名前・親・基準を確認してください。直したい点はチャットの入力欄に直接書けます。';
-  const list = document.createElement('ol');
-  list.className = 'ai-structure-plan-list';
-  list.setAttribute('aria-label', '中間クラス一覧');
-  items.forEach((item, index) => {
+  intro.textContent = '中間クラスの親子関係と分類基準を確認してください。直したい点はチャットの入力欄に直接書けます。';
+  const list = document.createElement('ul');
+  list.className = 'ai-structure-plan-tree';
+  list.setAttribute('aria-label', '中間クラスの構造');
+  const buildTreeNode = (item) => {
     const card = document.createElement('li');
-    card.className = 'ai-structure-plan-item';
+    card.className = 'ai-structure-plan-node';
     const itemHeader = document.createElement('div');
     itemHeader.className = 'ai-structure-plan-item-header';
-    const number = document.createElement('span');
-    number.className = 'ai-structure-plan-index';
-    number.textContent = String(index + 1).padStart(2, '0');
     const name = document.createElement('strong');
     name.className = 'ai-structure-plan-name';
     name.textContent = item.label || '名称未設定';
     const kind = document.createElement('span');
     kind.className = `ai-structure-plan-kind${item.kind === '新設' ? ' is-new' : ''}`;
     kind.textContent = item.kind || '分類先';
-    itemHeader.append(number, name, kind);
+    const children = childrenByKey.get(item.key) || [];
+    const childCount = document.createElement('span');
+    childCount.className = 'ai-structure-plan-child-count';
+    childCount.textContent = children.length ? `下位 ${children.length}件` : '';
+    itemHeader.append(name, kind, childCount);
     const details = document.createElement('div');
     details.className = 'ai-structure-plan-details';
-    const parent = document.createElement('p');
-    const parentLabel = document.createElement('span');
-    parentLabel.className = 'ai-structure-plan-detail-label';
-    parentLabel.textContent = '親';
-    const parentValue = document.createElement('span');
-    parentValue.textContent = item.parentLabel || '未指定';
-    parent.append(parentLabel, parentValue);
     const criteria = document.createElement('p');
     const criteriaLabel = document.createElement('span');
     criteriaLabel.className = 'ai-structure-plan-detail-label';
-    criteriaLabel.textContent = '分類の目安';
+    criteriaLabel.textContent = '分類基準';
     const criteriaValue = document.createElement('span');
     criteriaValue.textContent = item.criteria || '記載なし';
     criteria.append(criteriaLabel, criteriaValue);
-    details.append(parent, criteria);
-    card.append(itemHeader, details);
-    list.append(card);
-  });
+    details.append(criteria);
+    const content = document.createElement('div');
+    content.className = 'ai-structure-plan-node-content';
+    content.append(itemHeader, details);
+    card.append(content);
+    if (children.length) {
+      const childList = document.createElement('ul');
+      childList.className = 'ai-structure-plan-children';
+      children.forEach((child) => childList.append(buildTreeNode(child)));
+      card.append(childList);
+    }
+    return card;
+  };
+  roots.forEach((root) => list.append(buildTreeNode(root)));
   const actions = document.createElement('div');
   actions.className = 'ai-structure-plan-actions';
   const editButton = document.createElement('button');

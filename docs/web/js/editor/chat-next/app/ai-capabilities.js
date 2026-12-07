@@ -918,6 +918,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ? Math.min(config.maxOutputTokens, 8000) : 8000;
         const structureMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
         let structureError = null;
+        let emptyStructureRetries = 0;
         while (selectedInput) {
           if (selectedInput.profileIndex > 0) {
             await onProgress?.({ type: 'structure_input_shrink' });
@@ -944,7 +945,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                     + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
               }
             });
-            rawPlan = JSON.parse(requireText(response));
+            const parsedPlan = JSON.parse(requireText(response));
+            if ((!Array.isArray(parsedPlan?.categories) || parsedPlan.categories.length === 0)
+              && emptyStructureRetries < 1) {
+              emptyStructureRetries += 1;
+              selectedInput = {
+                ...selectedInput,
+                input: [
+                  ...selectedInput.input,
+                  { role: 'user', content: '前回の応答ではcategoriesが空でした。対象全体を分類できる中間クラスを少なくとも1件含め、親から子の順に構造案を返してください。' }
+                ]
+              };
+              continue;
+            }
+            rawPlan = parsedPlan;
             structureError = null;
             break;
           } catch (error) {
@@ -1023,11 +1037,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }
           categories.push(category);
         }
-        if (!categories.length && excludedOldMiddleIds.size) {
+        if (!categories.length) {
           return {
             status: 'awaiting_user',
-            message: '新しい中間クラスの構造案を確定できませんでした。',
-            pendingInteraction: { question: '再編対象を分類する新しい中間クラスの方針を指定してください。', options: [] },
+            message: '中間クラスを含む構造案を作成できませんでした。再編したい分類先や分類の軸を入力してください。',
+            pendingInteraction: {
+              id: 'reorganization-structure-empty',
+              question: '再編対象を分類する中間クラスの方針を指定してください。',
+              options: []
+            },
             metrics: totalMetrics
           };
         }
@@ -1075,17 +1093,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             checkpoint: work.checkpoint, metrics: totalMetrics
           };
         } else {
-          const classById = new Map(classes.map((item) => [item.id, item]));
           const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
-          const categoryByTempId = new Map(fixedStructurePlan.categories
-            .filter((category) => category.kind === 'new_middle').map((category) => [category.tempId, category]));
+          const structureNodeKey = (category) => category.kind === 'new_middle'
+            ? `new:${category.tempId}` : `existing:${category.classId}`;
+          const categoryKeyByParentId = new Map(fixedStructurePlan.categories.flatMap((category) => [
+            [category.id, structureNodeKey(category)],
+            ...(category.kind === 'new_middle' ? [[category.tempId, structureNodeKey(category)]] : [[category.classId, structureNodeKey(category)]])
+          ]));
           const structureItems = fixedStructurePlan.categories.map((category) => {
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
-            const parentLabel = parentId ? classById.get(parentId)?.label || categoryByTempId.get(parentId)?.label : '未指定';
             return {
+              key: structureNodeKey(category),
+              parentKey: categoryKeyByParentId.get(parentId) || null,
               label: category.label,
               kind: category.kind === 'new_middle' ? '新設' : '既存',
-              parentLabel,
               criteria: category.criteria
             };
           });
