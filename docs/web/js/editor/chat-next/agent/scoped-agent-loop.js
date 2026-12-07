@@ -11,8 +11,11 @@ function callSignature(call, args) {
   return `${call.name}:${JSON.stringify(args, Object.keys(args).sort())}`;
 }
 
-function callOutput(call, result) {
-  return { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) };
+function compactRecord(item) {
+  if (!item || typeof item.id !== 'string') return null;
+  return Object.fromEntries(['id', 'label', 'type', 'access', 'parentId', 'descendantTargetCount']
+    .filter((key) => item[key] !== undefined)
+    .map((key) => [key, item[key]]));
 }
 
 export async function runScopedAgentLoop({
@@ -30,7 +33,15 @@ export async function runScopedAgentLoop({
   signal,
   onProgress
 }) {
-  let requestInput = [...input];
+  const baseInput = [...input];
+  const retrievedClasses = new Map();
+  const retrievals = [];
+  const composeInput = () => retrievals.length
+    ? [...baseInput, { role: 'user', content: `取得済みデータ（JSON）:\n${JSON.stringify({
+      classes: [...retrievedClasses.values()], retrievals
+    })}` }]
+    : [...baseInput];
+  let requestInput = composeInput();
   let toolRounds = 0;
   let forceFinal = !allowTools;
   const seenCalls = new Set();
@@ -53,7 +64,6 @@ export async function runScopedAgentLoop({
     }
 
     toolRounds += 1;
-    const outputs = [];
     let madeProgress = false;
     for (const call of calls) {
       await onProgress?.({ type: 'tool_call', toolName: call.name });
@@ -62,24 +72,42 @@ export async function runScopedAgentLoop({
         args = parseArguments(call);
         const signature = callSignature(call, args);
         if (seenCalls.has(signature)) {
-          outputs.push(callOutput(call, { ok: false, code: 'repeated_call', message: '同じ読み取り要求はすでに実行済みで、新しい情報は得られません。取得済み情報から回答してください。' }));
+          retrievals.push({ tool: call.name, arguments: args, ok: false, code: 'repeated_call', message: '同じ読み取り要求はすでに実行済みです。' });
           continue;
         }
         seenCalls.add(signature);
         const result = await executeTool(call.name, args, { signal });
         await onProgress?.({ type: 'tool_result', toolName: call.name, result });
-        outputs.push(callOutput(call, result));
         const records = [
           ...(Array.isArray(result?.items) ? result.items : []),
           ...(Array.isArray(result?.classes) ? result.classes : [])
-        ];
-        let discovered = false;
+        ].map(compactRecord).filter(Boolean);
+        const itemIds = [];
+        let addedRecord = false;
         for (const record of records) {
-          if (typeof record?.id !== 'string' || seenDataIds.has(record.id)) continue;
-          seenDataIds.add(record.id);
-          discovered = true;
+          const previous = retrievedClasses.get(record.id);
+          retrievedClasses.set(record.id, previous ? { ...previous, ...record } : record);
+          itemIds.push(record.id);
+          if (!seenDataIds.has(record.id)) {
+            seenDataIds.add(record.id);
+            addedRecord = true;
+          }
         }
-        madeProgress ||= discovered;
+        const retrieval = {
+          tool: call.name,
+          arguments: args,
+          ok: result?.ok !== false,
+          itemIds: [...new Set(itemIds)]
+        };
+        for (const key of ['totalAvailable', 'totalCount', 'nextCursor', 'parentId']) {
+          if (result?.[key] !== undefined) retrieval[key] = result[key];
+        }
+        if (result?.ok === false) {
+          retrieval.code = result.code || 'tool_error';
+          retrieval.message = String(result.message || '読み取りに失敗しました。').slice(0, 300);
+        }
+        retrievals.push(retrieval);
+        madeProgress ||= addedRecord;
         if (result?.code === 'stale_scope') {
           const error = new Error(result.message || '調査対象のデータが変わりました。');
           error.code = 'stale_scope';
@@ -87,10 +115,16 @@ export async function runScopedAgentLoop({
         }
       } catch (error) {
         if (error?.name === 'AbortError' || error?.code === 'stale_scope') throw error;
-        outputs.push(callOutput(call, { ok: false, code: error?.code || 'tool_error', message: error?.message || '読み取りツールを実行できませんでした。' }));
+        retrievals.push({
+          tool: call.name,
+          arguments: args || null,
+          ok: false,
+          code: error?.code || 'tool_error',
+          message: String(error?.message || '読み取りツールを実行できませんでした。').slice(0, 300)
+        });
       }
     }
     if (!madeProgress) forceFinal = true;
-    requestInput = [...requestInput, ...outputItems(response), ...outputs];
+    requestInput = composeInput();
   }
 }

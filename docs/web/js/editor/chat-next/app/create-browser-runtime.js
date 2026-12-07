@@ -2,11 +2,11 @@ import { createOpenAIClient } from '../adapters/ai/openai-client.js?v=20261204-r
 import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore } from '../adapters/storage/browser-key-value-store.js';
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261203-session-persistence-v1';
-import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-structure-iteration-v1';
+import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-paged-reorganization-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
-import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-structure-iteration-v1';
-import { createChatApplication } from './bootstrap.js?v=20261207-structure-iteration-v1';
+import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-paged-reorganization-v1';
+import { createChatApplication } from './bootstrap.js?v=20261207-paged-reorganization-v1';
 
 export function createBrowserChatRuntime({
   getApiKey,

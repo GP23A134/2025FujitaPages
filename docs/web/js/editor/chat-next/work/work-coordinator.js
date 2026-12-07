@@ -70,8 +70,18 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       updatedAt: now()
     } });
     if (!started) throw new Error('作業状態を開始状態として保存できませんでした。');
+    const persistCheckpoint = async (checkpoint) => {
+      const nextCheckpoint = { ...(work.checkpoint || {}), ...(checkpoint || {}) };
+      const saved = await workRepository.update({ id: work.id, patch: { checkpoint: nextCheckpoint, updatedAt: now() } });
+      if (!saved) {
+        const error = new Error('ページ処理のチェックポイントを保存できませんでした。作業を安全に続行できません。');
+        error.code = 'CHECKPOINT_PERSISTENCE_FAILED';
+        throw error;
+      }
+      work.checkpoint = nextCheckpoint;
+    };
     try {
-      const result = await buildProposal({ work, ...input });
+      const result = await buildProposal({ work, ...input, onCheckpoint: persistCheckpoint });
       if (!result || typeof result !== 'object') throw new Error('提案作成機能から有効な結果が返りませんでした。');
       if (result?.status === 'applied') throw new Error('提案作成処理から実データ適用結果が返されました。適用はプレビューUIの明示操作に限定します。');
       const status = result.status === 'needs_clarification' || result.status === 'scope_blocked'

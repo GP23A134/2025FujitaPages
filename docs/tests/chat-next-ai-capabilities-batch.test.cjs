@@ -8,7 +8,8 @@ function load(relativePath, names, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/export async function /g, 'async function ')
-    .replace(/export function /g, 'function ');
+    .replace(/export function /g, 'function ')
+    .replace(/export const /g, 'const ');
   return new Function(...Object.keys(dependencies), `${source}\nreturn { ${names.join(', ')} };`)(...Object.values(dependencies));
 }
 
@@ -19,6 +20,13 @@ const { connectAlternativeGroups } = load('proposals/alternative-groups.js', ['c
 const { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } = load('proposals/proposal-batching.js', ['groupValidatedMovesByParent', 'mapBatchesConcurrent', 'splitTargetIds']);
 const { generateProposalWithSingleRepair } = load('proposals/generate-with-repair.js', ['generateProposalWithSingleRepair']);
 const { expandCompactProposalOperations } = load('proposals/compact-proposal-operations.js', ['expandCompactProposalOperations']);
+const { stageDesignProposals } = load('proposals/staged-reorganization.js', ['stageDesignProposals']);
+const { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } = load('proposals/paged-reorganization.js', [
+  'createReorganizationPages', 'mergeReorganizationPageResults', 'summarizeReorganizationPage', 'verifyPageCoverage'
+]);
+const { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } = load('proposals/reorganization-loop.js', [
+  'createReorganizationFeedback', 'getReorganizationSignature', 'MAX_REORGANIZATION_REVISIONS'
+]);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
@@ -92,4 +100,70 @@ test('large move selections run in bounded units, retain all target reviews, and
   assert.equal(result.proposals.length, 2);
   assert.deepEqual(result.proposals.map((item) => item.proposal.operations.length), [100, 42]);
   assert.equal(result.proposals[0].proposal.title, '移動案（既存の親） 1');
+});
+
+test('design reorganization splits oversized pages, stores checkpoints, and verifies all targets', async () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '既存の親' },
+    { id: 'class-a', type: 'class', label: '対象A' },
+    { id: 'class-b', type: 'class', label: '対象B' }
+  ];
+  const relations = classes.slice(1).map((item) => ({ child: item.id, parent: 'middle-1' }));
+  const fingerprint = JSON.stringify({ classes: classes.map(({ id, type, label }) => ({ id, type, label })), relations });
+  const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
+  const snapshot = (ids) => {
+    const localIds = [...new Set([...ids, 'middle-1'])];
+    const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
+    return {
+      editableIds: ids, referenceIds: localIds.filter((id) => !ids.includes(id)), targetTypes: ['class'],
+      opaqueIdByLocalId, localIdByOpaqueId: new Map([...opaqueIdByLocalId].map(([local, opaque]) => [opaque, local])),
+      fingerprint, dataVersion: 'v1', context: { referenceHierarchy: false, classes: localIds.map((id) => ({
+        id: opaqueIdByLocalId.get(id), type: classes.find((item) => item.id === id).type,
+        label: classes.find((item) => item.id === id).label, access: ids.includes(id) ? 'editable' : 'reference_only',
+        ...(id !== 'middle-1' ? { parentId: opaqueIdByLocalId.get('middle-1') } : {})
+      })) }
+    };
+  };
+  let aiCalls = 0;
+  const runScopedAgentLoop = async ({ input }) => {
+    aiCalls += 1;
+    const payloadText = input[1].content;
+    const request = JSON.parse(payloadText);
+    const targets = request.scope.editableClasses;
+    if (targets.length > 1) {
+      const error = new Error('request too large');
+      error.code = 'request_too_large';
+      throw error;
+    }
+    const target = targets[0];
+    return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+      message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
+      proposals: [{ id: `move-${target.id}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
+        operations: [['m', target.id, target.parentId]] }], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
+    }) }] }] } };
+  };
+  const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
+    DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
+    validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
+    expandCompactProposalOperations, splitTargetIds, generateProposalWithSingleRepair,
+    createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
+    getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
+    createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
+  });
+  const editorContext = { editor, createSnapshot: ({ selectedIds }) => snapshot(selectedIds), getFingerprint: () => fingerprint };
+  const capabilities = makeCapabilities({ client: {}, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }), editorContext });
+  const targets = ['class-a', 'class-b'];
+  const checkpoints = [];
+  const result = await capabilities.buildProposal({
+    work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' } },
+    plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
+    message: '再編案', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+  });
+
+  assert.equal(aiCalls, 3);
+  assert.equal(result.status, 'proposal_review');
+  assert.deepEqual(result.targetReviews.map((review) => review.targetId).sort(), targets);
+  assert.equal(verifyPageCoverage(targets, result.checkpoint.pagedReorganization.pages.map((page) => page.result)).valid, true);
+  assert.ok(checkpoints.some((checkpoint) => checkpoint.stage === 'reorganization_pages_resized'));
 });

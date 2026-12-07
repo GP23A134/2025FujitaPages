@@ -5,7 +5,10 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
   const staged = [];
   const idsByOriginal = new Map();
   const usedIds = new Set();
-  const addedClassNames = new Set();
+  const stagedStructureIds = new Set();
+  const plannedTemporaryIds = new Map();
+  const structureProposalByTemporaryId = new Map();
+  const temporaryNameKeys = new Map();
   const uniqueId = (base) => {
     let id = base;
     let suffix = 2;
@@ -14,16 +17,38 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     return id;
   };
 
-  for (const item of proposals || []) {
+  const items = proposals || [];
+  for (const item of items) {
+    const sourceOperations = item.operations || item.proposal?.operations || [];
+    for (const operation of sourceOperations) {
+      if (operation.type !== 'addClass' || !operation.temporaryId) continue;
+      const nameKey = `${operation.classType}:${String(operation.label || '').trim()}`;
+      if (temporaryNameKeys.has(nameKey)) {
+        throw new Error(`再編案で同じ種類の「${operation.label}」が重複して追加されています。共通の追加先を1つにまとめて再提案してください。`);
+      }
+      temporaryNameKeys.set(nameKey, true);
+      const localKey = `${item.proposal.id}::${operation.temporaryId}`;
+      const plannedId = `${structurePlanId || 'structure'}:${localKey}`;
+      plannedTemporaryIds.set(localKey, plannedId);
+      plannedTemporaryIds.set(operation.temporaryId, plannedId);
+      const structureProposalId = sourceOperations.some((candidate) => MOVEMENT_TYPES.has(candidate.type))
+        ? `${item.proposal.id}__structure` : item.proposal.id;
+      structureProposalByTemporaryId.set(plannedId, structureProposalId);
+      structureProposalByTemporaryId.set(operation.temporaryId, structureProposalId);
+    }
+  }
+
+  for (const item of items) {
     const sourceOperations = item.operations || item.proposal?.operations || [];
     const baseId = item.proposal.id;
     const temporaryIds = new Map(sourceOperations
       .filter((operation) => operation.type === 'addClass' && operation.temporaryId)
-      .map((operation) => [operation.temporaryId, `${structurePlanId || 'structure'}:${baseId}:${operation.temporaryId}`]));
+      .map((operation) => [operation.temporaryId, plannedTemporaryIds.get(`${baseId}::${operation.temporaryId}`)]));
     const operations = sourceOperations.map((operation) => {
       const next = { ...operation };
       for (const key of ['temporaryId', 'parentId', 'classId', 'destinationId']) {
         if (temporaryIds.has(next[key])) next[key] = temporaryIds.get(next[key]);
+        else if (plannedTemporaryIds.has(next[key])) next[key] = plannedTemporaryIds.get(next[key]);
       }
       return next;
     });
@@ -32,48 +57,65 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     }
     const structureOperations = operations.filter((operation) => STRUCTURE_TYPES.has(operation.type));
     const movementOperations = operations.filter((operation) => MOVEMENT_TYPES.has(operation.type));
-    for (const operation of structureOperations) {
-      if (operation.type !== 'addClass') continue;
-      const nameKey = `${operation.classType}:${String(operation.label || '').trim()}`;
-      if (addedClassNames.has(nameKey)) throw new Error(`再編案で同じ種類の「${operation.label}」が重複して追加されています。共通の追加先を1つにまとめて再提案してください。`);
-      addedClassNames.add(nameKey);
-    }
     const ids = { structure: null, movement: null };
 
     if (structureOperations.length) {
-      ids.structure = uniqueId(movementOperations.length ? `${baseId}__structure` : baseId);
-      const proposal = {
-        ...item.proposal,
-        id: ids.structure,
-        title: movementOperations.length ? `${item.proposal.title || '変更案'}（構造）` : item.proposal.title,
-        summary: `構造変更 ${structureOperations.length}件`,
-        operations: structureOperations
-      };
-      let candidate;
-      try {
-        candidate = editor.applyOperations(structureOperations, item.baseFingerprint,
-          item.editableIds, item.availableIds, item.operationPolicy);
-      } catch (error) {
-        if (structureOperations.some((operation) => operation.type === 'deleteClass')) {
-          throw new Error(`削除を移動より先に適用できることを確認できませんでした。削除案を分けるか、子孫を含む許可範囲を見直してください。${error?.message ? ` ${error.message}` : ''}`);
-        }
-        throw error;
+      const addOperation = structureOperations.find((operation) => operation.type === 'addClass');
+      const sourceTemporaryId = sourceOperations.find((operation) => operation.type === 'addClass')?.temporaryId;
+      ids.structure = addOperation
+        ? structureProposalByTemporaryId.get(plannedTemporaryIds.get(`${baseId}::${sourceTemporaryId}`))
+        : uniqueId(movementOperations.length ? `${baseId}__structure` : baseId);
+      if (addOperation && stagedStructureIds.has(ids.structure)) {
+        structureOperations.splice(structureOperations.indexOf(addOperation), 1);
+        if (!structureOperations.length) ids.structure = null;
+      } else if (usedIds.has(ids.structure)) {
+        throw new Error(`再編案で構造追加先「${addOperation?.label || ''}」が重複しています。共通の追加先を1つにまとめてください。`);
       }
-      staged.push({
-        ...item,
-        structurePlanId,
-        proposal,
-        operations: structureOperations,
-        candidate,
-        stage: 'structure',
-        status: 'pending',
-        structureDependencyId: null
-      });
+      if (ids.structure) {
+        usedIds.add(ids.structure);
+        if (addOperation) stagedStructureIds.add(ids.structure);
+      }
+      if (structureOperations.length) {
+        const proposal = {
+          ...item.proposal,
+          id: ids.structure,
+          title: movementOperations.length ? `${item.proposal.title || '変更案'}（構造）` : item.proposal.title,
+          summary: `構造変更 ${structureOperations.length}件`,
+          operations: structureOperations
+        };
+        let candidate;
+        try {
+          candidate = editor.applyOperations(structureOperations, item.baseFingerprint,
+            item.editableIds, item.availableIds, item.operationPolicy);
+        } catch (error) {
+          if (structureOperations.some((operation) => operation.type === 'deleteClass')) {
+            throw new Error(`削除を移動より先に適用できることを確認できませんでした。削除案を分けるか、子孫を含む許可範囲を見直してください。${error?.message ? ` ${error.message}` : ''}`);
+          }
+          throw error;
+        }
+        staged.push({
+          ...item,
+          structurePlanId,
+          proposal,
+          operations: structureOperations,
+          candidate,
+          stage: 'structure',
+          status: 'pending',
+          structureDependencyId: null
+        });
+      }
     }
 
     if (movementOperations.length) {
       ids.movement = uniqueId(structureOperations.length ? `${baseId}__movement` : baseId);
-      const dependsOnStructure = Boolean(ids.structure);
+      const destinationTemporaryId = operations
+        .filter((operation) => MOVEMENT_TYPES.has(operation.type))
+        .map((operation) => operation.destinationId)
+        .find((id) => structureProposalByTemporaryId.has(id));
+      const dependencyId = ids.structure || (destinationTemporaryId
+        ? structureProposalByTemporaryId.get(destinationTemporaryId)
+        : null);
+      const dependsOnStructure = Boolean(dependencyId);
       const proposal = {
         ...item.proposal,
         id: ids.movement,
@@ -89,7 +131,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
         candidate: dependsOnStructure ? null : item.candidate,
         stage: 'movement',
         status: dependsOnStructure ? 'waiting_structure' : item.status,
-        structureDependencyId: ids.structure
+        structureDependencyId: dependencyId
       });
     }
     idsByOriginal.set(baseId, ids);

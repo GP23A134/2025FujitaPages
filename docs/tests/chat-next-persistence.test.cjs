@@ -88,6 +88,36 @@ test('browser session storage survives repository recreation and retains convers
   assert.equal(work.checkpoint.proposals[0].executionJob.expectedFingerprint, 'large-state-fingerprint');
 });
 
+test('work repository restores paged reorganization results and iteration checkpoints', async () => {
+  const storage = createBrowserSessionKeyValueStore(createSessionStorage());
+  const works = createWorkRepository({ storage, makeId: () => 'paged-work', now: () => 100 });
+  await works.create({
+    conversationId: 'conversation-1', status: 'running',
+    scope: { editableIds: ['target-1'], dataVersion: 'v1' },
+    checkpoint: { stage: 'reorganization_page_completed', pagedReorganization: {
+      version: 'paged-reorganization-v1', scopeSignature: 'scope-signature',
+      sourceFingerprint: 'fingerprint', pageSize: 40, revisionCount: 1,
+      pages: [{ id: 'page-1', targetIds: ['target-1'], status: 'completed', result: {
+        status: 'proposal_review', message: 'ページ結果',
+        targetReviews: [{ targetId: 'target-1', disposition: 'move', destinationId: 'middle-1' }],
+        pageSummary: { categories: [{ destinationId: 'middle-1', label: '親', count: 1, definition: '理由' }],
+          dispositionCounts: { move: 1 }, holdExamples: [], uncertainties: [] },
+        proposals: [{ type: 'proposal', status: 'pending', proposal: {
+          id: 'proposal-1', title: '移動', operations: [{ type: 'moveClass', classId: 'target-1', destinationId: 'middle-1' }]
+        } }]
+      } }]
+    } }
+  });
+  const [restored] = await createWorkRepository({ storage }).list({ conversationId: 'conversation-1' });
+  assert.equal(restored.checkpoint.pagedReorganization.version, 'paged-reorganization-v1');
+  assert.equal(restored.checkpoint.pagedReorganization.scopeSignature, 'scope-signature');
+  assert.equal(restored.checkpoint.pagedReorganization.sourceFingerprint, 'fingerprint');
+  assert.equal(restored.checkpoint.pagedReorganization.revisionCount, 1);
+  assert.deepEqual(restored.checkpoint.pagedReorganization.pages[0].result.targetReviews.map((item) => item.targetId), ['target-1']);
+  assert.equal(restored.checkpoint.pagedReorganization.pages[0].result.proposals[0].proposal.id, 'proposal-1');
+  assert.equal(restored.checkpoint.pagedReorganization.pages[0].result.pageSummary.categories[0].count, 1);
+});
+
 test('chat startup clears saved conversation and work state before starting a fresh consultation', () => {
   const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
   assert.match(entry, /sessionStorage\.removeItem\('classEditorChatNextConversations-v1'\)/);

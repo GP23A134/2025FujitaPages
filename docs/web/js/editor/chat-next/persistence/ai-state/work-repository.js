@@ -55,6 +55,77 @@ function normalizeProposalCheckpoint(item) {
   };
 }
 
+function normalizePagedReorganization(value) {
+  if (!value || typeof value !== 'object' || typeof value.sourceFingerprint !== 'string'
+    || !Array.isArray(value.pages)) return null;
+  const pages = value.pages.slice(0, 2000).flatMap((page) => {
+    if (!page || typeof page !== 'object' || typeof page.id !== 'string') return [];
+    const result = page.result && typeof page.result === 'object' ? page.result : null;
+    return [{
+      id: safeText(page.id, 120),
+      targetIds: safeIds(page.targetIds),
+      status: ['pending', 'completed', 'failed', 'split'].includes(page.status) ? page.status : 'pending',
+      error: safeText(page.error, 1000),
+      result: result ? {
+        status: safeText(result.status, 40),
+        message: safeText(result.message, 4000),
+        structureAssessment: result.structureAssessment && typeof result.structureAssessment === 'object' ? {
+          needsRevision: result.structureAssessment.needsRevision === true,
+          reason: safeText(result.structureAssessment.reason, 2000),
+          affectedTargetIds: safeIds(result.structureAssessment.affectedTargetIds)
+        } : { needsRevision: false, reason: '', affectedTargetIds: [] },
+        pageSummary: result.pageSummary && typeof result.pageSummary === 'object' ? {
+          categories: Array.isArray(result.pageSummary.categories) ? result.pageSummary.categories.slice(0, 500).map((item) => ({
+            destinationId: safeText(item?.destinationId, 256), label: safeText(item?.label, 500),
+            count: safeMetric(item?.count), definition: safeText(item?.definition, 300)
+          })) : [],
+          dispositionCounts: Object.fromEntries(['move', 'unchanged', 'hold', 'unprocessed'].map((key) =>
+            [key, safeMetric(result.pageSummary.dispositionCounts?.[key])])),
+          holdExamples: Array.isArray(result.pageSummary.holdExamples) ? result.pageSummary.holdExamples.slice(0, 5).map((item) => ({
+            targetId: safeText(item?.targetId, 256), reason: safeText(item?.reason, 300)
+          })) : [],
+          uncertainties: Array.isArray(result.pageSummary.uncertainties)
+            ? result.pageSummary.uncertainties.slice(0, 8).map((item) => safeText(item, 500)) : []
+        } : null,
+        proposals: Array.isArray(result.proposals) ? result.proposals.slice(0, 100).map((item) => {
+          const normalized = normalizeProposalCheckpoint(item);
+          return normalized ? { ...normalized, operations: normalized.proposal.operations || [] } : null;
+        }).filter(Boolean) : [],
+        alternativeGroups: Array.isArray(result.alternativeGroups)
+          ? result.alternativeGroups.slice(0, 100).map((group) => ({ id: safeText(group.id, 256), proposalIds: safeIds(group.proposalIds) })).filter((group) => group.proposalIds.length > 1) : [],
+        targetReviews: Array.isArray(result.targetReviews) ? result.targetReviews.slice(0, 10000).flatMap((item) => {
+          if (!item || typeof item !== 'object' || typeof item.targetId !== 'string') return [];
+          return [{
+            targetId: safeText(item.targetId, 256), targetLabel: safeText(item.targetLabel, 500),
+            disposition: ['move', 'unchanged', 'hold', 'unprocessed'].includes(item.disposition) ? item.disposition : 'unprocessed',
+            reason: safeText(item.reason, 1500), destinationId: safeText(item.destinationId, 256),
+            destinationLabel: safeText(item.destinationLabel, 500)
+          }];
+        }) : [],
+        blocked: Array.isArray(result.blocked) ? result.blocked.slice(0, 1000).map((item) => ({
+          reason: safeText(item?.reason, 1500), targetIds: safeIds(item?.targetIds)
+        })) : [],
+        scopeRequests: Array.isArray(result.scopeRequests) ? result.scopeRequests.slice(0, 1000).map((item) => ({
+          classId: safeText(item?.classId, 256), needsReference: item?.needsReference === true, needsChange: item?.needsChange === true
+        })).filter((item) => item.classId) : [],
+        metrics: result.metrics && typeof result.metrics === 'object' ? {
+          apiCalls: safeMetric(result.metrics.apiCalls), retries: safeMetric(result.metrics.retries),
+          requestBytes: safeMetric(result.metrics.requestBytes), largestRequestBytes: safeMetric(result.metrics.largestRequestBytes),
+          elapsedMs: safeMetric(result.metrics.elapsedMs), validationExclusionCount: safeMetric(result.metrics.validationExclusionCount)
+        } : null
+      } : null
+    }];
+  });
+  return {
+    version: safeText(value.version, 80),
+    scopeSignature: safeText(value.scopeSignature, 500000),
+    sourceFingerprint: safeText(value.sourceFingerprint, 500000),
+    pageSize: Number.isSafeInteger(value.pageSize) ? Math.max(1, Math.min(value.pageSize, 1000)) : 100,
+    revisionCount: Number.isSafeInteger(value.revisionCount) ? Math.max(0, Math.min(value.revisionCount, 2)) : 0,
+    pages
+  };
+}
+
 function normalizeWork(record) {
   if (!record || typeof record !== 'object' || typeof record.id !== 'string' || !record.id
     || typeof record.conversationId !== 'string' || !record.conversationId) return null;
@@ -85,6 +156,7 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+        pagedReorganization: normalizePagedReorganization(record.checkpoint.pagedReorganization),
       metrics: record.checkpoint.metrics && typeof record.checkpoint.metrics === 'object' ? {
         apiCalls: safeMetric(record.checkpoint.metrics.apiCalls),
         retries: safeMetric(record.checkpoint.metrics.retries),

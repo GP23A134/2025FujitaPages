@@ -4,10 +4,11 @@ import { validateProposalResponse, createProposalValidationFailure } from '../pr
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
-import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261204-staged-reorganization-v4';
+import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
+import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-page-reorganization-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-reorganization-no-research-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
@@ -198,7 +199,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
   }
 
-  async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true }) {
+  async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false }) {
     const unitStartedAt = Date.now();
     const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0 };
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
@@ -368,10 +369,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       baseDataHash: snapshot.dataVersion, candidate: item.candidate
     }));
     const connected = connectAlternativeGroups(proposalItems, result.alternativeGroups);
-    const staged = structureMode === 'design'
+    const staged = structureMode === 'design' && !deferDesignStaging
       ? stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id)
       : { proposals: connected.proposals, alternativeGroups: connected.alternativeGroups };
-    if (structureMode === 'design') {
+    if (structureMode === 'design' && !deferDesignStaging) {
       const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
       const structureGroups = staged.alternativeGroups
         .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
@@ -383,7 +384,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         item.structureGateGroups = structureGroups;
       });
     }
-    const proposals = groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editorContext.editor);
+    const proposals = deferDesignStaging
+      ? staged.proposals
+      : groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editorContext.editor);
     const { alternativeGroups } = staged;
     const structurePlan = structureMode === 'design' ? {
       id: work.id,
@@ -473,7 +476,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     };
   }
 
-  async function buildProposal({ work, plan, message, signal, workContext, onProgress }) {
+  async function buildProposal({ work, plan, message, signal, workContext, onProgress, onCheckpoint }) {
     const proposalStartedAt = Date.now();
     const fullSnapshot = workContext.expandedScopeSnapshot || workContext.scopeSnapshot;
     const targetIds = [...(fullSnapshot?.editableIds || [])];
@@ -492,73 +495,265 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         totalMetrics.elapsedMs += metrics.elapsedMs || 0;
         totalMetrics.validationExclusionCount += metrics.validationExclusionCount || 0;
       };
-      let currentContext = workContext;
-      let result = await buildProposalInUnit({ work, plan, message, signal, workContext: currentContext, onProgress });
-      addMetrics(result.metrics);
-      let revisionCount = 0;
-      let signature = getReorganizationSignature(result);
-      while (result.status === 'proposal_review' && result.structureAssessment?.needsRevision
-        && revisionCount < MAX_REORGANIZATION_REVISIONS) {
-        const feedback = createReorganizationFeedback(result, classes, revisionCount + 1);
-        if (!feedback) break;
-        if (signal?.aborted) return { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } };
-        await onProgress?.({
-          type: 'interim_report',
-          text: `構造案を見直し、影響する対象を再評価しています（${revisionCount + 1}/${MAX_REORGANIZATION_REVISIONS}回目）。`
+      const pageSize = 100;
+      const orderedTargetIds = [...targetIds].sort((left, right) => String(left).localeCompare(String(right)));
+      const targetIdSet = new Set(orderedTargetIds);
+      const references = (fullSnapshot?.referenceIds || []).filter((id) => !targetIdSet.has(id))
+        .sort((left, right) => String(left).localeCompare(String(right)));
+      const scopeSignature = JSON.stringify({
+        version: 'paged-reorganization-v1',
+        sourceFingerprint: fullSnapshot?.fingerprint || '',
+        targetIds: orderedTargetIds,
+        referenceIds: references,
+        referenceHierarchy: fullSnapshot?.context?.referenceHierarchy === true,
+        targetTypes: [...(fullSnapshot?.targetTypes || [])].sort(),
+        pageSize
+      });
+      const savedPages = work.checkpoint?.pagedReorganization;
+      const canResume = savedPages?.sourceFingerprint === fullSnapshot?.fingerprint
+        && savedPages?.scopeSignature === scopeSignature
+        && savedPages?.version === 'paged-reorganization-v1'
+        && savedPages?.pageSize === pageSize
+        && Array.isArray(savedPages.pages)
+        && savedPages.pages.flatMap((page) => page.targetIds || [])
+          .sort((left, right) => String(left).localeCompare(String(right))).join('\n') === orderedTargetIds.join('\n');
+      let pages = canResume
+        ? savedPages.pages.map((page) => ({ ...page }))
+        : createReorganizationPages(orderedTargetIds, pageSize).map((page) => ({ ...page, status: 'pending', result: null }));
+      const pageResultMap = new Map(pages.filter((page) => page.status === 'completed' && page.result)
+        .map((page) => [page.id, page.result]));
+      let revisionCount = canResume ? Math.min(savedPages.revisionCount || 0, MAX_REORGANIZATION_REVISIONS) : 0;
+      const persistPageState = async (stage) => {
+        await onCheckpoint?.({
+          stage,
+          cursor: [...pageResultMap.values()].reduce((sum, result) => sum + (result.targetReviews || []).length, 0),
+          completedIds: [...pageResultMap.values()].flatMap((result) => (result.targetReviews || []).map((review) => review.targetId)),
+          remainingIds: orderedTargetIds.filter((id) => ![...pageResultMap.values()].some((result) =>
+            (result.targetReviews || []).some((review) => review.targetId === id))),
+          dataVersion: work.scope?.dataVersion || '',
+          pagedReorganization: {
+            version: 'paged-reorganization-v1', scopeSignature,
+            sourceFingerprint: fullSnapshot?.fingerprint || '', pageSize, revisionCount,
+            pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
+          }
         });
-        currentContext = { ...workContext, reorganizationFeedback: feedback };
-        const revised = await buildProposalInUnit({
-          work, plan, message, signal, workContext: currentContext, onProgress
-        });
-        addMetrics(revised.metrics);
-        revisionCount += 1;
-        const revisedSignature = getReorganizationSignature(revised);
-        result = revised;
-        if (revised.status !== 'proposal_review' || !revised.structureAssessment?.needsRevision) {
-          signature = revisedSignature;
-          break;
+      };
+      const runPage = async (page, feedback = null) => {
+        if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
+        if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
+          return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
         }
+        const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
+        const pageSnapshot = editorContext.createSnapshot({
+          message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,
+          targetTypes: fullSnapshot.targetTypes, additionalReferenceIds: references
+        });
+        if (pageSnapshot.fingerprint !== fullSnapshot.fingerprint) {
+          return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
+        }
+        await onProgress?.({ type: 'interim_report', text: `再編対象を${page.targetIds.length}件ずつ評価しています（${page.id}）。` });
+        try {
+          const result = await buildProposalInUnit({
+            work, plan, message, signal, onProgress, includeTargetReviewSummary: false, deferDesignStaging: true,
+            workContext: {
+              ...workContext,
+              ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
+              scopeSnapshot: pageSnapshot,
+              expandedScopeSnapshot: referenceHierarchy ? pageSnapshot : null
+            }
+          });
+          addMetrics(result.metrics);
+          if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
+            return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ評価中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
+          }
+          if (result.status !== 'proposal_review' && result.status !== 'completed') return { terminal: result };
+          result.pageSummary = summarizeReorganizationPage(result, classes);
+          return { result };
+        } catch (error) {
+          addMetrics(error?.proposalMetrics);
+          if (error?.code === 'stale_scope') return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message } };
+          if (error?.code === 'request_too_large' && page.targetIds.length > 1) {
+            const midpoint = Math.ceil(page.targetIds.length / 2);
+            const children = [
+              { id: `${page.id}.1`, targetIds: page.targetIds.slice(0, midpoint), status: 'pending', result: null },
+              { id: `${page.id}.2`, targetIds: page.targetIds.slice(midpoint), status: 'pending', result: null }
+            ];
+            pages = pages.flatMap((current) => current.id === page.id ? children : [current]);
+            pageResultMap.delete(page.id);
+            await persistPageState('reorganization_pages_resized');
+            for (const child of children) {
+              const outcome = await runPage(child, feedback);
+              if (outcome.terminal) return outcome;
+              if (outcome.failed) return outcome;
+              if (outcome.result) {
+                child.status = 'completed';
+                child.result = outcome.result;
+                pageResultMap.set(child.id, outcome.result);
+                await persistPageState('reorganization_page_completed');
+              }
+            }
+            return { split: true };
+          }
+          return { failed: true, page, error };
+        }
+      };
+      for (const page of [...pages]) {
+        if (pageResultMap.has(page.id)) continue;
+        const outcome = await runPage(page);
+        if (outcome.terminal) return outcome.terminal;
+        if (outcome.failed) {
+          const failedPage = outcome.page || page;
+          failedPage.status = 'failed';
+          failedPage.error = String(outcome.error?.message || 'ページ評価に失敗しました。').slice(0, 1000);
+          await persistPageState('reorganization_page_failed');
+          const failedIds = failedPage.targetIds;
+          const classById = new Map(classes.map((item) => [item.id, item]));
+          const partialReviews = [...pageResultMap.values()].flatMap((result) => result.targetReviews || []);
+          const seen = new Set(partialReviews.map((review) => review.targetId));
+          for (const targetId of failedIds) if (!seen.has(targetId)) partialReviews.push({
+            targetId, targetLabel: classById.get(targetId)?.label || targetId,
+            disposition: 'unprocessed', reason: page.error
+          });
+          return {
+            status: 'failed', message: `再編ページ${failedPage.id}の評価に失敗したため、全体案を作成できません。${failedPage.error}`,
+            targetReviews: partialReviews,
+            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'paged-reorganization-v1', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, pages } },
+            metrics: totalMetrics
+          };
+        }
+        if (outcome.result) {
+          page.status = 'completed';
+          page.result = outcome.result;
+          pageResultMap.set(page.id, outcome.result);
+          await persistPageState('reorganization_page_completed');
+        }
+      }
+      let pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
+      let combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
+      let coverage = verifyPageCoverage(orderedTargetIds, pageResults);
+      if (!coverage.valid) return {
+        status: 'failed', message: `ページ評価の対象照合に失敗しました（欠落${coverage.missing.length}件、重複${coverage.duplicates.length}件、範囲外${coverage.outOfScope.length}件）。`,
+        targetReviews: combined.targetReviews, checkpoint: { stage: 'reorganization_coverage_failed', cursor: combined.targetReviews.length, completedIds: [], remainingIds: coverage.missing, dataVersion: work.scope?.dataVersion || '' }, metrics: totalMetrics
+      };
+      let signature = getReorganizationSignature({ proposals: pageResults.flatMap((result) => result.proposals || []) });
+      while (combined.structureAssessment?.needsRevision
+        && revisionCount < MAX_REORGANIZATION_REVISIONS) {
+        const affectedIds = new Set(combined.structureAssessment.affectedTargetIds || []);
+        const affectedPages = pages.filter((page) => page.targetIds.some((id) => affectedIds.has(id)));
+        if (!affectedPages.length) break;
+        await onProgress?.({ type: 'interim_report', text: `構造案を見直し、影響する${affectedPages.length}ページを再評価しています（${revisionCount + 1}/${MAX_REORGANIZATION_REVISIONS}回目）。` });
+        let pageFailure = null;
+        for (const page of affectedPages) {
+          const previous = pageResultMap.get(page.id);
+          const feedback = createReorganizationFeedback(previous, classes, revisionCount + 1);
+          if (!feedback) continue;
+          const outcome = await runPage(page, feedback);
+          if (outcome.terminal) return outcome.terminal;
+          if (outcome.failed) { pageFailure = outcome; break; }
+          if (outcome.result) {
+            pageResultMap.set(page.id, outcome.result);
+            page.result = outcome.result;
+            page.status = 'completed';
+            await persistPageState('reorganization_revision_page_completed');
+          }
+        }
+        if (pageFailure) return {
+          status: 'failed', message: `構造見直し中に影響ページの評価が失敗しました。${pageFailure.error?.message || ''}`,
+          targetReviews: [...pageResultMap.values()].flatMap((result) => result.targetReviews || []),
+          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '' }, metrics: totalMetrics
+        };
+        revisionCount += 1;
+        pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
+        combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
+        const revisedSignature = getReorganizationSignature({ proposals: pageResults.flatMap((result) => result.proposals || []) });
         if (revisedSignature === signature) break;
         signature = revisedSignature;
+        await persistPageState('reorganization_revision_completed');
       }
-      if (result.structureMode === 'design' || result.structurePlan) {
-        result.structurePlan = {
-          ...(result.structurePlan || {}),
-          iterationCount: revisionCount,
-          maxRevisions: MAX_REORGANIZATION_REVISIONS,
-          converged: !result.structureAssessment?.needsRevision,
-          revisionReason: result.structureAssessment?.needsRevision ? result.structureAssessment.reason : '',
-          affectedTargetIds: result.structureAssessment?.needsRevision
-            ? [...result.structureAssessment.affectedTargetIds] : []
-        };
-      }
-      result.metrics = totalMetrics;
-      if (result.status === 'proposal_review' && result.structureAssessment?.needsRevision) {
-        const reason = result.structureAssessment.reason || '再評価後も構造上の不足が残っています。';
+      if (combined.structureAssessment?.needsRevision) {
+        const reason = combined.structureAssessment.reason || '再評価後も構造上の不足が残っています。';
+        await persistPageState('reorganization_revision_required');
         return {
           status: 'awaiting_user',
           message: `構造案を${revisionCount}回見直しましたが、分類先を確定できない対象が残っています。${reason}`,
-          pendingInteraction: {
-            question: `構造案を${revisionCount}回見直しましたが確定できませんでした。${reason} 分類方針を追加してから再依頼してください。`,
-            options: []
+          pendingInteraction: { question: `構造案を${revisionCount}回見直しましたが確定できませんでした。${reason} 分類方針を追加してから再依頼してください。`, options: [] },
+          structurePlan: {
+            id: work.id, sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
+            iterationCount: revisionCount, maxRevisions: MAX_REORGANIZATION_REVISIONS,
+            converged: false, revisionReason: reason, affectedTargetIds: combined.structureAssessment.affectedTargetIds
           },
-          structurePlan: result.structurePlan,
-          targetReviews: result.targetReviews || [],
-          checkpoint: {
-            stage: 'structure_revision_required',
-            cursor: targetIds.length,
-            completedIds: [],
-            remainingIds: targetIds,
-            dataVersion: work.scope?.dataVersion || ''
-          },
+          targetReviews: combined.targetReviews,
+          checkpoint: { stage: 'structure_revision_required', cursor: combined.targetReviews.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' },
           metrics: totalMetrics
         };
       }
+      const proposalItems = combined.proposals;
+      const connected = connectAlternativeGroups(proposalItems, combined.alternativeGroups);
+      const staged = stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
+      const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
+      const structureGroups = staged.alternativeGroups
+        .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
+        .filter((ids) => ids.length > 1);
+      const groupedIds = new Set(structureGroups.flat());
+      const independentStructureIds = structureIds.filter((id) => !groupedIds.has(id));
+      staged.proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId).forEach((item) => {
+        item.structureGateIds = independentStructureIds;
+        item.structureGateGroups = structureGroups;
+      });
+      const finalProposals = groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editorContext.editor);
+      const structurePlan = {
+          id: work.id,
+          createdAt: Date.now(),
+          sourceFingerprint: fullSnapshot.fingerprint,
+          targetIds: orderedTargetIds,
+          referenceIds: [...fullSnapshot.referenceIds],
+          allowedOperations: [...plan.effectiveOperations],
+          structureProposalIds: finalProposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id),
+          structureOperationIds: finalProposals.filter((item) => item.stage === 'structure')
+            .flatMap((item) => item.proposal.operations.map((_, index) => `${item.proposal.id}:operation-${index}`)),
+          structureAlternativeGroups: staged.alternativeGroups
+            .map((group) => group.proposalIds.filter((id) => finalProposals.some((item) => item.stage === 'structure' && item.proposal.id === id)))
+            .filter((ids) => ids.length > 1),
+          moveDependencies: finalProposals.filter((item) => item.stage === 'movement' && item.structureDependencyId)
+            .map((item) => ({ movementProposalId: item.proposal.id, structureProposalId: item.structureDependencyId,
+              requiredStructureProposalIds: item.structureGateIds || [], structureAlternativeGroups: item.structureGateGroups || [] })),
+          iterationCount: revisionCount,
+          maxRevisions: MAX_REORGANIZATION_REVISIONS,
+          converged: true,
+          revisionReason: '',
+          affectedTargetIds: [],
+          categorySummary: combined.categorySummary,
+          pageSummaries: combined.pageSummaries
+      };
+      const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
+      combined.targetReviews.forEach((review) => { if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1; });
+      const unprocessedCount = combined.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
+      const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。`;
+      const mergedMessage = [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
       if (revisionCount) {
-        result.message = [result.message, `構造案と対象判定を初回を含め${revisionCount + 1}回評価しました。`]
-          .filter(Boolean).join('\n\n');
+        structurePlan.iterationCount = revisionCount;
       }
-      return result;
+      await persistPageState('reorganization_pages_completed');
+      return {
+        status: finalProposals.length || combined.blocked.length ? 'proposal_review' : 'completed',
+        message: mergedMessage,
+        proposals: finalProposals.map((item) => ({
+          type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
+          stage: item.stage || null, structurePlanId: item.structurePlanId || null,
+          structureDependencyId: item.structureDependencyId || null, structureGateIds: item.structureGateIds || [],
+          structureGateGroups: item.structureGateGroups || [], resolvedTemporaryIds: item.resolvedTemporaryIds || {},
+          excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
+          operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
+          baseDataHash: item.baseDataHash || work.scope?.dataVersion || '', candidate: item.candidate
+        })),
+        alternativeGroups: staged.alternativeGroups,
+        targetReviews: combined.targetReviews,
+        blocked: combined.blocked,
+        scopeRequests: combined.scopeRequests,
+        structurePlan,
+        checkpoint: { stage: finalProposals.length ? 'proposal_review' : 'completed_no_changes', cursor: orderedTargetIds.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'paged-reorganization-v1', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, pages } },
+        metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
+      };
     }
     if (!largeMoveWork) {
       return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
