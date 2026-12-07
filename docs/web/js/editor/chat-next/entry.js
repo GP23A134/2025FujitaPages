@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-reference-destinations-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-reorg-safe-page-context-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-question-normalization-v1';
@@ -52,7 +52,21 @@ const PROCESSING_STAGE_LABELS = Object.freeze({
   proposal_generation: '変更案の作成中',
   proposal_research: '関連クラスの調査中',
   proposal_validation: '変更案の検証中',
-  proposal_repair: '変更案の修正中'
+  proposal_repair: '変更案の修正中',
+  reorganization_structure: '再編後の中間クラスを設計中',
+  structure_input_shrink: '構造案の入力を調整中',
+  reorganization_page: '対象クラスを判定中',
+  reorganization_page_complete: '判定ページを保存中',
+  reorganization_revision: '再編構造を見直し中',
+  batch_evaluation: '対象を分割して判定中',
+  batch_complete: '判定結果を保存中',
+  tool_call: '関連情報を調査中'
+});
+const TOOL_PROGRESS_LABELS = Object.freeze({
+  read_hierarchy_index: 'クラス階層を読み取り中',
+  read_direct_children: '子クラスを確認中',
+  search_classes_by_name: '関連クラスを検索中',
+  read_class_details: 'クラス情報を確認中'
 });
 const PROGRESS_COMMENT_KEYS = Object.freeze({
   work_acknowledgement: 'scope',
@@ -175,13 +189,6 @@ function appendMessage(role, text, elapsed = '') {
   return article;
 }
 
-function appendInterimReport(text) {
-  if (!text?.trim()) return;
-  appendMessage('assistant', text.trim());
-  if (processingStatusText) messages.append(status);
-  messages.scrollTop = messages.scrollHeight;
-}
-
 function waitForParagraph(signal) {
   return new Promise((resolve, reject) => {
     const finish = () => {
@@ -253,24 +260,6 @@ async function appendAssistantMessage(text, elapsed = '') {
   return article;
 }
 
-function createInterimReport(uiSnapshot, plan) {
-  const classes = uiSnapshot?.scopeSnapshot?.context?.classes || [];
-  const editable = classes.filter((item) => item.access === 'editable');
-  if (!editable.length || !['start_work', 'continue_work'].includes(plan?.turnDisposition)) return '';
-  const typeNames = { top: '上位クラス', middle: '中間クラス', class: '末端クラス' };
-  const targetCounts = new Map();
-  editable.forEach(({ type }) => targetCounts.set(type, (targetCounts.get(type) || 0) + 1));
-  const targetSummary = [...targetCounts]
-    .map(([type, count]) => `${typeNames[type] || 'クラス'}${count}件`)
-    .join('、');
-  const destinationCount = classes.filter((item) => item.access === 'reference_only'
-    && (item.type === 'top' || item.type === 'middle')).length;
-  const destinationSummary = destinationCount
-    ? `参照できる既存の上位・中間クラスは${destinationCount}件です。`
-    : '参照できる既存の上位・中間クラスはありません。';
-  return `今回の対象は${targetSummary}です。${destinationSummary}これから移動先を確認していきます。`;
-}
-
 function renderProcessingStatus({ announce = false } = {}) {
   status.replaceChildren();
   status.setAttribute('aria-live', announce ? 'polite' : 'off');
@@ -279,8 +268,8 @@ function renderProcessingStatus({ announce = false } = {}) {
     spinner.className = 'ai-progress-spinner';
     spinner.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
-    const elapsedSeconds = Math.floor(Math.max(0, Date.now() - processingStartedAt) / 1000);
-    label.textContent = `${processingStatusText} (${elapsedSeconds}s)`;
+    const elapsed = formatElapsedDuration(Date.now() - processingStartedAt);
+    label.textContent = `${processingStatusText.replace(/…+$/u, '')}… (${elapsed})`;
     status.append(spinner, label);
   }
   status.classList.toggle('is-progress-bubble', Boolean(processingStatusText));
@@ -290,7 +279,7 @@ function renderProcessingStatus({ announce = false } = {}) {
   }
 }
 
-function showProcessingStage(type, plan) {
+function showProcessingStage(type, plan, toolName) {
   const commentKey = PROGRESS_COMMENT_KEYS[type];
   const candidateComment = commentKey ? plan?.progressComments?.[commentKey]?.trim() : '';
   const generatedComment = candidateComment
@@ -298,7 +287,9 @@ function showProcessingStage(type, plan) {
     && !/[。！？.!?]|(?:します|しています|しますね|ですね|です|ます|ください|でしょう)$/u.test(candidateComment)
     ? candidateComment
     : '';
-  const label = generatedComment || PROCESSING_STAGE_LABELS[type];
+  const label = generatedComment || (type === 'tool_call'
+    ? TOOL_PROGRESS_LABELS[toolName] || PROCESSING_STAGE_LABELS[type]
+    : PROCESSING_STAGE_LABELS[type]);
   if (!label) return;
   processingStatusText = label;
   renderProcessingStatus({ announce: true });
@@ -464,14 +455,8 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           scopeSnapshot,
           expandedScopeSnapshot
         },
-        onProgress: async ({ type, text, plan, toolName, uiSnapshot: progressSnapshot, workContext }) => {
-        showProcessingStage(type, plan);
-        if (type === 'interim_report') {
-          const interimReport = text?.trim() || createInterimReport({
-            scopeSnapshot: workContext?.scopeSnapshot || progressSnapshot?.scopeSnapshot
-          }, plan);
-          appendInterimReport(interimReport);
-        }
+        onProgress: async ({ type, plan, toolName }) => {
+        showProcessingStage(type, plan, toolName);
         }
       });
     if (result?.persistenceWarning) {
