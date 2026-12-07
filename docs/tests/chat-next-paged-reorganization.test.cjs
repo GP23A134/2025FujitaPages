@@ -3,11 +3,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/proposals/paged-reorganization.js');
-const source = fs.readFileSync(sourcePath, 'utf8').replace(/export function /g, 'function ');
-const { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, summarizeReorganizationPage } = new Function(
-  `${source}\nreturn { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, summarizeReorganizationPage };`
+const batchingPath = path.join(__dirname, '../web/js/editor/chat-next/proposals/proposal-batching.js');
+const batchingSource = fs.readFileSync(batchingPath, 'utf8')
+  .replace(/^export const /gm, 'const ')
+  .replace(/^export (async )?function /gm, '$1function ');
+const { splitTargetIds, TARGET_BATCH_SIZE } = new Function(
+  `${batchingSource}\nreturn { splitTargetIds, TARGET_BATCH_SIZE };`
 )();
+const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/proposals/paged-reorganization.js');
+const source = fs.readFileSync(sourcePath, 'utf8')
+  .replace(/^import .*;\r?\n/m, '')
+  .replace(/^export function /gm, 'function ');
+const { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, summarizeReorganizationPage } = new Function(
+  'splitTargetIds', 'TARGET_BATCH_SIZE',
+  `${source}\nreturn { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, summarizeReorganizationPage };`
+)(splitTargetIds, TARGET_BATCH_SIZE);
 
 test('creates stable pages and verifies exact, duplicate-free target coverage', () => {
   const pages = createReorganizationPages(['c', 'a', 'b', 'a'], 2);

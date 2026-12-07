@@ -103,27 +103,36 @@ test('large move selections run in bounded units, retain all target reviews, and
 });
 test('design reorganization splits oversized pages, stores checkpoints, and verifies all targets', async () => {
   const classes = [
-    { id: 'middle-1', type: 'middle', label: '既存の親' },
+    { id: 'top-1', type: 'top', label: '分類領域' },
+    { id: 'middle-1', type: 'middle', label: '旧分類', parentId: 'top-1' },
+    { id: 'middle-2', type: 'middle', label: '既存の受け皿', parentId: 'top-1' },
     { id: 'class-a', type: 'class', label: '対象A' },
     { id: 'class-b', type: 'class', label: '対象B' }
   ];
-  const relations = classes.slice(1).map((item) => ({ child: item.id, parent: 'middle-1' }));
+  const relations = [
+    { child: 'middle-1', parent: 'top-1' },
+    { child: 'middle-2', parent: 'top-1' },
+    { child: 'class-a', parent: 'middle-1' },
+    { child: 'class-b', parent: 'middle-1' }
+  ];
   const fingerprint = JSON.stringify({ classes: classes.map(({ id, type, label }) => ({ id, type, label })), relations });
   const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
   const snapshot = (ids) => {
-    const localIds = [...new Set([...ids, 'middle-1'])];
+    const localIds = [...new Set([...ids, 'middle-1', 'middle-2', 'top-1'])];
     const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
+    const parentByChild = new Map(relations.map(({ child, parent }) => [child, parent]));
     return {
       editableIds: ids, referenceIds: localIds.filter((id) => !ids.includes(id)), targetTypes: ['class'],
       opaqueIdByLocalId, localIdByOpaqueId: new Map([...opaqueIdByLocalId].map(([local, opaque]) => [opaque, local])),
       fingerprint, dataVersion: 'v1', context: { referenceHierarchy: false, classes: localIds.map((id) => ({
         id: opaqueIdByLocalId.get(id), type: classes.find((item) => item.id === id).type,
         label: classes.find((item) => item.id === id).label, access: ids.includes(id) ? 'editable' : 'reference_only',
-        ...(id !== 'middle-1' ? { parentId: opaqueIdByLocalId.get('middle-1') } : {})
+        ...(parentByChild.has(id) ? { parentId: opaqueIdByLocalId.get(parentByChild.get(id)) } : {})
       })) }
     };
   };
   let aiCalls = 0;
+  let structurePlanCalls = 0;
   const runScopedAgentLoop = async ({ input }) => {
     aiCalls += 1;
     const payloadText = input[1].content;
@@ -135,10 +144,11 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
       throw error;
     }
     const target = targets[0];
+    const destinationId = request.fixedReorganizationStructure.categories[0].classId;
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: [{ id: `move-${target.id}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
-        operations: [['m', target.id, target.parentId]] }], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
+        operations: [['m', target.id, destinationId]] }], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
     }) }] }] } };
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
@@ -150,7 +160,21 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
   const editorContext = { editor, createSnapshot: ({ selectedIds }) => snapshot(selectedIds), getFingerprint: () => fingerprint };
-  const capabilities = makeCapabilities({ client: {}, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }), editorContext });
+  const client = {
+    request: async ({ input, onRequest }) => {
+      structurePlanCalls += 1;
+      onRequest?.({ requestBytes: 128, attempt: 0 });
+      const request = JSON.parse(input[1].content);
+      const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
+      assert.ok(destination, '構造案入力には旧分類を除いた既存の中間クラスが含まれる');
+      return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+        message: '既存の受け皿を共通分類先にします。', rationale: '分類領域が一致するため',
+        categories: [{ id: 'category-1', kind: 'existing_middle', classId: destination.id,
+          tempId: null, label: destination.label, parentId: null, criteria: '分類領域に属する対象' }]
+      }) }] }] };
+    }
+  };
+  const capabilities = makeCapabilities({ client, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }), editorContext });
   const targets = ['class-a', 'class-b'];
   const checkpoints = [];
   const result = await capabilities.buildProposal({
@@ -161,6 +185,7 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   });
 
   assert.equal(aiCalls, 3);
+  assert.equal(structurePlanCalls, 1);
   assert.equal(result.status, 'proposal_review');
   assert.deepEqual(result.targetReviews.map((review) => review.targetId).sort(), targets);
   assert.equal(verifyPageCoverage(targets, result.checkpoint.pagedReorganization.pages.map((page) => page.result)).valid, true);

@@ -4,7 +4,9 @@ const path = require('node:path');
 const test = require('node:test');
 
 const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/proposals/proposal-batching.js');
-const source = fs.readFileSync(sourcePath, 'utf8').replace(/export (async )?function /g, '$1function ');
+const source = fs.readFileSync(sourcePath, 'utf8')
+  .replace(/^export const /gm, 'const ')
+  .replace(/^export (async )?function /gm, '$1function ');
 const { splitTargetIds, mapBatchesConcurrent, groupValidatedMovesByParent } = new Function(`${source}\nreturn { splitTargetIds, mapBatchesConcurrent, groupValidatedMovesByParent };`)();
 
 test('splits a large selection into stable bounded units without losing or duplicating targets', () => {
