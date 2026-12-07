@@ -1,5 +1,5 @@
 import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-tool-orchestrator-v1';
-import { createBrowserSessionKeyValueStore, createBrowserIndexedDbKeyValueStore } from './adapters/storage/browser-key-value-store.js?v=20261207-safe-expiry-v1';
+import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
@@ -10,7 +10,6 @@ import { createQuestionView } from './ui/interactions/question-view.js?v=2026120
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v4';
-import { pruneExpiredChatState } from './app/use-cases/prune-expired-chat-state.js?v=20261207-safe-expiry-v1';
 import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
@@ -382,15 +381,14 @@ async function newConsultation() {
   composer.focus();
 }
 
-async function pruneSavedChatState() {
-  const result = await pruneExpiredChatState({
-    sessionStorage: createBrowserSessionKeyValueStore(),
-    workStorage: createBrowserIndexedDbKeyValueStore()
-  });
-  if (result.status === 'partial') {
-    console.warn('[AIチャット] 古い保存状態の一部を確認できませんでした。未確認の状態は保持しました。', { errorCount: result.errors });
-  }
-  return result;
+async function clearSavedChatSession() {
+  try {
+    sessionStorage.removeItem('classEditorChatNextConversations-v1');
+    sessionStorage.removeItem('classEditorChatNextWorkState-v1');
+  } catch { /* Start with an empty chat even when session storage is unavailable. */ }
+  const workStorage = createBrowserIndexedDbKeyValueStore();
+  await workStorage.remove(getBrowserWorkStateStorageKey());
+  await workStorage.remove('classEditorChatNextWorkState-v1');
 }
 
 function cancelRequest() {
@@ -562,7 +560,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
 }
 
 async function start() {
-  await pruneSavedChatState();
+  await clearSavedChatSession();
   const configResponse = await fetch('web/data/config/ai-models.json', { cache: 'no-store' });
   if (!configResponse.ok) throw new Error('モデル設定ファイルを読み込めません。');
   const modelConfig = await configResponse.json();

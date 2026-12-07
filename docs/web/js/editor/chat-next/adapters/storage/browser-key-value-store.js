@@ -35,10 +35,6 @@ export function getBrowserWorkStateStorageKey() {
   return `${WORK_STATE_STORAGE_KEY}:${WORK_RUNTIME_ID}`;
 }
 
-export function getBrowserWorkStateStorageKeyPrefix() {
-  return `${WORK_STATE_STORAGE_KEY}:`;
-}
-
 export function createBrowserIndexedDbKeyValueStore(indexedDb = globalThis.indexedDB) {
   let databasePromise;
   const openDatabase = () => {
@@ -96,7 +92,6 @@ export function createBrowserIndexedDbKeyValueStore(indexedDb = globalThis.index
   };
   return Object.freeze({
     get(key) { return run('readonly', (store) => store.get(key)); },
-    async keys() { return (await run('readonly', (store) => store.getAllKeys())) || []; },
     async set(key, value) { return (await run('readwrite', (store) => store.put(String(value), key))) !== false; },
     async remove(key) { return (await run('readwrite', (store) => store.delete(key))) !== false; }
   });

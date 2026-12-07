@@ -129,11 +129,10 @@ test('work repository preserves explicitly cancelled work as a terminal state', 
   assert.equal(saved.status, 'cancelled');
 });
 
-test('chat startup prunes only expired saved state before starting a fresh consultation', () => {
+test('chat startup clears saved conversation and work state before starting a fresh consultation', () => {
   const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
-  assert.match(entry, /await pruneSavedChatState\(\)/);
-  assert.match(entry, /pruneExpiredChatState/);
-  assert.doesNotMatch(entry, /clearSavedChatSession/);
+  assert.match(entry, /sessionStorage\.removeItem\('classEditorChatNextConversations-v1'\)/);
+  assert.match(entry, /sessionStorage\.removeItem\('classEditorChatNextWorkState-v1'\)/);
   assert.doesNotMatch(entry, /restoreLatestConversation/);
   assert.match(entry, /await newConsultation\(\)/);
   assert.doesNotMatch(entry, /sessionStorage\.removeItem\('classEditorChatNextApiPreferences-v1'/);
