@@ -7,12 +7,13 @@ import { generateProposalWithSingleRepair } from '../proposals/generate-with-rep
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-shared-batch-size-v1';
-import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
+import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261207-safe-partial-operations-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-auto-shrink-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
+const REORGANIZATION_PAGE_CONCURRENCY = 2;
 const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
@@ -875,8 +876,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ...fixedStructurePlan.additions.map((item) => item.parentId),
         ...fixedStructurePlan.categories.filter((item) => item.kind.startsWith('existing_')).map((item) => item.classId)
       ].filter(Boolean);
+      let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage) => {
-        await onCheckpoint?.({
+        const checkpoint = {
           stage,
           cursor: [...pageResultMap.values()].reduce((sum, result) => sum + (result.targetReviews || []).length, 0),
           completedIds: [...pageResultMap.values()].flatMap((result) => (result.targetReviews || []).map((review) => review.targetId)),
@@ -889,7 +891,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             structurePlan: fixedStructurePlan,
             pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
           }
-        });
+        };
+        checkpointWrite = checkpointWrite.then(() => onCheckpoint?.(checkpoint));
+        await checkpointWrite;
       };
       await persistPageState('reorganization_structure_completed');
       const runPage = async (page, feedback = null) => {
@@ -956,14 +960,31 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return { failed: true, page, error };
         }
       };
-      for (const page of [...pages]) {
-        if (pageResultMap.has(page.id)) continue;
-        const outcome = await runPage(page);
-        if (outcome.terminal) return outcome.terminal;
-        if (outcome.failed) {
-          const failedPage = outcome.page || page;
-          failedPage.status = 'failed';
-          failedPage.error = String(outcome.error?.message || 'ページ評価に失敗しました。').slice(0, 1000);
+      const pageQueue = [...pages].filter((page) => !pageResultMap.has(page.id));
+      for (let offset = 0; offset < pageQueue.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
+        const batch = pageQueue.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
+        const outcomes = await Promise.all(batch.map((page) => runPage(page)));
+        let terminal = null;
+        let failedPage = null;
+        for (let index = 0; index < outcomes.length; index += 1) {
+          const page = batch[index];
+          const outcome = outcomes[index];
+          if (outcome.terminal) {
+            terminal ||= outcome.terminal;
+          } else if (outcome.failed) {
+            const failed = outcome.page || page;
+            failed.status = 'failed';
+            failed.error = String(outcome.error?.message || 'ページ評価に失敗しました。').slice(0, 1000);
+            failedPage ||= failed;
+          } else if (outcome.result) {
+            page.status = 'completed';
+            page.result = outcome.result;
+            pageResultMap.set(page.id, outcome.result);
+            await persistPageState('reorganization_page_completed');
+          }
+        }
+        if (terminal) return terminal;
+        if (failedPage) {
           await persistPageState('reorganization_page_failed');
           const failedIds = failedPage.targetIds;
           const classById = new Map(classes.map((item) => [item.id, item]));
@@ -971,7 +992,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const seen = new Set(partialReviews.map((review) => review.targetId));
           for (const targetId of failedIds) if (!seen.has(targetId)) partialReviews.push({
             targetId, targetLabel: classById.get(targetId)?.label || targetId,
-            disposition: 'unprocessed', reason: page.error
+            disposition: 'unprocessed', reason: failedPage.error
           });
           return {
             status: 'failed', message: `再編ページ${failedPage.id}の評価に失敗したため、全体案を作成できません。${failedPage.error}`,
@@ -979,12 +1000,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v4', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, pages } },
             metrics: totalMetrics
           };
-        }
-        if (outcome.result) {
-          page.status = 'completed';
-          page.result = outcome.result;
-          pageResultMap.set(page.id, outcome.result);
-          await persistPageState('reorganization_page_completed');
         }
       }
       let pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
@@ -1002,19 +1017,28 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (!affectedPages.length) break;
         await onProgress?.({ type: 'interim_report', text: `構造案を見直し、影響する${affectedPages.length}ページを再評価しています（${revisionCount + 1}/${MAX_REORGANIZATION_REVISIONS}回目）。` });
         let pageFailure = null;
-        for (const page of affectedPages) {
-          const previous = pageResultMap.get(page.id);
-          const feedback = createReorganizationFeedback(previous, classes, revisionCount + 1);
-          if (!feedback) continue;
-          const outcome = await runPage(page, feedback);
-          if (outcome.terminal) return outcome.terminal;
-          if (outcome.failed) { pageFailure = outcome; break; }
-          if (outcome.result) {
-            pageResultMap.set(page.id, outcome.result);
-            page.result = outcome.result;
-            page.status = 'completed';
-            await persistPageState('reorganization_revision_page_completed');
+        for (let offset = 0; offset < affectedPages.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
+          const batch = affectedPages.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
+          const evaluations = batch.map((page) => ({
+            page,
+            feedback: createReorganizationFeedback(pageResultMap.get(page.id), classes, revisionCount + 1)
+          })).filter((item) => item.feedback);
+          const outcomes = await Promise.all(evaluations.map(({ page, feedback }) => runPage(page, feedback)));
+          let terminal = null;
+          for (let index = 0; index < outcomes.length; index += 1) {
+            const { page } = evaluations[index];
+            const outcome = outcomes[index];
+            if (outcome.terminal) terminal ||= outcome.terminal;
+            else if (outcome.failed) pageFailure ||= outcome;
+            else if (outcome.result) {
+              pageResultMap.set(page.id, outcome.result);
+              page.result = outcome.result;
+              page.status = 'completed';
+              await persistPageState('reorganization_revision_page_completed');
+            }
           }
+          if (terminal) return terminal;
+          if (pageFailure) break;
         }
         if (pageFailure) return {
           status: 'failed', message: `構造見直し中に影響ページの評価が失敗しました。${pageFailure.error?.message || ''}`,
