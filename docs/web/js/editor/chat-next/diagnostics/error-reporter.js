@@ -1,10 +1,30 @@
+import { CHAT_BUILD_ID } from './build-info.js?v=20261207-diagnostics-v1';
+
+const SAFE_ROUTES = Object.freeze({
+  'AIチャット 送信': 'send',
+  'AIチャット 確認質問': 'follow_up',
+  'AIチャット プレビュー': 'preview',
+  'AIチャット API接続確認': 'connection_check',
+  'AIチャット 初期化': 'startup'
+});
+
 function getErrorMessage(error) {
   if (typeof error?.message === 'string' && error.message.trim()) return error.message.trim();
   if (typeof error === 'string' && error.trim()) return error.trim();
   return 'チャットでエラーが発生しました。';
 }
 
-export function createErrorReporter({ notice, messageElement, closeButton, consoleImpl = console }) {
+export function createErrorReporter({
+  notice,
+  messageElement,
+  closeButton,
+  copyButton,
+  buildId = CHAT_BUILD_ID,
+  clipboard = globalThis.navigator?.clipboard,
+  consoleImpl = console
+}) {
+  let latestDiagnostic = null;
+
   function clear() {
     if (!notice || !messageElement) return;
     notice.hidden = true;
@@ -14,6 +34,12 @@ export function createErrorReporter({ notice, messageElement, closeButton, conso
   function report(error, context = 'AIチャット') {
     if (error?.name === 'AbortError') return false;
     const message = getErrorMessage(error);
+    latestDiagnostic = Object.freeze({
+      buildId,
+      route: SAFE_ROUTES[context] || 'other',
+      failed: true,
+      occurredAt: new Date().toISOString()
+    });
     consoleImpl.error(`[${context}] ${message}`, error);
     if (notice && messageElement) {
       messageElement.textContent = message;
@@ -22,6 +48,18 @@ export function createErrorReporter({ notice, messageElement, closeButton, conso
     return true;
   }
 
+  async function copyDiagnostics() {
+    if (!latestDiagnostic || typeof clipboard?.writeText !== 'function') return false;
+    await clipboard.writeText(JSON.stringify(latestDiagnostic, null, 2));
+    return true;
+  }
+
   closeButton?.addEventListener('click', clear);
-  return Object.freeze({ report, clear });
+  copyButton?.addEventListener('click', () => {
+    void copyDiagnostics().then((copied) => {
+      if (copied && messageElement) messageElement.textContent = '診断情報をコピーしました。';
+      else if (messageElement) messageElement.textContent = '診断情報をコピーできません。ブラウザーのクリップボード権限を確認してください。';
+    }).catch((error) => consoleImpl.warn('[AIチャット] 診断情報をコピーできませんでした。', error));
+  });
+  return Object.freeze({ report, clear, copyDiagnostics, getLatestDiagnostic: () => latestDiagnostic });
 }

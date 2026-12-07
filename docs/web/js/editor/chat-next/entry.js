@@ -8,7 +8,8 @@ import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
-import { createErrorReporter } from './diagnostics/error-reporter.js';
+import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v1';
+import { CHAT_BUILD_ID } from './diagnostics/build-info.js?v=20261207-diagnostics-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -28,8 +29,11 @@ const interactionDock = $('#assistant-interaction-dock');
 const errorReporter = createErrorReporter({
   notice: $('#assistant-error-notice'),
   messageElement: $('#assistant-error-notice-message'),
-  closeButton: $('#assistant-error-notice-close')
+  closeButton: $('#assistant-error-notice-close'),
+  copyButton: $('#assistant-error-diagnostics-copy')
 });
+const buildIdLabel = $('#ai-build-id');
+if (buildIdLabel) buildIdLabel.textContent = `Build ${CHAT_BUILD_ID}`;
 let runtime;
 let composer;
 let conversation;
