@@ -108,8 +108,12 @@ export function createMoveToolWorkRefRegistry({
       return Object.freeze({ valid: false, reason: 'expired' });
     }
     if (record.tabSessionId !== tabSessionId || record.conversationId !== expected.conversationId
-      || record.workId !== expected.workId || record.dataFingerprint !== expected.dataFingerprint) {
+      || record.workId !== expected.workId) {
       return Object.freeze({ valid: false, reason: 'scope_mismatch' });
+    }
+    if (record.dataFingerprint !== expected.dataFingerprint) {
+      records.delete(workRef);
+      return Object.freeze({ valid: false, reason: 'stale_data' });
     }
     if (record.inProgress) return Object.freeze({ valid: false, reason: 'already_in_progress' });
     record.inProgress = true;
