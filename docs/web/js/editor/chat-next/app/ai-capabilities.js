@@ -74,6 +74,8 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスだけを判定してください。入力は目的、targets=[ID,名称,階層,現在の親ID]、categories=[種別,既存ID,仮ID,名称,親ID,分類基準]、旧中間クラスID、許可操作です。移動先はcategories内だけから選びます。targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動はoperationsに["m",対象ID,移動先ID]を出し、現状維持はtargetReviews.unchangedIds、保留はtargetReviews.holdsに[対象ID,短い理由]を出します。旧中間クラス自体は保留にし、その配下の対象を現状維持にしません。新設カテゴリへ移動する場合はcategoriesにある仮ID・名称・親IDを使い、必要な追加操作["a","middle",仮ID,名称,親ID]を同じ提案に含めます。異なる移動先を一つの提案に混ぜません。構造の共通不足がない場合はstructureAssessmentをfalse・空理由・空配列にし、共通不足がある場合だけ再評価対象を示します。回答は指定JSONスキーマに従い、文章は最小限にします。messageは短く、提案のtitle・summary・reasonも短くし、同じ説明を繰り返しません。uncertaintiesとquestionsは本当に必要な場合だけ使い、alternativeGroupsは実際に代替案がある場合だけ返します。`;
+
 function requireText(response) {
   const text = extractText(response);
   if (typeof text !== 'string' || !text.trim()) throw new Error('AIから回答を受け取れませんでした。');
@@ -347,7 +349,21 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
         : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`);
-    const proposalInput = [
+    const isFixedReorganizationPage = structureMode === 'design'
+      && reorganizationStyle === 'rebuild_subclasses'
+      && Boolean(workContext.reorganizationStructurePlan);
+    const proposalInput = isFixedReorganizationPage
+      ? [
+        { role: 'system', content: REORGANIZATION_PAGE_SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify({
+          objective: work.objective,
+          targets: proposalScopeSummary(snapshot).editableClasses,
+          categories: presentStructurePlanForSnapshot(workContext.reorganizationStructurePlan, snapshot).categories,
+          excludedOldMiddleIds: presentStructurePlanForSnapshot(workContext.reorganizationStructurePlan, snapshot).excludedOldMiddleIds,
+          allowedOperations: plan.effectiveOperations
+        }) }
+      ]
+      : [
       { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}\n\n${SCOPED_SEARCH_GUIDANCE}` },
       { role: 'user', content: JSON.stringify({
         objective: work.objective,
@@ -378,7 +394,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ...(previousResponse.input || proposalInput),
         { role: 'assistant', content: extractText(previousResponse.response) || JSON.stringify(previousResponse.response) },
         { role: 'user', content: JSON.stringify({
-          instruction: '直前の変更案は検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を保ち、検証エラーを修正してください。判断可能な操作は維持してください。通常移動では、根拠のある候補があるクラスを不確実性付きでも提案し、候補がないクラスだけ理由付きholdにしてください。個別クラスの不確実性で他の提案を取り下げず、質問は作業全体を左右する未確定条件に限ってください。安全な操作が一つも作れない場合に限り空の提案を返し、その理由をmessageに記載してください。',
+          instruction: isFixedReorganizationPage
+            ? '直前の変更案を修正してください。targetsにあるIDを欠落・重複なく一度ずつ判定し、判定できない対象はholdにしてください。検証エラーに該当する操作だけ直し、他の有効な操作は維持してください。分類先は確定済みcategoriesだけを使い、文章は最小限にしてください。'
+            : '直前の変更案は検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を保ち、検証エラーを修正してください。判断可能な操作は維持してください。通常移動では、根拠のある候補があるクラスを不確実性付きでも提案し、候補がないクラスだけ理由付きholdにしてください。個別クラスの不確実性で他の提案を取り下げず、質問は作業全体を左右する未確定条件に限ってください。安全な操作が一つも作れない場合に限り空の提案を返し、その理由をmessageに記載してください。',
           validationErrors: errors
         }) }
       ] : proposalInput;
@@ -390,7 +408,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
         maxOutputTokens: config.maxOutputTokens,
         maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES,
-        allowTools: !workContext.reorganizationFeedback,
+        allowTools: !workContext.reorganizationFeedback && !isFixedReorganizationPage,
         onRequest: ({ requestBytes, attempt }) => {
           requestMetrics.apiCalls += 1;
           if (attempt > 0) requestMetrics.retries += 1;
@@ -469,6 +487,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const excluded = new Set(fixedStructure.excludedOldMiddleIds || []);
             const currentParentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
             const currentClassById = new Map(editorContext.editor.getState().classes.map((classItem) => [classItem.id, classItem]));
+            const reviewedTargetIds = new Set(validated.targetReviews.map((review) => review.targetId));
+            for (const targetId of snapshot.editableIds) {
+              if (reviewedTargetIds.has(targetId)) continue;
+              const opaqueId = snapshot.opaqueIdByLocalId.get(targetId);
+              const target = snapshot.context.classes.find((item) => item.id === opaqueId);
+              validated.targetReviews.push({
+                targetId,
+                targetLabel: target?.label || targetId,
+                disposition: 'hold',
+                reason: 'AIの対象判定が不足していたため、安全のため保留しました。'
+              });
+            }
             const topAncestorOf = (classId) => {
               let currentId = classId;
               const visited = new Set();
@@ -520,9 +550,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               } else if (review.disposition === 'unchanged' && excluded.has(currentParentByChild.get(review.targetId))) {
                 throw new Error('旧中間クラス配下の対象を現状維持にはできません。');
               }
-            }
-            if (validated.targetReviews.length !== snapshot.editableIds.length) {
-              throw new Error('バッチの対象判定が不足しています。全体構造案と照合できません。');
             }
           }
           return validated;
