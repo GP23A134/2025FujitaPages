@@ -1,4 +1,5 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-paged-reorganization-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-indexeddb-work-checkpoints-v1';
+import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
@@ -368,11 +369,14 @@ async function newConsultation() {
   composer.focus();
 }
 
-function clearSavedChatSession() {
+async function clearSavedChatSession() {
   try {
     sessionStorage.removeItem('classEditorChatNextConversations-v1');
     sessionStorage.removeItem('classEditorChatNextWorkState-v1');
   } catch { /* Start with an empty chat even when session storage is unavailable. */ }
+  const workStorage = createBrowserIndexedDbKeyValueStore();
+  await workStorage.remove(getBrowserWorkStateStorageKey());
+  await workStorage.remove('classEditorChatNextWorkState-v1');
 }
 
 function cancelRequest() {
@@ -543,7 +547,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
 }
 
 async function start() {
-  clearSavedChatSession();
+  await clearSavedChatSession();
   const configResponse = await fetch('web/data/config/ai-models.json', { cache: 'no-store' });
   if (!configResponse.ok) throw new Error('モデル設定ファイルを読み込めません。');
   const modelConfig = await configResponse.json();

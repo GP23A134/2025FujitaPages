@@ -2,11 +2,11 @@ import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/dis
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-structure-iteration-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
-import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
+import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
-import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-page-reorganization-v1';
+import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-shared-batch-size-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
@@ -498,7 +498,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         totalMetrics.elapsedMs += metrics.elapsedMs || 0;
         totalMetrics.validationExclusionCount += metrics.validationExclusionCount || 0;
       };
-      const pageSize = 100;
+      const pageSize = TARGET_BATCH_SIZE;
       const orderedTargetIds = [...targetIds].sort((left, right) => String(left).localeCompare(String(right)));
       const targetIdSet = new Set(orderedTargetIds);
       const references = (fullSnapshot?.referenceIds || []).filter((id) => !targetIdSet.has(id))
@@ -762,7 +762,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
     }
 
-    const batches = splitTargetIds(targetIds, 100);
+    const batches = splitTargetIds(targetIds, TARGET_BATCH_SIZE);
     const proposalItems = [];
     const alternativeGroups = [];
     const targetReviews = [];

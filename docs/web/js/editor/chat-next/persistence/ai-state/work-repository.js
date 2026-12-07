@@ -231,19 +231,18 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
   if (!storage || typeof storage.get !== 'function' || typeof storage.set !== 'function') {
     throw new TypeError('作業保存アダプターが必要です。');
   }
-  function readAll() {
+  async function readAll() {
     try {
-      const parsed = JSON.parse(storage.get(key) || '[]');
+      const parsed = JSON.parse((await storage.get(key)) || '[]');
       return Array.isArray(parsed) ? parsed.map(normalizeWork).filter(Boolean) : [];
     } catch { return []; }
   }
-  function writeAll(records, preserveId = null) {
+  async function writeAll(records, preserveId = null) {
     const pending = records.map(normalizeWork).filter(Boolean);
-    if (storage.set(key, JSON.stringify(pending))) return true;
+    if (await storage.set(key, JSON.stringify(pending))) return true;
 
-    // sessionStorage has a small per-origin quota. Old proposals can fill it even
-    // when the current proposal is modest, so evict the oldest work records and
-    // retry while keeping the record currently being written.
+    // Keep the active work record and evict older records if the backing store
+    // rejects a write because its available quota is exhausted.
     const discardable = pending
       .filter((record) => record.id !== preserveId)
       .sort((left, right) => left.updatedAt - right.updatedAt);
@@ -251,7 +250,7 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
       const discarded = discardable.shift();
       const index = pending.findIndex((record) => record.id === discarded.id);
       if (index >= 0) pending.splice(index, 1);
-      if (storage.set(key, JSON.stringify(pending))) return true;
+      if (await storage.set(key, JSON.stringify(pending))) return true;
     }
     return false;
   }
@@ -259,19 +258,19 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
     async create(input) {
       const record = normalizeWork({ ...input, id: makeId(), createdAt: now(), updatedAt: now() });
       if (!record) throw new TypeError('作業記録に会話IDが必要です。');
-      const records = readAll();
-      if (!writeAll([record, ...records], record.id)) throw new Error('作業状態を保存できませんでした。');
+      const records = await readAll();
+      if (!await writeAll([record, ...records], record.id)) throw new Error('作業状態を保存できませんでした。');
       return record;
     },
     async get({ conversationId, workId }) {
-      return readAll().find((record) => record.id === workId && record.conversationId === conversationId) || null;
+      return (await readAll()).find((record) => record.id === workId && record.conversationId === conversationId) || null;
     },
     async list({ conversationId }) {
-      return readAll().filter((record) => record.conversationId === conversationId)
+      return (await readAll()).filter((record) => record.conversationId === conversationId)
         .sort((left, right) => right.updatedAt - left.updatedAt);
     },
     async update({ id, patch }) {
-      const records = readAll();
+      const records = await readAll();
       const index = records.findIndex((record) => record.id === id);
       if (index < 0) return false;
       records[index] = normalizeWork({ ...records[index], ...patch, id, updatedAt: now() });

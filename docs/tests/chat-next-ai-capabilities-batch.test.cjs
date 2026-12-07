@@ -17,13 +17,13 @@ const { validateProposalResponse, createProposalValidationFailure } = load('prop
   'validateProposalResponse', 'createProposalValidationFailure'
 ]);
 const { connectAlternativeGroups } = load('proposals/alternative-groups.js', ['connectAlternativeGroups']);
-const { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } = load('proposals/proposal-batching.js', ['groupValidatedMovesByParent', 'mapBatchesConcurrent', 'splitTargetIds']);
+const { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } = load('proposals/proposal-batching.js', ['groupValidatedMovesByParent', 'mapBatchesConcurrent', 'splitTargetIds', 'TARGET_BATCH_SIZE']);
 const { generateProposalWithSingleRepair } = load('proposals/generate-with-repair.js', ['generateProposalWithSingleRepair']);
 const { expandCompactProposalOperations } = load('proposals/compact-proposal-operations.js', ['expandCompactProposalOperations']);
 const { stageDesignProposals } = load('proposals/staged-reorganization.js', ['stageDesignProposals']);
 const { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } = load('proposals/paged-reorganization.js', [
   'createReorganizationPages', 'mergeReorganizationPageResults', 'summarizeReorganizationPage', 'verifyPageCoverage'
-]);
+], { splitTargetIds, TARGET_BATCH_SIZE });
 const { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } = load('proposals/reorganization-loop.js', [
   'createReorganizationFeedback', 'getReorganizationSignature', 'MAX_REORGANIZATION_REVISIONS'
 ]);
@@ -77,7 +77,7 @@ test('large move selections run in bounded units, retain all target reviews, and
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
     expandCompactProposalOperations,
-    splitTargetIds, generateProposalWithSingleRepair,
+    splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
   const editorContext = {
@@ -144,7 +144,7 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, splitTargetIds, generateProposalWithSingleRepair,
+    expandCompactProposalOperations, splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop

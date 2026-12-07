@@ -1,4 +1,6 @@
-const PAGE_SIZE = 100;
+import { splitTargetIds, TARGET_BATCH_SIZE } from './proposal-batching.js?v=20261207-shared-batch-size-v1';
+
+const PAGE_SIZE = TARGET_BATCH_SIZE;
 
 function stableHash(value) {
   let hash = 2166136261;
@@ -11,12 +13,8 @@ export function createReorganizationPages(targetIds, pageSize = PAGE_SIZE) {
     throw new TypeError('対象IDと正のページサイズが必要です。');
   }
   const orderedIds = [...new Set(targetIds)].sort((left, right) => String(left).localeCompare(String(right)));
-  const pages = [];
-  for (let offset = 0; offset < orderedIds.length; offset += pageSize) {
-    const index = pages.length + 1;
-    pages.push({ id: `page-${index}`, targetIds: orderedIds.slice(offset, offset + pageSize) });
-  }
-  return pages;
+  return splitTargetIds(orderedIds, pageSize)
+    .map((pageTargetIds, index) => ({ id: `page-${index + 1}`, targetIds: pageTargetIds }));
 }
 
 export function verifyPageCoverage(targetIds, pageResults) {

@@ -1,8 +1,8 @@
 import { createOpenAIClient } from '../adapters/ai/openai-client.js?v=20261204-request-size-guard-v3';
-import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore } from '../adapters/storage/browser-key-value-store.js';
+import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore, createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from '../adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261203-session-persistence-v1';
-import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-paged-reorganization-v1';
+import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-paged-reorganization-v1';
@@ -24,7 +24,10 @@ export function createBrowserChatRuntime({
   const apiPreferencesRepository = createApiPreferencesRepository({ storage });
   const sessionStore = createBrowserSessionKeyValueStore();
   const conversationRepository = createConversationRepository({ storage: sessionStore });
-  const workRepository = createWorkRepository({ storage: sessionStore });
+  const workRepository = createWorkRepository({
+    storage: createBrowserIndexedDbKeyValueStore(),
+    key: getBrowserWorkStateStorageKey()
+  });
   const getConversationState = createConversationStateReader({ conversationRepository, workRepository });
   const client = createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage });
   const workCoordinator = createWorkCoordinator({ workRepository, buildProposal });

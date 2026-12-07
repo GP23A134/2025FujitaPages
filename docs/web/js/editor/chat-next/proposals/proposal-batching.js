@@ -1,4 +1,6 @@
-export function splitTargetIds(targetIds, batchSize = 100) {
+export const TARGET_BATCH_SIZE = 100;
+
+export function splitTargetIds(targetIds, batchSize = TARGET_BATCH_SIZE) {
   if (!Array.isArray(targetIds) || !Number.isInteger(batchSize) || batchSize < 1) {
     throw new TypeError('対象IDと正の処理単位サイズが必要です。');
   }

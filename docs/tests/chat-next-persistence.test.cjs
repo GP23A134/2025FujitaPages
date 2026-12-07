@@ -18,6 +18,9 @@ function loadModule(relativePath, exports, dependencies = {}) {
 const { createBrowserSessionKeyValueStore } = loadModule('adapters/storage/browser-key-value-store.js', [
   'createBrowserSessionKeyValueStore'
 ]);
+const { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } = loadModule('adapters/storage/browser-key-value-store.js', [
+  'createBrowserIndexedDbKeyValueStore', 'getBrowserWorkStateStorageKey'
+]);
 const { createConversationRepository } = loadModule('persistence/user-history/conversation-repository.js', [
   'createConversationRepository'
 ], { createRecordId: ids });
@@ -149,4 +152,61 @@ test('work repository evicts older records when session storage reaches its quot
   assert.equal(saved, true);
   assert.deepEqual((await works.list({ conversationId: 'conversation-1' })).map(({ id }) => id), [second.id]);
   assert.equal((await works.get({ conversationId: 'conversation-1', workId: first.id })), null);
+});
+
+test('indexed DB work storage retries after a transient database open failure', async () => {
+  const values = new Map();
+  const stores = new Set();
+  const database = {
+    objectStoreNames: { contains: (name) => stores.has(name) },
+    createObjectStore(name) { stores.add(name); },
+    transaction() {
+      const transaction = {};
+      transaction.objectStore = () => ({
+        get(key) {
+          const request = {};
+          queueMicrotask(() => { request.result = values.get(key); transaction.oncomplete?.(); });
+          return request;
+        },
+        put(value, key) {
+          const request = { result: key };
+          values.set(key, value);
+          queueMicrotask(() => transaction.oncomplete?.());
+          return request;
+        },
+        delete(key) {
+          const request = { result: undefined };
+          values.delete(key);
+          queueMicrotask(() => transaction.oncomplete?.());
+          return request;
+        }
+      });
+      return transaction;
+    }
+  };
+  let openCount = 0;
+  const indexedDb = {
+    open() {
+      openCount += 1;
+      if (openCount === 1) throw new Error('temporary open failure');
+      const request = { result: database };
+      queueMicrotask(() => {
+        request.onupgradeneeded?.();
+        request.onsuccess?.();
+      });
+      return request;
+    }
+  };
+  const storage = createBrowserIndexedDbKeyValueStore(indexedDb);
+
+  assert.equal(await storage.set('checkpoint', 'saved'), false);
+  assert.equal(await storage.set('checkpoint', 'saved'), true);
+  assert.equal(await storage.get('checkpoint'), 'saved');
+});
+
+test('work state keys differ between independent page runtimes', () => {
+  const firstRuntime = loadModule('adapters/storage/browser-key-value-store.js', ['getBrowserWorkStateStorageKey']);
+  const secondRuntime = loadModule('adapters/storage/browser-key-value-store.js', ['getBrowserWorkStateStorageKey']);
+
+  assert.notEqual(firstRuntime.getBrowserWorkStateStorageKey(), secondRuntime.getBrowserWorkStateStorageKey());
 });
