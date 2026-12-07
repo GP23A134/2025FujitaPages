@@ -155,6 +155,25 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      fixedMoveDestinations: record.checkpoint.fixedMoveDestinations
+        && record.checkpoint.fixedMoveDestinations.version === 'fixed-existing-move-destinations-v1'
+        ? {
+          version: 'fixed-existing-move-destinations-v1',
+          sourceFingerprint: safeText(record.checkpoint.fixedMoveDestinations.sourceFingerprint, 500000),
+          scopeSignature: safeText(record.checkpoint.fixedMoveDestinations.scopeSignature, 500000),
+          targetIds: safeIds(record.checkpoint.fixedMoveDestinations.targetIds),
+          categories: Array.isArray(record.checkpoint.fixedMoveDestinations.categories)
+            ? record.checkpoint.fixedMoveDestinations.categories.slice(0, 5000).flatMap((item) => {
+              if (!item || !['existing_middle', 'existing_top'].includes(item.kind)) return [];
+              const id = safeText(item.id, 500);
+              const classId = safeText(item.classId, 500);
+              const label = safeText(item.label, 160);
+              if (!id || !classId || !label) return [];
+              return [{ id, kind: item.kind, classId, tempId: null, label, parentId: null,
+                criteria: safeText(item.criteria, 500) }];
+            }) : []
+        }
+        : null,
         pagedReorganization: normalizePagedReorganization(record.checkpoint.pagedReorganization),
       metrics: record.checkpoint.metrics && typeof record.checkpoint.metrics === 'object' ? {
         apiCalls: safeMetric(record.checkpoint.metrics.apiCalls),

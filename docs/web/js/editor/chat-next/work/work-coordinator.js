@@ -96,6 +96,9 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
         remainingIds: status === 'proposal_review' ? [] : work.scope?.editableIds || [],
         dataVersion: work.scope?.dataVersion || ''
       };
+      if (!checkpoint.fixedMoveDestinations && work.checkpoint?.fixedMoveDestinations) {
+        checkpoint.fixedMoveDestinations = work.checkpoint.fixedMoveDestinations;
+      }
       if (Array.isArray(result.targetReviews)) checkpoint.targetReviews = result.targetReviews;
       if (result.metrics && typeof result.metrics === 'object') checkpoint.metrics = result.metrics;
       if (result.structurePlan && typeof result.structurePlan === 'object') checkpoint.structurePlan = result.structurePlan;
