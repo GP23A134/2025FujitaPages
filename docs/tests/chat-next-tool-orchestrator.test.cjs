@@ -16,10 +16,11 @@ function load(relativePath, names, dependencies = {}) {
   return new Function(...Object.keys(dependencies), `${text}\nreturn { ${names.join(', ')} };`)(...Object.values(dependencies));
 }
 const { validateTurnPlan } = load('conversation/turn-plan.js', ['validateTurnPlan']);
+const { TARGET_BATCH_SIZE } = load('proposals/proposal-batching.js', ['TARGET_BATCH_SIZE']);
 const { DEFAULT_CHAT_FEATURE_FLAGS } = load('app/feature-flags.js', ['DEFAULT_CHAT_FEATURE_FLAGS']);
 const { formatUnsupportedParts } = load('conversation/unsupported-part-text.js', ['formatUnsupportedParts']);
 const { createHandleTurn } = load('app/use-cases/handle-turn.js', ['createHandleTurn'], {
-  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts
+  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE
 });
 
 function makeMovePlan() {
@@ -39,10 +40,10 @@ test('AI can search the authorized snapshot and then choose the existing change 
   let requestCount = 0;
   const client = { request: async ({ tools, input }) => {
     requestCount += 1;
-    assert.deepEqual(tools.map((item) => item.name), ['search_classes_by_name', 'prepare_existing_class_change']);
+    assert.deepEqual(tools.map((item) => item.name), ['search_classes_by_name', 'prepare_class_changes']);
     if (requestCount === 1) return { usage: { total_tokens: 20 }, output: [{ type: 'function_call', name: 'search_classes_by_name', arguments: JSON.stringify({ query: '災害' }) }] };
     assert.match(input.at(-1).content, /災害リスク/u);
-    return { usage: { total_tokens: 10 }, output: [{ type: 'function_call', name: 'prepare_existing_class_change', arguments: JSON.stringify({ purpose: '既存構造内の移動' }) }] };
+    return { usage: { total_tokens: 10 }, output: [{ type: 'function_call', name: 'prepare_class_changes', arguments: JSON.stringify({ purpose: '分類構造も含めた変更案' }) }] };
   } };
   const orchestrator = createToolOrchestrator({
     client, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
@@ -62,7 +63,7 @@ test('AI can search the authorized snapshot and then choose the existing change 
   assert.equal(requestCount, 2);
   assert.deepEqual(summaries[0], {
     tool: 'tool_orchestrator', status: 'completed',
-    calls: [{ name: 'search_classes_by_name', count: 1 }, { name: 'prepare_existing_class_change', count: 1 }]
+    calls: [{ name: 'search_classes_by_name', count: 1 }, { name: 'prepare_class_changes', count: 1 }]
   });
   assert.equal(JSON.stringify(result).includes('災害リスク'), false);
 });

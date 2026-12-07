@@ -67,7 +67,7 @@ test('orchestrator diagnostics retain tool distribution but exclude arguments an
     tool: 'tool_orchestrator', status: 'completed',
     calls: [
       { name: 'search_classes_by_name', count: 2, query: 'private name' },
-      { name: 'prepare_existing_class_change', count: 1, className: 'private class' },
+      { name: 'prepare_class_changes', count: 1, className: 'private class' },
       { name: 'delete_all', count: 9 }
     ]
   });
@@ -76,7 +76,7 @@ test('orchestrator diagnostics retain tool distribution but exclude arguments an
     tool: 'tool_orchestrator', status: 'completed',
     calls: [
       { name: 'search_classes_by_name', count: 2 },
-      { name: 'prepare_existing_class_change', count: 1 }
+      { name: 'prepare_class_changes', count: 1 }
     ]
   });
 });

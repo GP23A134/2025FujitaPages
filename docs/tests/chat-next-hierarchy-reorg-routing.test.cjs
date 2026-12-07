@@ -12,19 +12,25 @@ const featureFlagsPath = path.join(__dirname, '../web/js/editor/chat-next/app/fe
 const featureFlagsSource = fs.readFileSync(featureFlagsPath, 'utf8')
   .replace(/^export const /gm, 'const ')
   .replace(/^export function /gm, 'function ');
-const { DEFAULT_CHAT_FEATURE_FLAGS, resolveChatFeatureFlags } = new Function(
-  `${featureFlagsSource}\nreturn { DEFAULT_CHAT_FEATURE_FLAGS, resolveChatFeatureFlags };`
+const { DEFAULT_CHAT_FEATURE_FLAGS, CHAT_RUNTIME_FEATURE_FLAGS, resolveChatFeatureFlags } = new Function(
+  `${featureFlagsSource}\nreturn { DEFAULT_CHAT_FEATURE_FLAGS, CHAT_RUNTIME_FEATURE_FLAGS, resolveChatFeatureFlags };`
 )();
 const unsupportedTextSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/conversation/unsupported-part-text.js'), 'utf8')
   .replace(/^export function /gm, 'function ');
 const { formatUnsupportedParts } = new Function(`${unsupportedTextSource}\nreturn { formatUnsupportedParts };`)();
-const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', `${source}\nreturn { createHandleTurn };`)(
-  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts
+const batchingSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/proposals/proposal-batching.js'), 'utf8')
+  .replace(/^export const /gm, 'const ')
+  .replace(/^export async function /gm, 'async function ')
+  .replace(/^export function /gm, 'function ');
+const { TARGET_BATCH_SIZE } = new Function(`${batchingSource}\nreturn { TARGET_BATCH_SIZE };`)();
+const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', 'TARGET_BATCH_SIZE', `${source}\nreturn { createHandleTurn };`)(
+  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE
 );
 const plannerPrompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/planning/turn-plan-prompt.js'), 'utf8');
 const runtimeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/create-browser-runtime.js'), 'utf8');
 const entrySource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
 const aiCapabilitiesSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
+const readmeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/README.md'), 'utf8');
 
 test('tool orchestration is disabled by default and accepts only an explicit test override', () => {
   assert.deepEqual(DEFAULT_CHAT_FEATURE_FLAGS, { toolOrchestration: false, toolAdapterStage: 'off' });
@@ -75,11 +81,13 @@ test('proposal adapters are dynamically imported only when the developer flag is
   assert.match(runtimeSource, /resolvedFeatureFlags\.toolOrchestration[\s\S]*?import\('\.\/tool-orchestrator\.js/u);
 });
 
-test('the browser entry keeps rollout flags off and does not read user-controlled flag sources', () => {
+test('the browser entry enables only the source-controlled small-moves stage', () => {
   const runtimeSetup = entrySource.slice(entrySource.indexOf('runtime = createBrowserChatRuntime({'), entrySource.indexOf('runtime = createBrowserChatRuntime({') + 900);
-  assert.doesNotMatch(runtimeSetup, /featureFlags\s*:/u);
+  assert.match(runtimeSetup, /featureFlags:\s*CHAT_RUNTIME_FEATURE_FLAGS/u);
+  assert.deepEqual(CHAT_RUNTIME_FEATURE_FLAGS, { toolOrchestration: true, toolAdapterStage: 'small_moves' });
   assert.doesNotMatch(entrySource, /URLSearchParams|localStorage\.getItem\([^)]*(?:toolOrchestration|toolAdapterStage)/u);
   assert.match(featureFlagsSource, /Developer-controlled defaults/u);
+  assert.match(readmeSource, /公開用コミットを作る前に[\s\S]*?toolOrchestration: false[\s\S]*?toolAdapterStage: 'off'/u);
 });
 
 test('AI discussion and proposal loops receive the scoped search tool contract', () => {
@@ -142,7 +150,7 @@ test('reorganization planning enables middle class additions when classification
   assert.match(plannerPrompt, /新しい分類を一つ追加するだけならexistingの追加操作/u);
 });
 
-test('keeps a rebuild request in design mode and permits middle class design', async () => {
+test('asks before a bounded rebuild and keeps its design plan for execution', async () => {
   const plan = {
     turnDisposition: 'start_work', status: 'ready', taskType: 'change',
     structureMode: 'existing', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'],
@@ -157,15 +165,44 @@ test('keeps a rebuild request in design mode and permits middle class design', a
     planTurn: async () => plan,
     getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
     authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
-    createWorkContext: async () => ({ scope: { editableIds: ['class-1'] } }),
-    workCoordinator: { startWork: async (input) => { received = input; return { status: 'proposal_review' }; } }
+    createWorkContext: async () => ({ scope: { editableIds: ['class-1'] }, scopeSnapshot: { editableIds: ['class-1'] } }),
+    workCoordinator: {
+      startWork: async () => { throw new Error('must wait for confirmation'); },
+      awaitUser: async (input) => { received = input; return { id: 'reorg-preflight' }; }
+    }
   });
 
   const result = await handle({ conversationId: 'conversation-1', message: '選択範囲を再編して', uiSnapshot: null });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
+  assert.equal(received.pendingInteraction.id, 'reorganization-preflight');
+  assert.match(received.pendingInteraction.question, /対象は1件/u);
+  assert.match(received.pendingInteraction.question, /合計約2回/u);
   assert.equal(received.plan.structureMode, 'design');
   assert.deepEqual(received.plan.requestedOperations, ['move_target_class', 'add_middle_class']);
   assert.deepEqual(received.plan.effectiveOperations, ['move_target_class', 'add_middle_class']);
+});
+
+test('blocks reorganization scopes above the 100-target limit before saving work', async () => {
+  const plan = {
+    ...mutationPlan(['move_target_class']), structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+    changeOperations: ['move_target_class'], status: 'ready'
+  };
+  let workSaved = false;
+  const handle = createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async () => ({ scope: { editableIds: Array.from({ length: 101 }, (_, i) => `c-${i}`) } }),
+    workCoordinator: {
+      startWork: async () => { workSaved = true; },
+      awaitUser: async () => { workSaved = true; }
+    }
+  });
+  const result = await handle({ conversationId: 'conversation-1', message: '再編して' });
+  assert.equal(result.status, 'needs_clarification');
+  assert.match(result.questions[0].text, /100件まで/u);
+  assert.match(result.questions[0].text, /101件/u);
+  assert.equal(workSaved, false);
 });
 
 function mutationPlan(changeOperations) {

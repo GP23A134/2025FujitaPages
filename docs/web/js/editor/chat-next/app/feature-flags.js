@@ -4,6 +4,12 @@ export const DEFAULT_CHAT_FEATURE_FLAGS = Object.freeze({
   toolAdapterStage: 'off'
 });
 
+// Active app rollout is controlled in source; users cannot enable later stages themselves.
+export const CHAT_RUNTIME_FEATURE_FLAGS = Object.freeze({
+  toolOrchestration: true,
+  toolAdapterStage: 'small_moves'
+});
+
 export function resolveChatFeatureFlags(overrides = DEFAULT_CHAT_FEATURE_FLAGS) {
   const supportedStages = ['off', 'small_moves', 'reorganization'];
   const requestedStage = supportedStages.includes(overrides?.toolAdapterStage)

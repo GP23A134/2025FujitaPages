@@ -7,7 +7,7 @@ const SAFE_ROUTES = Object.freeze({
   'AIチャット API接続確認': 'connection_check',
   'AIチャット 初期化': 'startup'
 });
-const SAFE_TOOL_NAMES = Object.freeze(['search_classes_by_name', 'prepare_existing_class_change']);
+const SAFE_TOOL_NAMES = Object.freeze(['search_classes_by_name', 'prepare_class_changes']);
 
 function getErrorMessage(error) {
   if (typeof error?.message === 'string' && error.message.trim()) return error.message.trim();

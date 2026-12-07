@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-tool-orchestrator-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-tool-orchestrator-v3';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
@@ -9,9 +9,9 @@ import { createProposalResponseView } from './ui/proposal-review/proposal-respon
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
-import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v4';
+import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
 import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
-import { DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v1';
+import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -611,6 +611,7 @@ async function start() {
   usageSummary = createUsageSummary({ element: $('#ai-usage-summary'), models: modelConfig.models });
   runtime = createBrowserChatRuntime({
     getApiKey: () => keyInput.value,
+    featureFlags: CHAT_RUNTIME_FEATURE_FLAGS,
     discussionResponder: (input) => capabilities.respond(input),
     searchClasses: (input) => capabilities.searchClasses(input),
     pendingAnswerHandler: async ({ conversationState, message, plan, signal, onProgress }) => {
@@ -619,6 +620,23 @@ async function start() {
       const pendingInteraction = conversationState.pendingInteraction || work?.pendingInteraction || null;
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
         return { status: 'responded', message: '継続できる変更作業が見つかりません。対象を選択して依頼し直してください。' };
+      }
+      if (pendingInteraction?.id === 'reorganization-preflight') {
+        if (message.includes('キャンセル')) {
+          const saved = await runtime.repositories.work.update({
+            id: conversationState.activeWorkId,
+            patch: { status: 'cancelled', pendingInteraction: null }
+          });
+          if (!saved) throw new Error('再編の確認待ち作業を終了できませんでした。');
+          return { status: 'responded', message: '再編をキャンセルしました。データは変更していません。' };
+        }
+        if (!message.includes('再編を実行する')) {
+          return {
+            status: 'awaiting_user', workId: conversationState.activeWorkId,
+            pendingInteraction,
+            message: pendingInteraction.question
+          };
+        }
       }
       if (pendingInteraction?.id === 'move-tool-scope-limit') {
         if (message.includes('キャンセル') || message.includes('対象を選び直す') || message.includes('範囲を選び直す')) {
@@ -666,6 +684,12 @@ async function start() {
       });
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
+        if (pendingInteraction?.id === 'reorganization-preflight') {
+          await runtime.repositories.work.update({
+            id: conversationState.activeWorkId,
+            patch: { status: 'stale', pendingInteraction: null }
+          });
+        }
         if (pendingInteraction?.id === 'move-tool-retry') {
           await runtimeReference.cancelMoveWorkRef?.(conversationState.activeWorkId);
           await runtime.repositories.work.update({
