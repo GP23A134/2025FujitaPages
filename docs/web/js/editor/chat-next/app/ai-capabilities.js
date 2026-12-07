@@ -1,5 +1,5 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-concise-replies-v2';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-structure-iteration-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v1';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-structure-iteration-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
@@ -35,6 +35,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 個別クラスの不確実性だけで質問して全体を止めません。分類軸や選択範囲など、作業全体を左右し安全な提案に必要な条件だけquestionsで確認します。確認質問が残る場合はtargetReviewsを空配列にします。
 - messageは口語のです・ます調で、確認した事実と提案内容を説明します。移動候補の不確実性は隠さず、確定した事実のように表現しません。unchangedやholdの件数・理由・現状維持は説明せず、アプリのtargetReviews集計に任せます。判定結果と食い違う説明をしません。
 - 利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明します。内部の検証・修復・再生成の経緯は説明しません。
+- messageはページごとに120文字以内の短い全体説明にし、対象ごとの理由を繰り返しません。対象の説明は移動先グループごとのreasonと必要なhold理由にまとめます。
 
 提案の制約
 - 1提案の操作は100件までです。超える場合は依存操作を分割せず、独立した提案に分けて対象を漏らしません。
@@ -242,9 +243,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         targetTypes: plan.targetTypes,
         structureInstructions,
         ...(workContext.reorganizationFeedback ? { reorganizationFeedback: workContext.reorganizationFeedback } : {}),
-        clarificationHistory: (workContext.clarificationHistory || []).slice(-12).map(({ role, text }) => ({
+        clarificationHistory: (workContext.clarificationHistory || []).slice(-6).map(({ role, text }) => ({
           role: role === 'assistant' ? 'assistant' : 'user',
-          text: String(text || '').slice(0, 1600)
+          text: String(text || '').slice(0, 600)
         })),
         ...((message || '').trim() && (message || '').trim() !== work.objective ? { latestUserResponse: message.trim() } : {}),
         operationTypes: plan.effectiveOperations,
@@ -485,7 +486,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
     if ((work.structureMode || plan.structureMode) === 'design') {
       const classes = editorContext.editor.getState().classes;
-      const totalMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, elapsedMs: 0, validationExclusionCount: 0 };
+      const totalMetrics = {
+        apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, elapsedMs: 0, validationExclusionCount: 0
+      };
       const addMetrics = (metrics) => {
         if (!metrics) return;
         totalMetrics.apiCalls += metrics.apiCalls || 0;
@@ -729,7 +732,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       combined.targetReviews.forEach((review) => { if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1; });
       const unprocessedCount = combined.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
       const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。`;
-      const mergedMessage = [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
+    const mergedMessage = [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
       }

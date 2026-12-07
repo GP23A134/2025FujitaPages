@@ -1,7 +1,7 @@
 export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
-    message: { type: 'string' },
+    message: { type: 'string', maxLength: 120 },
     structureAssessment: {
       type: 'object', additionalProperties: false,
       properties: {

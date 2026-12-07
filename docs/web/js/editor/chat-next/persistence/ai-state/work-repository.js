@@ -7,7 +7,6 @@ const safeText = (value, limit) => typeof value === 'string' ? value.trim().slic
 const safeIds = (value) => Array.isArray(value)
   ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))] : [];
 const safeMetric = (value) => Number.isFinite(value) && value >= 0 ? Math.min(value, 1_000_000_000_000) : 0;
-
 function normalizeProposalCheckpoint(item) {
   if (!item || typeof item !== 'object' || !item.proposal || typeof item.proposal !== 'object') return null;
   const source = item.proposal;

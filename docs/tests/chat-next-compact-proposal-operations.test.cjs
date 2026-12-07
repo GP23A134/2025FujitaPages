@@ -65,6 +65,7 @@ test('uses compact arrays in the strict proposal response schema', () => {
   const operationSchema = PROPOSAL_RESPONSE_SCHEMA.properties.proposals.items.properties.operations.items;
   assert.equal(operationSchema.type, 'array');
   assert.equal(operationSchema.items.type, 'string');
+  assert.equal(PROPOSAL_RESPONSE_SCHEMA.properties.message.maxLength, 120);
   assert.equal(PROPOSAL_RESPONSE_SCHEMA.properties.targetReviews.type, 'object');
   assert.deepEqual(PROPOSAL_RESPONSE_SCHEMA.required.includes('structureAssessment'), true);
 });

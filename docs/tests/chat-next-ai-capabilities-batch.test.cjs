@@ -101,7 +101,6 @@ test('large move selections run in bounded units, retain all target reviews, and
   assert.deepEqual(result.proposals.map((item) => item.proposal.operations.length), [100, 42]);
   assert.equal(result.proposals[0].proposal.title, '移動案（既存の親） 1');
 });
-
 test('design reorganization splits oversized pages, stores checkpoints, and verifies all targets', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
