@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-reorg-safe-page-context-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-readable-reorganization-structure-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-question-normalization-v1';
@@ -161,7 +161,7 @@ function formatElapsedDuration(milliseconds) {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  return `${hours}h${minutes}m${seconds}s`;
+  return `${hours ? `${hours}h` : ''}${minutes ? `${minutes}m` : ''}${seconds}s`;
 }
 
 function appendMessage(role, text, elapsed = '') {

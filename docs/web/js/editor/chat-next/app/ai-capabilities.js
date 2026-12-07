@@ -952,14 +952,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
           const structureRows = fixedStructurePlan.categories.map((category, index) => {
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
-            const parentLabel = parentId ? classById.get(parentId)?.label : '';
+            const parentLabel = parentId ? classById.get(parentId)?.label : '未指定';
             const kindLabel = category.kind === 'new_middle' ? '新設' : '既存';
-            return `${index + 1}. ${category.label}（${kindLabel}${parentLabel ? `／親：${parentLabel}` : ''}）\n   分類基準：${category.criteria}`;
+            return `${index + 1}. ${category.label}（${kindLabel}）\n   親：${parentLabel}\n   基準：${category.criteria}`;
           });
           const question = [
-            `再編後に使う中間クラス案（全${structureRows.length}件）です。末端クラスの判定を始める前に確認してください。`,
+            `再編後の中間クラス案（全${structureRows.length}件）です。`,
             ...structureRows,
-            'この構造案で続けますか？'
+            'この案で続けますか？'
           ].join('\n');
           await persistPageState('reorganization_structure_awaiting_approval');
           return {
