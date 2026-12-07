@@ -10,7 +10,6 @@ import { createQuestionView } from './ui/interactions/question-view.js?v=2026120
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
-import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 const $ = (selector) => document.querySelector(selector);
@@ -36,11 +35,6 @@ const errorReporter = createErrorReporter({
   copyButton: $('#assistant-error-diagnostics-copy'),
   getFeatureFlags: () => runtime?.app?.featureFlags || DEFAULT_CHAT_FEATURE_FLAGS
 });
-const buildIdLabel = $('#ai-build-id');
-if (buildIdLabel) {
-  buildIdLabel.textContent = `版キー：${CHAT_RELEASE_KEY}`;
-  buildIdLabel.title = 'HTMLのAIチャット読込URLに設定されたキャッシュ更新キーです。Gitコミットハッシュではありません。';
-}
 let composer;
 let conversation;
 let busy = false;

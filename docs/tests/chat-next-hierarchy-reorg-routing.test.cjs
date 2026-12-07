@@ -117,7 +117,8 @@ test('enabled tool orchestration dispatches to the injected handler without runn
   const result = await handle(request);
   assert.equal(result.status, 'tool-path');
   assert.equal(plannerCalls, 0);
-  assert.deepEqual(receivedInput, { ...request, signal: undefined, onProgress: null });
+  assert.deepEqual(Object.keys(receivedInput).sort(), ['conversationId', 'message', 'onProgress', 'prepareClassChanges', 'signal', 'uiSnapshot'].sort());
+  assert.equal(typeof receivedInput.prepareClassChanges, 'function');
 });
 
 test('orchestrator exceptions fall back to the legacy planner and responder', async () => {

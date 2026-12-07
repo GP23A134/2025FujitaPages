@@ -125,13 +125,24 @@ export function createHandleTurn({
     throw new TypeError('計画作成と会話状態取得の依存が必要です。');
   }
 
-  return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null }) {
+  return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null, skipToolOrchestration = false }) {
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
-    if (featureFlags.toolOrchestration && toolOrchestrator) {
+    if (!skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
       try {
-        const routed = await invoke(toolOrchestrator, 'handleTurn', { conversationId, message, signal, uiSnapshot, onProgress });
+        const routed = await invoke(toolOrchestrator, 'handleTurn', {
+          conversationId, message, signal, uiSnapshot, onProgress,
+          prepareClassChanges: () => handleTurn({
+            conversationId, message, signal, uiSnapshot, onProgress,
+            skipToolOrchestration: true
+          })
+        });
+        if (routed?.route === 'handled') {
+          return routed.result && typeof routed.result === 'object'
+            ? { ...routed.result, toolSummary: routed.toolSummary }
+            : { status: 'tool_failed', toolSummary: routed.toolSummary };
+        }
         if (routed?.route !== 'legacy') return routed;
       } catch (error) {
         if (error?.name === 'AbortError') throw error;

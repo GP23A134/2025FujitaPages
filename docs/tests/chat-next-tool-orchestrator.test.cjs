@@ -35,7 +35,7 @@ function makeMovePlan() {
   };
 }
 
-test('AI can search the authorized snapshot and then choose the existing change workflow', async () => {
+test('AI can search the authorized snapshot and execute the app-owned change workflow', async () => {
   const summaries = [];
   let requestCount = 0;
   const client = { request: async ({ tools, input }) => {
@@ -54,12 +54,16 @@ test('AI can search the authorized snapshot and then choose the existing change 
     },
     onToolSummary: (item) => summaries.push(item)
   });
+  let prepared;
   const result = await orchestrator.handleTurn({
     message: '既存の分類先を探して移動案を作って',
-    uiSnapshot: { scopeSnapshot: { editableIds: ['a', 'b'], context: { classes: [] } } }
+    uiSnapshot: { scopeSnapshot: { editableIds: ['a', 'b'], context: { classes: [] } } },
+    prepareClassChanges: async (input) => { prepared = input; return { status: 'proposal_review', proposalCount: 2 }; }
   });
-  assert.equal(result.route, 'legacy');
-  assert.equal(result.reason, 'model_selected_existing_change');
+  assert.equal(result.route, 'handled');
+  assert.deepEqual(result.result, { status: 'proposal_review', proposalCount: 2 });
+  assert.equal(prepared.purpose, '分類構造も含めた変更案');
+  assert.deepEqual(prepared.uiSnapshot.scopeSnapshot.editableIds, ['a', 'b']);
   assert.equal(requestCount, 2);
   assert.deepEqual(summaries[0], {
     tool: 'tool_orchestrator', status: 'completed',
@@ -83,15 +87,15 @@ test('invalid model tool calls fall back to the legacy route and record only saf
   assert.equal(JSON.stringify(summary).includes('delete_all_classes'), false);
 });
 
-test('a final text response without an application tool falls back instead of bypassing the proposal path', async () => {
+test('a final text response is returned as a read-only answer without starting a proposal', async () => {
   const orchestrator = createToolOrchestrator({
     client: { request: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text: '移動しました。' }] }] }) },
     getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
     searchClasses: async () => ({ ok: true })
   });
   const result = await orchestrator.handleTurn({ message: '選択したクラスを移動して' });
-  assert.equal(result.route, 'legacy');
-  assert.match(result.reason, /従来経路/u);
+  assert.equal(result.route, 'handled');
+  assert.deepEqual(result.result, { status: 'responded', message: '移動しました。' });
 });
 
 test('tool selection budgets stop repeated same-tool calls and trigger legacy fallback', async () => {
@@ -167,4 +171,67 @@ test('all selector failures fall back with the original scope and app-authorized
     assert.deepEqual(workInput.plan.effectiveOperations, ['move_target_class'], `${name}: only app-authorized operation survives`);
     assert.deepEqual(workInput.workContext.scopeSnapshot.editableIds, ['local-a'], `${name}: original editable IDs survive`);
   }
+});
+
+test('selected change tool executes proposal preparation and returns it without a second orchestration pass', async () => {
+  let plannerCalls = 0;
+  let proposalCalls = 0;
+  const orchestrator = createToolOrchestrator({
+    client: { request: async () => ({ output: [{ type: 'function_call', name: 'prepare_class_changes', arguments: JSON.stringify({ purpose: '選択範囲を整理' }) }] }) },
+    getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
+    searchClasses: async () => ({ ok: true })
+  });
+  const handle = createHandleTurn({
+    featureFlags: { ...DEFAULT_CHAT_FEATURE_FLAGS, toolOrchestration: true, toolAdapterStage: 'small_moves' },
+    toolOrchestrator: orchestrator,
+    planTurn: async () => { plannerCalls += 1; return makeMovePlan(); },
+    getConversationState: async () => ({ id: 'conversation-tool-execution', activeWorkId: null, activeWork: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async ({ plan }) => ({ allowed: plan.effectiveOperations }),
+    workCoordinator: {
+      startWork: async () => { proposalCalls += 1; return { status: 'proposal_review', proposalCount: 1 }; }
+    }
+  });
+  const result = await handle({ conversationId: 'conversation-tool-execution', message: '選択対象を整理する' });
+  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.proposalCount, 1);
+  assert.equal(result.toolSummary.calls.find((item) => item.name === 'prepare_class_changes').count, 1);
+  assert.equal(plannerCalls, 1);
+  assert.equal(proposalCalls, 1);
+});
+
+test('the same generic change tool reaches the existing uncapped reorganization preflight', async () => {
+  let pending;
+  const plan = {
+    ...makeMovePlan(),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+    changeOperations: ['move_target_class']
+  };
+  const orchestrator = createToolOrchestrator({
+    client: { request: async () => ({ output: [{ type: 'function_call', name: 'prepare_class_changes', arguments: JSON.stringify({ purpose: '分類のまとまりを見直す' }) }] }) },
+    getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
+    searchClasses: async () => ({ ok: true })
+  });
+  const handle = createHandleTurn({
+    featureFlags: { ...DEFAULT_CHAT_FEATURE_FLAGS, toolOrchestration: true, toolAdapterStage: 'small_moves' },
+    toolOrchestrator: orchestrator,
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-tool-reorg', activeWorkId: null, activeWork: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async ({ plan: executablePlan }) => ({
+      scopeSnapshot: { editableIds: Array.from({ length: 166 }, (_, index) => `class-${index}`) },
+      allowed: executablePlan.effectiveOperations
+    }),
+    workCoordinator: {
+      awaitUser: async (input) => { pending = input; return { id: 'reorg-preflight-work' }; }
+    }
+  });
+  const result = await handle({
+    conversationId: 'conversation-tool-reorg',
+    message: '選択範囲の分類を作り直す'
+  });
+  assert.equal(result.status, 'awaiting_user');
+  assert.match(pending.pendingInteraction.question, /166件/u);
+  assert.match(pending.pendingInteraction.question, /約3回/u);
+  assert.equal(pending.plan.structureMode, 'design');
 });
