@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-reorganization-structure-tree-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-reorganization-structure-tree-selection-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -37,6 +37,7 @@ const errorReporter = createErrorReporter({
 });
 let composer;
 let conversation;
+let pendingStructureNodeSelection = new Map();
 let busy = false;
 let activeController = null;
 let activeRequestText = '';
@@ -260,8 +261,9 @@ async function appendAssistantMessage(text, elapsed = '') {
   return article;
 }
 
-function appendReorganizationStructureCard(result, elapsed = '') {
+function appendReorganizationStructureCard(result) {
   const items = result?.pendingInteraction?.structureItems || [];
+  pendingStructureNodeSelection.clear();
   const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
   const childrenByKey = new Map();
   const roots = [];
@@ -293,7 +295,7 @@ function appendReorganizationStructureCard(result, elapsed = '') {
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = '中間クラスの親子関係と分類基準を確認してください。直したい点はチャットの入力欄に直接書けます。';
+  intro.textContent = '修正したい中間クラスを選択し、入力欄に意見を書いてください。選択しない場合は構造案全体への指示として扱います。';
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
   list.setAttribute('aria-label', '中間クラスの構造');
@@ -308,11 +310,20 @@ function appendReorganizationStructureCard(result, elapsed = '') {
     const kind = document.createElement('span');
     kind.className = `ai-structure-plan-kind${item.kind === '新設' ? ' is-new' : ''}`;
     kind.textContent = item.kind || '分類先';
+    const select = document.createElement('input');
+    select.type = 'checkbox';
+    select.className = 'ai-structure-plan-select';
+    select.setAttribute('aria-label', `${item.label || '名称未設定'}を修正対象にする`);
+    select.addEventListener('change', () => {
+      card.classList.toggle('is-selected', select.checked);
+      if (select.checked) pendingStructureNodeSelection.set(item.key, { id: item.selectionId, label: item.label || '' });
+      else pendingStructureNodeSelection.delete(item.key);
+    });
     const children = childrenByKey.get(item.key) || [];
     const childCount = document.createElement('span');
     childCount.className = 'ai-structure-plan-child-count';
     childCount.textContent = children.length ? `下位 ${children.length}件` : '';
-    itemHeader.append(name, kind, childCount);
+    itemHeader.append(select, name, kind, childCount);
     const details = document.createElement('div');
     details.className = 'ai-structure-plan-details';
     const criteria = document.createElement('p');
@@ -336,35 +347,11 @@ function appendReorganizationStructureCard(result, elapsed = '') {
     return card;
   };
   roots.forEach((root) => list.append(buildTreeNode(root)));
-  const actions = document.createElement('div');
-  actions.className = 'ai-structure-plan-actions';
-  const editButton = document.createElement('button');
-  editButton.type = 'button';
-  editButton.className = 'ai-structure-plan-edit';
-  editButton.textContent = '修正を入力';
-  editButton.addEventListener('click', () => {
-    composer.setPlaceholder('例：中点を使わないで。変更したい中間クラスを入力してください');
-    composer.focus();
-  });
-  const cancelButton = document.createElement('button');
-  cancelButton.type = 'button';
-  cancelButton.className = 'ai-structure-plan-cancel';
-  cancelButton.textContent = '再編を中止';
-  cancelButton.addEventListener('click', () => { void sendMessage('再編を中止する'); });
-  const approveButton = document.createElement('button');
-  approveButton.type = 'button';
-  approveButton.className = 'ai-structure-plan-approve';
-  approveButton.textContent = 'この案で続ける';
-  approveButton.addEventListener('click', () => { void sendMessage('この構造案で続ける'); });
-  actions.append(editButton, cancelButton, approveButton);
-  article.append(header, intro, list, actions);
-  composer.setPlaceholder('例：中点を使わないで。変更したい中間クラスを入力してください');
-  if (elapsed) {
-    const duration = document.createElement('small');
-    duration.className = 'ai-message-time';
-    duration.textContent = `(${elapsed})`;
-    article.append(duration);
-  }
+  const instruction = document.createElement('p');
+  instruction.className = 'ai-structure-plan-instruction';
+  instruction.textContent = '修正を依頼する、または「この構造案で続ける」「再編を中止する」と入力してください。';
+  article.append(header, intro, list, instruction);
+  composer.setPlaceholder('例：選択したクラスを分けて。続ける場合は「この構造案で続ける」と入力');
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
   return article;
@@ -500,8 +487,13 @@ function cancelRequest() {
 
 async function sendMessage(message, { showUserMessage = true } = {}) {
   errorReporter.setToolSummary(null);
+  const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
+  const selectedStructureNodes = structureDecision ? [] : [...pendingStructureNodeSelection.values()];
+  const turnMessage = selectedStructureNodes.length
+    ? `${message}\n\n【アプリで選択された構造案の修正対象データ】\n${JSON.stringify(selectedStructureNodes)}\n修正内容は選択された中間クラスに適用し、それ以外の構造案は維持してください。`
+    : message;
   const maxInputCharacters = runtime?.apiPreferencesRepository.read().maxInputCharacters;
-  const inputCharacters = countInputCharacters(message);
+  const inputCharacters = countInputCharacters(turnMessage);
   if (maxInputCharacters && inputCharacters > maxInputCharacters) {
     setStatusMessage(`依頼文が設定上限を超えています（${inputCharacters}/${maxInputCharacters}文字）。短くするか、AIチャット設定の上限を調整してください。`);
     composer.focus();
@@ -556,7 +548,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     });
     const result = await runtime.app.handleTurn({
         conversationId: conversation.id,
-        message,
+        message: turnMessage,
         signal,
         uiSnapshot: {
           selectedIds: scopeSnapshot.selectedIds,
@@ -570,9 +562,10 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         showProcessingStage(type, plan, toolName);
         }
       });
+    if (result?.status !== 'failed') pendingStructureNodeSelection.clear();
     if (result?.status === 'awaiting_user') {
       waitingStatusText = result.pendingInteraction?.id === 'reorganization-structure-approval'
-        ? '構造案の確認待ち：修正を入力するか、この案で続けてください。'
+        ? '構造案の確認待ち：入力欄から修正内容、続行、または中止を指示してください。'
         : '確認待ち：回答を入力して作業を続けてください。';
     } else if (result?.status === 'proposal_review') {
       waitingStatusText = '変更案の確認待ち：プレビューで内容を確認してください。';
@@ -602,7 +595,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     }
     else if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
-      appendReorganizationStructureCard(result, elapsed);
+      appendReorganizationStructureCard(result);
     } else await appendAssistantMessage(answer, elapsed);
     finishProgressIndicator();
     if (result?.status === 'needs_clarification') {
@@ -637,7 +630,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     composer.setAssistantReply(true);
     if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
-      composer.setPlaceholder('例：中点を使わないで。変更したい中間クラスを入力してください');
+      composer.setPlaceholder('例：選択したクラスを分けて。続ける場合は「この構造案で続ける」と入力');
     }
     status.textContent = '';
   } catch (error) {

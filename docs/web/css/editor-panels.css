@@ -440,9 +440,11 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-tree { display: grid; gap: 0.55rem; max-height: 24rem; overflow-y: auto; margin: 0; padding: 0 0.15rem 0 0; list-style: none; scrollbar-color: #cbd5e1 transparent; }
 .ai-structure-plan-node { display: grid; min-width: 0; }
 .ai-structure-plan-node-content { display: grid; gap: 0.4rem; min-width: 0; padding: 0.65rem 0.75rem; border: 1px solid #cfe2e4; border-left: 3px solid #0f766e; border-radius: 10px; background: #f4faf9; }
+.ai-structure-plan-node.is-selected > .ai-structure-plan-node-content { border-color: #60a5fa; border-left-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1); }
 .ai-structure-plan-children { display: grid; gap: 0.45rem; margin: 0.4rem 0 0 0.85rem; padding: 0.45rem 0 0.1rem 0.85rem; border-left: 2px solid #9ac8c7; list-style: none; }
 .ai-structure-plan-children > .ai-structure-plan-node > .ai-structure-plan-node-content { border-left-color: #3b82a0; background: #f6f8fc; }
 .ai-structure-plan-item-header { display: flex; min-width: 0; align-items: center; gap: 0.5rem; }
+.ai-structure-plan-select { width: 1rem; height: 1rem; flex: 0 0 auto; margin: 0; accent-color: #2563eb; cursor: pointer; }
 .ai-structure-plan-name { min-width: 0; flex: 1 1 auto; color: #1e293b; font-size: 0.9rem; overflow-wrap: anywhere; }
 .ai-structure-plan-kind { flex: 0 0 auto; padding: 0.17rem 0.45rem; border-radius: 999px; color: #475569; background: #f1f5f9; font-size: 0.65rem; font-weight: 700; }
 .ai-structure-plan-kind.is-new { color: #047857; background: #ecfdf5; }
@@ -450,13 +452,7 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-details { display: grid; gap: 0.28rem; }
 .ai-structure-plan-details p { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 0.45rem; margin: 0; color: #475569; font-size: 0.77rem; line-height: 1.45; overflow-wrap: anywhere; }
 .ai-structure-plan-detail-label { color: #94a3b8; font-size: 0.7rem; font-weight: 650; }
-.ai-structure-plan-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4rem; padding-top: 0.25rem; border-top: 1px solid #e8eef5; }
-.ai-structure-plan-actions button { min-height: 2.2rem; padding: 0.4rem 0.75rem; border: 1px solid #dbe4ee; border-radius: 8px; color: #475569; background: #fff; font: inherit; font-size: 0.78rem; font-weight: 650; cursor: pointer; }
-.ai-structure-plan-actions button:hover { border-color: #93c5fd; background: #f8fbff; }
-.ai-structure-plan-actions .ai-structure-plan-approve { border-color: #0369a1; color: #fff; background: #0369a1; }
-.ai-structure-plan-actions .ai-structure-plan-approve:hover { border-color: #075985; background: #075985; }
-.ai-structure-plan-actions .ai-structure-plan-cancel { margin-right: auto; border-color: transparent; color: #64748b; }
-.ai-structure-plan-actions .ai-structure-plan-cancel:hover { border-color: #fecaca; color: #b91c1c; background: #fff7f7; }
+.ai-structure-plan-instruction { margin: 0; padding-top: 0.55rem; border-top: 1px solid #e8eef5; color: #64748b; font-size: 0.78rem; line-height: 1.5; }
 @media (max-width: 520px) { .ai-structure-plan-message { padding: 0.75rem; border-radius: 12px; } .ai-structure-plan-children { margin-left: 0.45rem; padding-left: 0.5rem; } .ai-structure-plan-details p { grid-template-columns: 4.5rem minmax(0, 1fr); } }
 .ai-inference-suggestions { display: grid; gap: 0.5rem; padding: 0.65rem 0.75rem; border: 1px solid #c4b5fd; border-left: 4px solid #8b5cf6; border-radius: 8px; background: #f5f3ff; }
 .ai-inference-suggestions .ai-message-heading { margin: 0; color: #5b21b6; }

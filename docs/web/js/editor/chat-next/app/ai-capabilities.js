@@ -169,21 +169,27 @@ function completePlannedReorganizationAdditions(response, structurePlan) {
           newParent: { kind: 'temporary_class', classId: null, tempId: ref.classId }
         };
       });
-      const destinations = new Set(operations
-        .filter((operation) => operation?.type?.startsWith('move_'))
-        .map((operation) => operation.newParent?.kind === 'temporary_class' ? operation.newParent.tempId : null)
-        .filter(Boolean));
-      if (destinations.size !== 1) return proposal;
+      const moves = operations.filter((operation) => operation?.type?.startsWith('move_'));
+      const destinations = new Set(moves.map((operation) => {
+        const ref = operation.newParent;
+        if (ref?.kind === 'temporary_class' && ref.tempId) return `temporary:${ref.tempId}`;
+        if (ref?.kind === 'existing_class' && ref.classId) return `existing:${ref.classId}`;
+        return 'invalid';
+      }));
+      if (!moves.length || destinations.size !== 1 || destinations.has('invalid')) return proposal;
+      const destination = [...destinations][0];
+      const destinationId = destination.startsWith('temporary:') ? destination.slice('temporary:'.length) : '';
+      if (destination.startsWith('temporary:') && !planned.has(destinationId)) return proposal;
       const chain = [];
       const seen = new Set();
-      let currentId = destinations.values().next().value;
+      let currentId = destinationId;
       while (planned.has(currentId) && !seen.has(currentId)) {
         seen.add(currentId);
         const addition = planned.get(currentId);
         chain.push(addition);
         currentId = addition.parentId;
       }
-      if (!chain.length || seen.has(currentId)) return proposal;
+      if ((destinationId && !chain.length) || seen.has(currentId)) return proposal;
       chain.reverse();
       const existingById = new Map(operations
         .filter((operation) => operation?.type === 'add_middle_class' && operation.tempId)
@@ -1104,6 +1110,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
             return {
               key: structureNodeKey(category),
+              selectionId: category.kind === 'new_middle'
+                ? category.tempId.replace(/^reorg-middle-/u, '')
+                : fullSnapshot.opaqueIdByLocalId.get(category.classId) || category.classId,
               parentKey: categoryKeyByParentId.get(parentId) || null,
               label: category.label,
               kind: category.kind === 'new_middle' ? '新設' : '既存',
