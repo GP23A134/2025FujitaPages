@@ -164,7 +164,10 @@ export function createHandleTurn({
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
-    if (!skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
+    const conversationState = await getConversationState({ conversationId });
+    const revisingPendingStructure = conversationState.activeWork?.status === 'awaiting_user'
+      && conversationState.pendingInteraction?.id === 'reorganization-structure-approval';
+    if (!revisingPendingStructure && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
           conversationId, message, signal, uiSnapshot, onProgress,
@@ -186,7 +189,6 @@ export function createHandleTurn({
       }
     }
 
-    const conversationState = await getConversationState({ conversationId });
     const selectedPlan = !conversationState.activeWork && !conversationState.pendingInteraction
       ? createToolSelectedPlan(message, toolSelectedPlan)
       : null;
@@ -197,7 +199,7 @@ export function createHandleTurn({
     const answeredPendingQuestion = conversationState.activeWork?.status === 'awaiting_user'
       && conversationState.pendingInteraction
       && receivedPlan?.turnDisposition !== 'answer_pending'
-      && (quotesPendingQuestion || (receivedPlan?.turnDisposition === 'respond'
+      && (revisingPendingStructure || quotesPendingQuestion || (receivedPlan?.turnDisposition === 'respond'
         && Array.isArray(receivedPlan.changeOperations) && receivedPlan.changeOperations.length > 0));
     const routedPlan = answeredPendingQuestion
       ? {

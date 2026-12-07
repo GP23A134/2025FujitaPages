@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-descendant-scope-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-pending-structure-answer-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
@@ -514,6 +514,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   renderProcessingStatus({ announce: true });
   processingTimer = setInterval(() => renderProcessingStatus(), 1000);
   let followupQuestions = null;
+  let waitingStatusText = '';
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
     const selectedIds = window.classEditorAI?.selectedIds || [];
@@ -553,6 +554,13 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         showProcessingStage(type, plan, toolName);
         }
       });
+    if (result?.status === 'awaiting_user') {
+      waitingStatusText = result.pendingInteraction?.id === 'reorganization-structure-approval'
+        ? '構造案の確認待ち：修正を入力するか、この案で続けてください。'
+        : '確認待ち：回答を入力して作業を続けてください。';
+    } else if (result?.status === 'proposal_review') {
+      waitingStatusText = '変更案の確認待ち：プレビューで内容を確認してください。';
+    }
     if (result?.persistenceWarning) {
       result.message = [result.message, result.persistenceWarning].filter(Boolean).join('\n\n');
     }
@@ -631,6 +639,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     busy = false;
     composer.setBusy(false);
     composer.focus();
+    if (waitingStatusText) setStatusMessage(waitingStatusText);
   }
   if (followupQuestions?.length) {
     void questionView.ask(followupQuestions).then((answers) => {
