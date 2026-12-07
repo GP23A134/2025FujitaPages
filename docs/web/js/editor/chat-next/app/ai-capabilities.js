@@ -196,7 +196,15 @@ function completePlannedReorganizationAdditions(response, structurePlan) {
           : { kind: 'existing_class', classId: addition.parentId, tempId: null },
         tempId: addition.temporaryId, label: addition.label
       });
-      const remaining = operations.filter((operation) => !chainIds.has(operation?.tempId));
+      // The model can include planned additions for sibling destinations in one proposal.
+      // Keep only the selected destination's ancestor chain; the other planned classes
+      // are attached to their own move proposal (or omitted if no target uses them).
+      const remaining = operations.filter((operation) => {
+        if (operation?.type === 'add_middle_class' && planned.has(operation.tempId)) {
+          return false;
+        }
+        return true;
+      });
       return { ...proposal, operations: [...chainOperations, ...remaining] };
     })
   };
