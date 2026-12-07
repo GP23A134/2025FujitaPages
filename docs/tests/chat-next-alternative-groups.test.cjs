@@ -56,6 +56,7 @@ test('connects automatically detected conflicting proposals to the same alternat
   });
   const validated = validateProposalResponse({
     message: '移動案',
+    structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
     proposals: [makeProposal('move-a', 'middle-1'), makeProposal('move-b', 'middle-2')],
     alternativeGroups: [],
     targetReviews: [{ targetId: 'class-1', disposition: 'move', reason: '' }]
@@ -84,6 +85,7 @@ test('requires a disposition for every selected target in move-only work', () =>
   const existing = (classId) => ({ kind: 'existing_class', classId, tempId: null });
   const incomplete = validateProposalResponse({
     message: '移動案',
+    structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
     proposals: [{
       id: 'move-one', title: '移動', summary: '対象を移動', reason: '分類を整理', uncertainties: [], questions: [],
       operations: [{
@@ -118,6 +120,7 @@ test('keeps a valid target proposal when another target has a contradictory revi
   });
   const result = validateProposalResponse({
     message: '移動案',
+    structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
     proposals: [proposal('invalid-one', 'class-1'), proposal('valid-two', 'class-2')],
     alternativeGroups: [],
     targetReviews: [
@@ -144,6 +147,7 @@ test('rejects one out-of-scope proposal while retaining other valid proposals', 
   });
   const result = validateProposalResponse({
     message: '移動案',
+    structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
     proposals: [proposal('out-of-scope', 'outside-class'), proposal('valid', 'class-1')],
     alternativeGroups: [], targetReviews: []
   }, { editor, referenceIds: ['middle-1', 'class-1'], changeIds: ['class-1'] });
@@ -173,6 +177,7 @@ test('accepts complete move, unchanged, and hold dispositions that match proposa
   const existing = (classId) => ({ kind: 'existing_class', classId, tempId: null });
   const result = validateProposalResponse({
     message: '移動案',
+    structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
     proposals: [{
       id: 'move-one', title: '移動', summary: '対象を移動', reason: '分類を整理', uncertainties: [], questions: [],
       operations: [{
@@ -214,6 +219,7 @@ test('requires a reason for held targets and returns readable labels for covered
   };
   const validate = (reason) => validateProposalResponse({
     message: '確認結果', proposals: [], alternativeGroups: [],
+    structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
     targetReviews: [{ targetId: 'class-1', disposition: 'hold', reason }]
   }, { editor, referenceIds: ['middle-1', 'class-1'], changeIds: ['class-1'], requireTargetCoverage: true });
 

@@ -78,13 +78,27 @@ function toEditorOperation(operation, byId, temporaryIds, targetRenameEnabled) {
 export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null, structureMode = 'existing', requireTargetCoverage = false }) {
   const errors = [];
   const scopeRequests = new Map();
-  if (!record(response) || !only(response, ['message', 'proposals', 'alternativeGroups', 'targetReviews'])) throw new Error('変更案の応答形式が不正です。');
+  if (!record(response) || !only(response, ['message', 'structureAssessment', 'proposals', 'alternativeGroups', 'targetReviews'])) throw new Error('変更案の応答形式が不正です。');
   if (!nonempty(response.message) || !Array.isArray(response.proposals) || !Array.isArray(response.alternativeGroups)
-    || !Array.isArray(response.targetReviews)) throw new Error('変更案の必須項目がありません。');
+    || !Array.isArray(response.targetReviews) || !record(response.structureAssessment)
+    || !only(response.structureAssessment, ['needsRevision', 'reason', 'affectedTargetIds'])
+    || typeof response.structureAssessment.needsRevision !== 'boolean'
+    || typeof response.structureAssessment.reason !== 'string'
+    || !Array.isArray(response.structureAssessment.affectedTargetIds)) throw new Error('変更案の必須項目がありません。');
   const state = editor.getState();
   const byId = new Map(state.classes.map((item) => [item.id, item]));
   const baseFingerprint = JSON.stringify({ classes: state.classes, relations: state.relations });
   const references = new Set([...referenceIds, ...changeIds]);
+  const affectedTargetIds = response.structureAssessment.affectedTargetIds;
+  if (structureMode !== 'design' && (response.structureAssessment.needsRevision || affectedTargetIds.length)) {
+    throw new Error('通常作業に再編の構造評価が含まれています。');
+  }
+  if (new Set(affectedTargetIds).size !== affectedTargetIds.length
+    || affectedTargetIds.some((id) => !nonempty(id) || !changeIds.includes(id))
+    || (response.structureAssessment.needsRevision && (!nonempty(response.structureAssessment.reason) || !affectedTargetIds.length))
+    || (!response.structureAssessment.needsRevision && affectedTargetIds.length)) {
+    throw new Error('構造再評価の対象または理由が不正です。');
+  }
   const validated = [];
   const ids = new Set();
 
@@ -380,6 +394,11 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
 
   return {
     message: response.message,
+    structureAssessment: {
+      needsRevision: response.structureAssessment.needsRevision,
+      reason: response.structureAssessment.reason.trim(),
+      affectedTargetIds: [...affectedTargetIds]
+    },
     proposals: validated,
     alternativeGroups,
     targetReviews,

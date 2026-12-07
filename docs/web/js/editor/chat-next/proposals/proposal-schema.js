@@ -2,6 +2,15 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
     message: { type: 'string' },
+    structureAssessment: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        needsRevision: { type: 'boolean' },
+        reason: { type: 'string' },
+        affectedTargetIds: { type: 'array', maxItems: 2000, items: { type: 'string' } }
+      },
+      required: ['needsRevision', 'reason', 'affectedTargetIds']
+    },
     proposals: {
       type: 'array', maxItems: 100, items: {
         type: 'object', additionalProperties: false,
@@ -44,5 +53,5 @@ export const PROPOSAL_RESPONSE_SCHEMA = Object.freeze({
       required: ['unchangedIds', 'holds']
     }
   },
-  required: ['message', 'proposals', 'alternativeGroups', 'targetReviews']
+  required: ['message', 'structureAssessment', 'proposals', 'alternativeGroups', 'targetReviews']
 });

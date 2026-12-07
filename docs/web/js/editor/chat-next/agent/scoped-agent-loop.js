@@ -25,13 +25,14 @@ export async function runScopedAgentLoop({
   textFormat,
   maxOutputTokens,
   maxRequestBytes,
+  allowTools = true,
   onRequest,
   signal,
   onProgress
 }) {
   let requestInput = [...input];
   let toolRounds = 0;
-  let forceFinal = false;
+  let forceFinal = !allowTools;
   const seenCalls = new Set();
   const seenDataIds = new Set();
 

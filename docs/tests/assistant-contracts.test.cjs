@@ -18,7 +18,7 @@ const loadModule = (relativePath, exports, prelude = '') => {
 const { buildPlanInput } = loadModule('planning/plan-input.js', 'buildPlanInput');
 const planContract = loadModule('planning/plan-contract.js', 'validatePlan, CHANGE_OPERATIONS, PLAN_STATUSES');
 const validPlan = () => ({
-  status: 'ready', taskType: 'change', summary: 'クラス階層を整理する',
+  status: 'ready', taskType: 'change', reorganizationStyle: 'not_applicable', summary: 'クラス階層を整理する',
   executionBrief: { objective: '分類を整理する', successCriteria: ['階層ルールを守る'], expectedResult: '検証済み提案' },
   steps: ['範囲を確認', '提案を検証'],
   dataNeeds: { hierarchyIndex: false, selectedClassDetails: true, parentContext: 'direct_parent', instanceContext: 'none' },

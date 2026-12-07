@@ -54,6 +54,7 @@ test('large move selections run in bounded units, retain all target reviews, and
     const parentOpaqueId = request.scope.editableClasses.length ? request.scope.editableClasses[0].parentId : null;
     const payload = {
       message: '各対象を既存の親へまとめる案です。',
+      structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: targets.length ? [{
         id: 'move-group', title: '移動案', summary: '既存の親へ移動', reason: '構成を整理',
         uncertainties: [], questions: [],

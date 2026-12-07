@@ -1,12 +1,13 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-concise-replies-v2';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261204-compact-operations-v1';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261204-compact-reviews-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-structure-iteration-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-structure-iteration-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds } from '../proposals/proposal-batching.js?v=20261204-parent-batching-v3';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261204-staged-reorganization-v4';
+import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261204-request-size-guard-v2';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-reorganization-no-research-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
@@ -14,7 +15,7 @@ const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
 const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
-- 確認質問への回答履歴を指示として考慮します。継続作業では、確認された条件だけを更新し、元の目的と保存済み編集対象を縮小しません。「AIの判断で進めて」は合意済みの対象範囲を維持します。
+- 確認質問への回答履歴を指示として考慮します。継続作業では、確認された条件だけを更新し、元の目的と保存済み編集対象を縮小しません。「AIの判断で進めて」は合意済みの対象範囲を維持します。reorganizationFeedbackがある再評価では、固定済みのscopeと前回結果を使い、階層読み取りツールを再実行しません。
 - 全件の再分類を求められた場合は、合意した分類軸で対象全体を扱います。根拠なく一部を未整理として残しません。
 
 移動・再編の対象判定
@@ -27,6 +28,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - holdは根拠のある移動先候補を一つも挙げられない場合に限り、理由を必ず記載します。個別クラスがholdでも、判断できる他のクラスの提案を続けます。
 - moveには対応する移動操作を含め、unchangedとholdには移動操作を含めません。全対象を判定し、unchangedとholdの理由は省略しません。
 - move操作を含む依頼では、再編を含めeditableClassesの全対象を判定します。moveを含まない依頼ではtargetReviewsを空配列にします。
+- structureModeがdesignの場合は、全対象の分類後に構造の十分性を評価します。共通する分類不足があり、構造変更で改善できる場合だけstructureAssessment.needsRevision=trueとし、再判定が必要な対象IDをaffectedTargetIdsに列挙します。構造不足がない場合や、個別対象の情報不足だけの場合はfalseと空配列にします。理由は短く具体的にします。reorganizationFeedbackがある場合は前案の構造と指摘された対象を見直し、全対象の完全な改訂案を返します。design以外はfalseと空配列を返します。
 
 質問と説明
 - 個別クラスの不確実性だけで質問して全体を止めません。分類軸や選択範囲など、作業全体を左右し安全な提案に必要な条件だけquestionsで確認します。確認質問が残る場合はtargetReviewsを空配列にします。
@@ -111,6 +113,10 @@ function localizeReferences(response, context) {
     }
   }
   value.targetReviews = targetReviews;
+  if (value.structureAssessment && Array.isArray(value.structureAssessment.affectedTargetIds)) {
+    value.structureAssessment.affectedTargetIds = value.structureAssessment.affectedTargetIds.map((opaqueId) =>
+      context.localIdByOpaqueId.get(opaqueId) || opaqueId);
+  }
   const omittedReviewCount = unknownTargetReviewIds.length + outOfSelectionReviewIds.length + duplicateTargetReviewIds.length;
   if (omittedReviewCount) {
     console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', { count: omittedReviewCount });
@@ -220,7 +226,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const moveOnlyRequest = plan.effectiveOperations.length > 0
       && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
     const structureInstructions = structureMode === 'design'
-      ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。UIでは構造提案を先に表示し、移動提案はその構造提案に依存する状態で続けます。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
+      ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。UIでは構造提案を先に表示し、移動提案はその構造提案に依存する状態で続けます。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
         : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`;
@@ -234,6 +240,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         proposalGrouping: moveOnlyRequest ? 'destination_parent_threshold_5' : structureMode === 'design' ? 'destination_parent' : 'none',
         targetTypes: plan.targetTypes,
         structureInstructions,
+        ...(workContext.reorganizationFeedback ? { reorganizationFeedback: workContext.reorganizationFeedback } : {}),
         clarificationHistory: (workContext.clarificationHistory || []).slice(-12).map(({ role, text }) => ({
           role: role === 'assistant' ? 'assistant' : 'user',
           text: String(text || '').slice(0, 1600)
@@ -262,6 +269,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         textFormat: { type: 'json_schema', name: 'class_change_proposals', strict: true, schema: PROPOSAL_RESPONSE_SCHEMA },
         maxOutputTokens: config.maxOutputTokens,
         maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES,
+        allowTools: !workContext.reorganizationFeedback,
         onRequest: ({ requestBytes, attempt }) => {
           requestMetrics.apiCalls += 1;
           if (attempt > 0) requestMetrics.retries += 1;
@@ -422,10 +430,25 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     };
     if (!proposals.length && !result.blocked?.length && !result.scopeRequests?.length) {
       const evaluatedIds = work.scope?.editableIds || [];
+      if (structureMode === 'design' && result.structureAssessment?.needsRevision) return {
+        status: 'proposal_review',
+        message: [agentResult.message || '構造案の見直しが必要です。', targetReviewSummary].filter(Boolean).join('\n\n'),
+        proposals: [], alternativeGroups: [], targetReviews: result.targetReviews, blocked: [], scopeRequests: [],
+        structureAssessment: result.structureAssessment,
+        structurePlan: structurePlan || {
+          id: work.id, createdAt: Date.now(), sourceFingerprint: snapshot.fingerprint,
+          targetIds: [...snapshot.editableIds], referenceIds: [...snapshot.referenceIds],
+          allowedOperations: [...plan.effectiveOperations], structureProposalIds: [], structureOperationIds: [],
+          structureAlternativeGroups: [], moveDependencies: []
+        },
+        metrics: { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt, validationExclusionCount: (result.blocked || []).length }
+      };
       return {
         status: 'completed',
         message: [agentResult.message || '評価の結果、変更案はありません。', includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
         targetReviews: result.targetReviews,
+        structureAssessment: result.structureAssessment,
+        ...(structurePlan ? { structurePlan } : {}),
         checkpoint: {
           stage: 'completed_no_changes',
           cursor: evaluatedIds.length,
@@ -444,6 +467,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       status: 'proposal_review',
       message: [result.message, includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
       proposals, alternativeGroups, targetReviews: result.targetReviews, blocked: result.blocked, scopeRequests: result.scopeRequests,
+      structureAssessment: result.structureAssessment,
       ...(structurePlan ? { structurePlan } : {}),
       metrics: { ...requestMetrics, elapsedMs: Date.now() - unitStartedAt, validationExclusionCount: (result.blocked || []).length }
     };
@@ -456,7 +480,87 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const moveTypes = new Set(['move_target_class', 'move_middle_class', 'move_top_class']);
     const largeMoveWork = targetIds.length > 40
       && (plan.effectiveOperations || []).some((operation) => moveTypes.has(operation));
-    if (!largeMoveWork || (work.structureMode || plan.structureMode) === 'design') {
+    if ((work.structureMode || plan.structureMode) === 'design') {
+      const classes = editorContext.editor.getState().classes;
+      const totalMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, elapsedMs: 0, validationExclusionCount: 0 };
+      const addMetrics = (metrics) => {
+        if (!metrics) return;
+        totalMetrics.apiCalls += metrics.apiCalls || 0;
+        totalMetrics.retries += metrics.retries || 0;
+        totalMetrics.requestBytes += metrics.requestBytes || 0;
+        totalMetrics.largestRequestBytes = Math.max(totalMetrics.largestRequestBytes, metrics.largestRequestBytes || 0);
+        totalMetrics.elapsedMs += metrics.elapsedMs || 0;
+        totalMetrics.validationExclusionCount += metrics.validationExclusionCount || 0;
+      };
+      let currentContext = workContext;
+      let result = await buildProposalInUnit({ work, plan, message, signal, workContext: currentContext, onProgress });
+      addMetrics(result.metrics);
+      let revisionCount = 0;
+      let signature = getReorganizationSignature(result);
+      while (result.status === 'proposal_review' && result.structureAssessment?.needsRevision
+        && revisionCount < MAX_REORGANIZATION_REVISIONS) {
+        const feedback = createReorganizationFeedback(result, classes, revisionCount + 1);
+        if (!feedback) break;
+        if (signal?.aborted) return { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } };
+        await onProgress?.({
+          type: 'interim_report',
+          text: `構造案を見直し、影響する対象を再評価しています（${revisionCount + 1}/${MAX_REORGANIZATION_REVISIONS}回目）。`
+        });
+        currentContext = { ...workContext, reorganizationFeedback: feedback };
+        const revised = await buildProposalInUnit({
+          work, plan, message, signal, workContext: currentContext, onProgress
+        });
+        addMetrics(revised.metrics);
+        revisionCount += 1;
+        const revisedSignature = getReorganizationSignature(revised);
+        result = revised;
+        if (revised.status !== 'proposal_review' || !revised.structureAssessment?.needsRevision) {
+          signature = revisedSignature;
+          break;
+        }
+        if (revisedSignature === signature) break;
+        signature = revisedSignature;
+      }
+      if (result.structureMode === 'design' || result.structurePlan) {
+        result.structurePlan = {
+          ...(result.structurePlan || {}),
+          iterationCount: revisionCount,
+          maxRevisions: MAX_REORGANIZATION_REVISIONS,
+          converged: !result.structureAssessment?.needsRevision,
+          revisionReason: result.structureAssessment?.needsRevision ? result.structureAssessment.reason : '',
+          affectedTargetIds: result.structureAssessment?.needsRevision
+            ? [...result.structureAssessment.affectedTargetIds] : []
+        };
+      }
+      result.metrics = totalMetrics;
+      if (result.status === 'proposal_review' && result.structureAssessment?.needsRevision) {
+        const reason = result.structureAssessment.reason || '再評価後も構造上の不足が残っています。';
+        return {
+          status: 'awaiting_user',
+          message: `構造案を${revisionCount}回見直しましたが、分類先を確定できない対象が残っています。${reason}`,
+          pendingInteraction: {
+            question: `構造案を${revisionCount}回見直しましたが確定できませんでした。${reason} 分類方針を追加してから再依頼してください。`,
+            options: []
+          },
+          structurePlan: result.structurePlan,
+          targetReviews: result.targetReviews || [],
+          checkpoint: {
+            stage: 'structure_revision_required',
+            cursor: targetIds.length,
+            completedIds: [],
+            remainingIds: targetIds,
+            dataVersion: work.scope?.dataVersion || ''
+          },
+          metrics: totalMetrics
+        };
+      }
+      if (revisionCount) {
+        result.message = [result.message, `構造案と対象判定を初回を含め${revisionCount + 1}回評価しました。`]
+          .filter(Boolean).join('\n\n');
+      }
+      return result;
+    }
+    if (!largeMoveWork) {
       return buildProposalInUnit({ work, plan, message, signal, workContext, onProgress });
     }
 

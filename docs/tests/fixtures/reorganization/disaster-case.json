@@ -1,0 +1,30 @@
+{
+  "description": "災害・除雪関連の実データ由来ラベルを使った再編ループ用シナリオ。期待する分類先は処理検証用の仮定であり、専門家承認済みの正解ではない。",
+  "source": "data/integrated/class-data.json と data/integrated/target-class-data.json に含まれるクラス名を参照。IDはテスト用に置換。",
+  "hierarchy": [
+    { "id": "top-disaster", "type": "top", "label": "災害" },
+    { "id": "middle-snow-removal", "type": "middle", "label": "除雪", "parentId": "top-disaster" }
+  ],
+  "targets": [
+    { "id": "target-road-disaster", "label": "道路災害", "parentId": "top-disaster", "expectedDestination": "middle-disaster-response" },
+    { "id": "target-disaster-risk", "label": "災害リスク", "parentId": "top-disaster", "expectedDestination": "middle-disaster-risk" },
+    { "id": "target-snow-work", "label": "除雪作業", "parentId": "top-disaster", "expectedDestination": "middle-snow-removal" },
+    { "id": "target-snow-cost", "label": "除雪費不足", "parentId": "top-disaster", "expectedDestination": "middle-snow-removal" },
+    { "id": "target-disaster-recovery", "label": "災害復旧", "parentId": "top-disaster", "expectedDestination": "middle-disaster-response" },
+    { "id": "target-disaster-info", "label": "災害情報共有不足", "parentId": "top-disaster", "expectedDestination": "middle-disaster-response" }
+  ],
+  "revisionScenario": {
+    "initialAssessment": {
+      "needsRevision": true,
+      "reason": "災害リスクと災害後の対応が同じ分類先に混在しています。",
+      "affectedTargetIds": ["target-road-disaster", "target-disaster-risk"]
+    },
+    "initialProposedStructure": [
+      { "id": "middle-disaster-response", "label": "災害対応", "parentId": "top-disaster" }
+    ],
+    "revisedStructure": [
+      { "id": "middle-disaster-response", "label": "災害対応", "parentId": "top-disaster" },
+      { "id": "middle-disaster-risk", "label": "災害リスク・被害", "parentId": "top-disaster" }
+    ]
+  }
+}

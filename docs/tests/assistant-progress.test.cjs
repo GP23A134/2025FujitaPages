@@ -39,10 +39,13 @@ test('progress view stays after the submitted request and ahead of later message
     element.parentNode = this;
   }, insertBefore(element, reference) {
     this.children = this.children.filter((item) => item !== element);
-    const index = reference ? this.children.indexOf(reference) : -1;
-    this.children.splice(index < 0 ? 0 : index, 0, element);
+    const index = reference ? this.children.indexOf(reference) : this.children.length;
+    this.children.splice(index < 0 ? this.children.length : index, 0, element);
     element.parentElement = this;
     element.parentNode = this;
+  }, querySelectorAll(selector) {
+    const className = selector.slice(1);
+    return this.children.filter((element) => element.classes?.has(className));
   } };
   const sandbox = {
     module: { exports: {} },
@@ -73,7 +76,7 @@ test('progress view stays after the submitted request and ahead of later message
     stage: 'retrieving', tool: 'read_hierarchy_index', note: '100件取得。続きがあります'
   } });
   assert.equal(messages.children[1].textContent, '0s 作業中');
-  assert.equal(messages.children[2].textContent, '階層索引を取得しています。100件取得。続きがあります');
+  assert.equal(messages.children[2].textContent, '100件取得。続きがあります');
   const earlierMessage = makeElement();
   messages.append(earlierMessage);
   listeners.get('assistant:progress')({ detail: { stage: 'analyzing' } });
@@ -84,12 +87,11 @@ test('progress view stays after the submitted request and ahead of later message
   intervalCallback();
   assert.equal(messages.children[1].textContent, '1h1m1s 作業中');
   listeners.get('assistant:progress')({ detail: { stage: 'completed' } });
-  assert.equal(messages.children.length, 4);
+  assert.equal(messages.children.length, 3);
   assert.equal(messages.children[1].hidden, false);
   assert.equal(messages.children[1].textContent, '1h1m1s間作業しました');
   assert.equal(messages.children[2], earlierMessage);
-  assert.equal(messages.children[3].textContent, '処理が完了しました');
-  assert.equal(messages.children[3].classes.has('is-active'), false);
+  assert.equal(messages.children[1].classes.has('is-complete'), true);
   assert.equal(view.getElapsed(), '1h1m1s');
   assert.equal(intervalCallback, null);
   view.dispose();

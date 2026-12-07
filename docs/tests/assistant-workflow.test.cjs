@@ -31,7 +31,8 @@ const { buildPlanInput } = evaluate('planning/plan-input.js', 'buildPlanInput');
 const { verifyAgentRetrieval } = evaluate('retrieval/retrieval-evidence.js', 'verifyAgentRetrieval');
 const workflowPolicy = evaluate('application/workflow-policy.js', 'correctMoveProposalPlan, formatAnswers, hasHierarchyDeletion, structureModeOf, usesBatchedTargetMove');
 const { createTaskController } = evaluate('application/task-controller.js', 'createTaskController');
-const taskStateModule = evaluate('application/task-state.js', 'createTaskState, normalizeTaskState, recordTaskAction, recordTaskCriterion, stopTask, completeTask, resumeTask, proposeTaskAction, authorizeTaskAction');
+const { sameIdSet } = evaluate('application/id-set.js', 'sameIdSet');
+const taskStateModule = evaluate('application/task-state.js', 'createTaskState, normalizeTaskState, recordTaskAction, recordTaskCriterion, stopTask, completeTask, resumeTask, proposeTaskAction, authorizeTaskAction', { sameIdSet });
 const readerOptions = [];
 const agentRunOptions = [];
 const targetMoveProcessorOptions = [];
@@ -167,13 +168,17 @@ test('an exact named hierarchy root resolves to its full descendant scope before
 });
 
 test('an unresolved named hierarchy target asks for clarification instead of entering retrieval', async () => {
-  const { workflow, events, planningOptions } = harness([plan()]);
+  const { workflow, events, planningOptions } = harness([plan({
+    taskType: 'change', structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+    changeOperations: ['move_target_class', 'add_middle_class']
+  })]);
   const result = await workflow.start({
     request: '存在しない分類の配下を再編してください', apiKey: 'secret-api-key', model: 'model-x', selectedClassIds: []
   });
   assert.equal(result.status, 'needs_clarification');
-  assert.equal(planningOptions.length, 0);
-  assert.match(events.find((event) => event.type === 'questions').questions[0].text, /対象となる階層クラス名/);
+  assert.equal(planningOptions.length, 1);
+  assert.equal(agentRunOptions.length, 0);
+  assert.match(events.find((event) => event.type === 'questions').questions[0].text, /再編の起点となる/);
   assert.equal(workflow.getState().taskState.status, 'awaiting_user');
 });
 

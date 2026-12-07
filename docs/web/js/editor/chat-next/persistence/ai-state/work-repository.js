@@ -97,6 +97,14 @@ function normalizeWork(record) {
       structurePlan: record.checkpoint.structurePlan && typeof record.checkpoint.structurePlan === 'object' ? {
         id: safeText(record.checkpoint.structurePlan.id, 256),
         createdAt: Number.isFinite(record.checkpoint.structurePlan.createdAt) ? record.checkpoint.structurePlan.createdAt : 0,
+        iterationCount: Number.isSafeInteger(record.checkpoint.structurePlan.iterationCount)
+          ? Math.max(0, Math.min(record.checkpoint.structurePlan.iterationCount, 2)) : 0,
+        maxRevisions: Number.isSafeInteger(record.checkpoint.structurePlan.maxRevisions)
+          ? Math.max(0, Math.min(record.checkpoint.structurePlan.maxRevisions, 2)) : 0,
+        converged: typeof record.checkpoint.structurePlan.converged === 'boolean'
+          ? record.checkpoint.structurePlan.converged : null,
+        revisionReason: safeText(record.checkpoint.structurePlan.revisionReason, 2000),
+        affectedTargetIds: safeIds(record.checkpoint.structurePlan.affectedTargetIds),
         sourceFingerprint: safeText(record.checkpoint.structurePlan.sourceFingerprint, 500000),
         targetIds: safeIds(record.checkpoint.structurePlan.targetIds),
         referenceIds: safeIds(record.checkpoint.structurePlan.referenceIds),

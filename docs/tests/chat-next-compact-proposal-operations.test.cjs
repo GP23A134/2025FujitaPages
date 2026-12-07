@@ -50,9 +50,12 @@ test('converts omitted editable targets to safe holds', () => {
   ]);
 });
 
-test('rejects malformed compact tuples and operations outside the allowed set', () => {
-  assert.throws(() => expandCompactProposalOperations({ proposals: [{ operations: [['x', 'C1']] }] }, snapshot, []), /コードまたは引数/u);
-  assert.throws(() => expandCompactProposalOperations({ proposals: [{ operations: [['m', 'C1', 'C2']] }] }, snapshot, []), /許可範囲外/u);
+test('marks malformed compact tuples and operations outside the allowed set for proposal validation', () => {
+  const targetReviews = { unchangedIds: [], holds: [] };
+  const malformed = expandCompactProposalOperations({ proposals: [{ operations: [['x', 'C1']] }], targetReviews }, snapshot, []);
+  const forbidden = expandCompactProposalOperations({ proposals: [{ operations: [['m', 'C1', 'C2']] }], targetReviews }, snapshot, []);
+  assert.equal(malformed.proposals[0].operations[0].type, 'invalid_compact_operation');
+  assert.equal(forbidden.proposals[0].operations[0].type, 'invalid_compact_operation');
 });
 
 test('uses compact arrays in the strict proposal response schema', () => {
@@ -63,4 +66,5 @@ test('uses compact arrays in the strict proposal response schema', () => {
   assert.equal(operationSchema.type, 'array');
   assert.equal(operationSchema.items.type, 'string');
   assert.equal(PROPOSAL_RESPONSE_SCHEMA.properties.targetReviews.type, 'object');
+  assert.deepEqual(PROPOSAL_RESPONSE_SCHEMA.required.includes('structureAssessment'), true);
 });

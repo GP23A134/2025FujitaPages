@@ -72,7 +72,7 @@ test('hierarchy index returns hierarchy fields without target-class rows or chil
 
 test('hierarchy index and direct-child retrieval stop for program-built out-of-scope candidates', () => {
   const { reader } = fixture(['t1', 'm1', 'c1']);
-  assert.throws(() => reader.readHierarchyIndex(), (error) => {
+  assert.throws(() => reader.readHierarchyIndex({ classIds: ['m1', 'm2'] }), (error) => {
     assert.equal(error.code, 'SCOPE_EXPANSION_REQUIRED');
     assert.deepEqual(JSON.parse(JSON.stringify(error.scopeRequest.candidates)).map(({ id }) => id), ['m2']);
     return true;
