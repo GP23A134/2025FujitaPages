@@ -6,7 +6,7 @@ import { createWorkRepository } from '../persistence/ai-state/work-repository.js
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-move-retry-v1';
-import { createChatApplication } from './bootstrap.js?v=20261207-tool-selected-plan-v1';
+import { createChatApplication } from './bootstrap.js?v=20261207-descendant-scope-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
@@ -17,6 +17,7 @@ export function createBrowserChatRuntime({
   searchClasses,
   authorizeRequestedOperations,
   retrieveContextForPlan,
+  expandReorganizationScope,
   createWorkContext,
   featureFlags,
   toolOrchestrator,
@@ -89,6 +90,7 @@ export function createBrowserChatRuntime({
     toolOrchestrator: resolvedToolOrchestrator,
     authorizeRequestedOperations,
     retrieveContextForPlan,
+    expandReorganizationScope,
     createWorkContext
   });
   return Object.freeze({

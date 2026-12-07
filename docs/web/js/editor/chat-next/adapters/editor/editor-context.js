@@ -31,14 +31,34 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     referenceHierarchy = false,
     selectedIds = editor.selectedIds || [],
     includeDescendants = false,
+    includeDescendantTargets = false,
     targetTypes = null,
     additionalReferenceIds = []
   }) {
     const state = editor.getState();
     const targetResolution = resolveTargets(message, selectedIds);
-    const selectionIds = targetResolution.selectedIds;
+    const rootSelectionIds = targetResolution.selectedIds;
     const classesById = new Map(state.classes.map((item) => [item.id, item]));
     const parentByChild = new Map(state.relations.map(({ child, parent }) => [child, parent]));
+    const selectionIds = [...rootSelectionIds];
+    if (includeDescendantTargets && rootSelectionIds.length) {
+      const childrenByParent = new Map();
+      state.relations.forEach(({ child, parent }) => {
+        if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+        childrenByParent.get(parent).push(child);
+      });
+      const visited = new Set(selectionIds);
+      const queue = [...rootSelectionIds];
+      while (queue.length) {
+        const parentId = queue.shift();
+        for (const childId of childrenByParent.get(parentId) || []) {
+          if (visited.has(childId)) continue;
+          visited.add(childId);
+          selectionIds.push(childId);
+          queue.push(childId);
+        }
+      }
+    }
     const targetTypeSet = Array.isArray(targetTypes) && targetTypes.length ? new Set(targetTypes) : null;
     const editableIds = selectionIds.filter((id) => !targetTypeSet || targetTypeSet.has(classesById.get(id)?.type));
     const validClassIds = new Set(classesById.keys());
@@ -124,7 +144,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
         truncated: false
       }),
       scope: Object.freeze({
-        rootIds: Object.freeze(selectionIds),
+        rootIds: Object.freeze(rootSelectionIds),
         editableIds: Object.freeze(editableIds),
         referenceIds: Object.freeze([...referenceIds]),
         referenceHierarchy: referenceHierarchy === true,

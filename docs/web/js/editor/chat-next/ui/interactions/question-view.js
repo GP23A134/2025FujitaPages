@@ -33,7 +33,14 @@ function createQuestionDockView(dock, messages) {
   return Object.freeze({
     ask(questions) {
       if (resolveCurrent) throw new Error('別の確認質問が表示されています。');
-      const currentQuestions = questions || [];
+      const currentQuestions = (questions || []).map((question, index) => typeof question === 'string'
+        ? { id: `clarification-${index + 1}`, text: question, options: [] }
+        : {
+          ...question,
+          id: typeof question?.id === 'string' && question.id ? question.id : `clarification-${index + 1}`,
+          text: String(question?.text || question?.question || ''),
+          options: Array.isArray(question?.options) ? question.options : []
+        });
       const panel = document.createElement('section');
       panel.className = 'assistant-question-panel';
       const answers = currentQuestions.map((question) => ({ questionId: question.id, optionId: null, text: '' }));

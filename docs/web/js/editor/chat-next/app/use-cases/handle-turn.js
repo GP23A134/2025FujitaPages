@@ -153,6 +153,7 @@ export function createHandleTurn({
   toolOrchestrator = null,
   authorizeRequestedOperations = async () => [],
   retrieveContextForPlan = async ({ uiSnapshot }) => uiSnapshot,
+  expandReorganizationScope = async ({ uiSnapshot }) => uiSnapshot,
   createWorkContext = async ({ conversationState }) => ({ conversationId: conversationState.id })
 }) {
   if (typeof planTurn !== 'function' || typeof getConversationState !== 'function') {
@@ -233,6 +234,14 @@ export function createHandleTurn({
       ? mixedRoutedPlan
       : null;
     if (targetTypesPlan) {
+      if (targetTypesPlan.structureMode === 'design'
+        && targetTypesPlan.reorganizationStyle === 'rebuild_subclasses'
+        && uiSnapshot?.scopeSnapshot?.selectedIds?.length) {
+        const expandedSnapshot = await expandReorganizationScope({
+          uiSnapshot, targetTypes: targetTypesPlan.targetTypes, plan: targetTypesPlan, message
+        });
+        if (expandedSnapshot?.scopeSnapshot?.editableIds?.length) uiSnapshot = expandedSnapshot;
+      }
       const originalEditableCount = uiSnapshot?.scopeSnapshot?.editableIds?.length || 0;
       uiSnapshot = applyPlanTargetTypes(uiSnapshot, targetTypesPlan);
       if (originalEditableCount && !uiSnapshot?.scopeSnapshot?.editableIds?.length) {

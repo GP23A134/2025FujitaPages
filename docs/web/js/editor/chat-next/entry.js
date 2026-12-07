@@ -1,12 +1,12 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-unlimited-move-targets-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-descendant-scope-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
-import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
+import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-explicit-selection-roots-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
-import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
+import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-question-normalization-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
@@ -499,7 +499,16 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     }
     else await appendAssistantMessage(answer, elapsed);
     finishProgressIndicator();
-    if (result?.status === 'needs_clarification') followupQuestions = result.questions;
+    if (result?.status === 'needs_clarification') {
+      followupQuestions = (result.questions || []).map((question, index) => typeof question === 'string'
+        ? { id: `clarification-${index + 1}`, text: question, options: [] }
+        : {
+          ...question,
+          id: typeof question?.id === 'string' && question.id ? question.id : `clarification-${index + 1}`,
+          text: String(question?.text || question?.question || ''),
+          options: Array.isArray(question?.options) ? question.options : []
+        });
+    }
     if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
       const question = result.pendingInteraction.question;
       const wantsHierarchyReference = !fullGraphScope || fullGraphScope.getAttribute('aria-checked') !== 'true'
@@ -726,6 +735,25 @@ async function start() {
       return requestedOperations.filter((operation) => supported.has(operation));
     },
     retrieveContextForPlan: (input) => editorContext.retrieveForPlan(input),
+    expandReorganizationScope: ({ uiSnapshot, targetTypes }) => {
+      const base = uiSnapshot?.scopeSnapshot;
+      if (!base?.selectedIds?.length) return uiSnapshot;
+      const scopeSnapshot = editorContext.createSnapshot({
+        message: '',
+        selectedIds: base.selectedIds,
+        targetTypes,
+        referenceHierarchy: uiSnapshot.referenceParents === true || uiSnapshot.referenceIntermediate === true,
+        includeDescendantTargets: true,
+        additionalReferenceIds: base.referenceIds
+      });
+      return {
+        ...uiSnapshot,
+        selectedIds: scopeSnapshot.selectedIds,
+        scopeContext: scopeSnapshot.context,
+        scopeSnapshot,
+        expandedScopeSnapshot: scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null
+      };
+    },
     createWorkContext: async ({ conversationState, uiSnapshot, plan }) => ({
       ...(() => {
         const savedScope = conversationState.activeWork?.scope;

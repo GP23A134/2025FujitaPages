@@ -205,6 +205,53 @@ test('starts an uncapped reorganization scope without a page-count confirmation'
   assert.equal(awaitUserCalls, 0);
 });
 
+test('reorganization infers editable subclass targets from the selected parent branch', async () => {
+  const plan = {
+    ...mutationPlan(['move_middle_class', 'move_target_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['middle', 'class']
+  };
+  const rootScope = {
+    editableIds: ['top-1'], selectedIds: ['top-1'], targetTypes: ['top'],
+    context: { classes: [{ id: 'C1', type: 'top', label: '対策', access: 'editable' }] }
+  };
+  const branchScope = {
+    editableIds: ['middle-1', 'target-1'], selectedIds: ['top-1', 'middle-1', 'target-1'],
+    opaqueIdByLocalId: new Map([['top-1', 'C1'], ['middle-1', 'C2'], ['target-1', 'C3']]),
+    localIdByOpaqueId: new Map([['C1', 'top-1'], ['C2', 'middle-1'], ['C3', 'target-1']]),
+    targetTypes: ['middle', 'class'],
+    context: { classes: [
+      { id: 'C1', type: 'top', label: '対策', access: 'reference_only' },
+      { id: 'C2', type: 'middle', label: '防止', parentId: 'C1', access: 'editable' },
+      { id: 'C3', type: 'class', label: '予防', parentId: 'C2', access: 'editable' }
+    ] }
+  };
+  let received;
+  const handle = createHandleTurn({
+    planTurn: async () => { throw new Error('tool-selected plan should be used'); },
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    expandReorganizationScope: async ({ uiSnapshot, targetTypes }) => {
+      assert.deepEqual(targetTypes, ['middle', 'class']);
+      assert.deepEqual(uiSnapshot.scopeSnapshot.selectedIds, ['top-1']);
+      return { ...uiSnapshot, selectedIds: branchScope.selectedIds, scopeSnapshot: branchScope, scopeContext: branchScope.context };
+    },
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async ({ uiSnapshot }) => ({ scope: uiSnapshot.scopeSnapshot, scopeSnapshot: uiSnapshot.scopeSnapshot }),
+    workCoordinator: {
+      startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
+      awaitUser: async () => { throw new Error('no confirmation is needed for a resolvable parent branch'); }
+    }
+  });
+
+  const result = await handle({
+    conversationId: 'conversation-1', message: '対策のサブクラスを再編して',
+    toolSelectedPlan: { ...plan, changeOperations: plan.changeOperations },
+    uiSnapshot: { selectedIds: ['top-1'], scopeSnapshot: rootScope, scopeContext: rootScope.context }
+  });
+  assert.equal(result.status, 'proposal_review');
+  assert.deepEqual(received.workContext.scope.editableIds, ['middle-1', 'target-1']);
+  assert.equal(received.plan.structureMode, 'design');
+});
+
 function mutationPlan(changeOperations) {
   return {
     turnDisposition: 'start_work', status: 'ready', taskType: 'change', targetTypes: ['class'],
