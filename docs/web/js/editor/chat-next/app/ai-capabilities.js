@@ -10,7 +10,7 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261207-safe-partial-operations-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-auto-shrink-v1';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-reference-destinations-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -740,7 +740,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const eligibleDestinations = scopeClasses
           .filter((item) => (item.type === 'top' || item.type === 'middle')
             && !excludedOldMiddleIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
-          .map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type,
+          .map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, access: item.access,
             ...(item.type === 'middle' && item.parentId ? { parentId: item.parentId } : {}) }));
         const oldMiddleClasses = [...excludedOldMiddleIds].map((id) => {
           const item = scopeClasses.find((entry) => fullSnapshot.localIdByOpaqueId.get(entry.id) === id);
@@ -748,6 +748,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }).filter(Boolean);
         const candidates = createReorganizationStructureInputCandidates({
           objective: work.objective, latestInstruction: message, targetTypes: fullSnapshot.targetTypes,
+          referenceHierarchy: fullSnapshot.context?.referenceHierarchy === true,
           summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, limits),
           oldMiddleClasses, eligibleDestinations
         });
