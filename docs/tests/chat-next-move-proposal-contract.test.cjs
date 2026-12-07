@@ -37,6 +37,14 @@ test('limits purpose to audit text and derives move authorization only from app 
   assert.equal(forbiddenOperation.reasonCode, 'operation_not_supported');
   assert.deepEqual(forbiddenOperation.choices, ['continue_legacy', 'cancel']);
   assert.equal('invocation' in forbiddenOperation, false);
+
+  const oversizedScope = contract.validateMoveToolInvocation({
+    input: { purpose: '移動する', constraintKind: 'existing_only' },
+    executionContext: appContext({ targetCount: contract.MAX_MOVE_TOOL_TARGETS + 1 })
+  });
+  assert.equal(oversizedScope.status, 'confirmation_required');
+  assert.equal(oversizedScope.reasonCode, 'scope_requires_legacy_flow');
+  assert.deepEqual(oversizedScope.choices, ['continue_legacy', 'narrow_scope', 'cancel']);
 });
 
 test('requires a supported constraint and a bounded purpose', () => {
@@ -58,37 +66,69 @@ test('requires a supported constraint and a bounded purpose', () => {
   assert.equal(extraArguments.reasonCode, 'unsupported_tool_arguments');
 });
 
-test('work references are bound to one tab, work, fingerprint, expiry, and a single use', () => {
+test('failed executions release work refs for checkpoint retries; completion and confirmation consume them', () => {
   let now = 1000;
+  let nextId = 0;
   const registry = contract.createMoveToolWorkRefRegistry({
-    tabSessionId: 'tab-a', createId: () => 'opaque-1', now: () => now, ttlMs: 500
+    tabSessionId: 'tab-a', createId: () => `opaque-${++nextId}`, now: () => now, ttlMs: 500
   });
   const workRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1' });
-  assert.equal(registry.consume(workRef, {
+  assert.equal(registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'different-fingerprint'
   }).valid, false);
-  assert.equal(registry.consume(workRef, {
+  assert.equal(registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'other-work', dataFingerprint: 'fingerprint-1'
   }).valid, false);
-  const accepted = registry.consume(workRef, {
+  const locked = registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
   });
-  assert.equal(accepted.valid, true);
-  assert.equal(registry.consume(workRef, {
+  assert.equal(locked.valid, true);
+  assert.equal(registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
+  }).reason, 'already_in_progress');
+  assert.equal(locked.finish('page_failed'), true);
+
+  const retry = registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
+  });
+  assert.equal(retry.valid, true);
+  assert.equal(retry.finish('network_error'), true);
+
+  const otherTab = contract.createMoveToolWorkRefRegistry({ tabSessionId: 'tab-b', createId: () => 'unused', now: () => now });
+  const crossTabRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-2', dataFingerprint: 'fingerprint-2' });
+  assert.equal(otherTab.begin(crossTabRef, {
+    conversationId: 'conversation-1', workId: 'work-2', dataFingerprint: 'fingerprint-2'
+  }).valid, false);
+  const retryable = registry.begin(crossTabRef, {
+    conversationId: 'conversation-1', workId: 'work-2', dataFingerprint: 'fingerprint-2'
+  });
+  assert.equal(retryable.valid, true);
+  assert.equal(retryable.finish('request_too_large'), true);
+
+  const completed = registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
+  });
+  assert.equal(completed.valid, true);
+  assert.equal(completed.finish('completed'), true);
+  assert.equal(registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
   }).reason, 'unknown_or_reused');
 
-  const otherTab = contract.createMoveToolWorkRefRegistry({ tabSessionId: 'tab-b', createId: () => 'unused', now: () => now });
-  assert.equal(otherTab.consume(workRef, {
-    conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
-  }).valid, false);
+  const awaitingConfirmation = registry.issue({ conversationId: 'conversation-1', workId: 'work-3', dataFingerprint: 'fingerprint-3' });
+  const confirmationLease = registry.begin(awaitingConfirmation, {
+    conversationId: 'conversation-1', workId: 'work-3', dataFingerprint: 'fingerprint-3'
+  });
+  assert.equal(confirmationLease.finish('confirmation_required'), true);
+  assert.equal(registry.begin(awaitingConfirmation, {
+    conversationId: 'conversation-1', workId: 'work-3', dataFingerprint: 'fingerprint-3'
+  }).reason, 'unknown_or_reused');
 
   const expiring = contract.createMoveToolWorkRefRegistry({
     tabSessionId: 'tab-a', createId: () => 'opaque-2', now: () => now, ttlMs: 10
   });
   const expiredRef = expiring.issue({ conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1' });
   now += 11;
-  assert.equal(expiring.consume(expiredRef, {
+  assert.equal(expiring.begin(expiredRef, {
     conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
   }).reason, 'expired');
 });
