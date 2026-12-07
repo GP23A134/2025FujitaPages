@@ -20,6 +20,7 @@ export function createErrorReporter({
   closeButton,
   copyButton,
   releaseKey = CHAT_RELEASE_KEY,
+  getFeatureFlags = () => ({}),
   clipboard = globalThis.navigator?.clipboard,
   consoleImpl = console
 }) {
@@ -36,6 +37,7 @@ export function createErrorReporter({
     const message = getErrorMessage(error);
     latestDiagnostic = Object.freeze({
       releaseKey,
+      toolOrchestrationEnabled: getFeatureFlags()?.toolOrchestration === true,
       route: SAFE_ROUTES[context] || 'other',
       failed: true,
       occurredAt: new Date().toISOString()

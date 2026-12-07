@@ -1,4 +1,5 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
+import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-orchestration-flag-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -61,6 +62,8 @@ export function createHandleTurn({
   discussionResponder,
   pendingAnswerHandler,
   workCoordinator,
+  featureFlags = DEFAULT_CHAT_FEATURE_FLAGS,
+  toolOrchestrator = null,
   authorizeRequestedOperations = async () => [],
   retrieveContextForPlan = async ({ uiSnapshot }) => uiSnapshot,
   createWorkContext = async ({ conversationState }) => ({ conversationId: conversationState.id })
@@ -72,6 +75,10 @@ export function createHandleTurn({
   return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null }) {
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
+
+    if (featureFlags.toolOrchestration) {
+      return invoke(toolOrchestrator, 'handleTurn', { conversationId, message, signal, uiSnapshot, onProgress });
+    }
 
     const conversationState = await getConversationState({ conversationId });
     const receivedPlan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });

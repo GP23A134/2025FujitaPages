@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-indexeddb-work-checkpoints-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-tool-orchestration-flag-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
@@ -8,8 +8,9 @@ import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
-import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v2';
+import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v3';
 import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
+import { DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-orchestration-flag-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -26,18 +27,19 @@ const settingsStatus = $('#ai-settings-status');
 const modelDescription = $('#ai-model-description');
 const testConnectionButton = $('#ai-test-connection');
 const interactionDock = $('#assistant-interaction-dock');
+let runtime;
 const errorReporter = createErrorReporter({
   notice: $('#assistant-error-notice'),
   messageElement: $('#assistant-error-notice-message'),
   closeButton: $('#assistant-error-notice-close'),
-  copyButton: $('#assistant-error-diagnostics-copy')
+  copyButton: $('#assistant-error-diagnostics-copy'),
+  getFeatureFlags: () => runtime?.app?.featureFlags || DEFAULT_CHAT_FEATURE_FLAGS
 });
 const buildIdLabel = $('#ai-build-id');
 if (buildIdLabel) {
   buildIdLabel.textContent = `版キー：${CHAT_RELEASE_KEY}`;
   buildIdLabel.title = 'HTMLのAIチャット読込URLに設定されたキャッシュ更新キーです。Gitコミットハッシュではありません。';
 }
-let runtime;
 let composer;
 let conversation;
 let busy = false;
