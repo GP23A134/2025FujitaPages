@@ -30,6 +30,21 @@ test('chat reply limits inline detail and points to the preview for remaining pr
   assert.match(text, /ほか2件の案/u);
 });
 
+test('partially supported requests keep the unsupported portion beside the supported proposal', () => {
+  const entry = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
+  const appendStart = entry.indexOf('async function appendProposalMessage');
+  const appendEnd = entry.indexOf('\nfunction showResult', appendStart);
+  const appendFlow = entry.slice(appendStart, appendEnd);
+  const text = formatProposalResponse({
+    message: '対応できる範囲の移動案です。',
+    proposals: [{ proposal: { title: '移動案', summary: '既存クラスへ移動します。' } }]
+  });
+  assert.match(appendFlow, /if \(result\.conversationReply\)[\s\S]*?appendParagraphsSequentially\(body, result\.conversationReply\)[\s\S]*?proposalResponseView\.render/u);
+  assert.match(text, /対応できる範囲の移動案です/u);
+  assert.match(text, /既存クラスへ移動します/u);
+  assert.match(entry, /formatUnsupportedParts\(result\.unsupportedParts/u);
+});
+
 test('proposal prompt asks the model for a concise, natural explanation in its own message field', () => {
   const prompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/discussion/discussion-prompt.js'), 'utf8');
   assert.match(prompt, /messageには利用者へ自然に話しかける口語の日本語/u);

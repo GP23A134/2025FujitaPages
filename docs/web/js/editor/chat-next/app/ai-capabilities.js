@@ -10,6 +10,7 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-auto-shrink-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const SCOPED_SEARCH_GUIDANCE = 'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。';
@@ -173,7 +174,7 @@ function agentScopeSummary(snapshot) {
   };
 }
 
-function reorganizationStructureSummary(snapshot, { maxExamples = 500, maxGroups = 100 } = {}) {
+function reorganizationStructureSummary(snapshot, { maxExamples = 500, maxGroups = 100, maxLabelLength = 160 } = {}) {
   const classes = snapshot?.context?.classes || [];
   const byId = new Map(classes.map((item) => [item.id, item]));
   const groups = new Map();
@@ -203,7 +204,7 @@ function reorganizationStructureSummary(snapshot, { maxExamples = 500, maxGroups
     const group = groups.get(key);
     group.targetCount += 1;
     if (exampleCount < maxExamples && group.examples.length < 24) {
-      group.examples.push({ id: target.id, type: target.type, label: String(target.label || '').slice(0, 160) });
+      group.examples.push({ id: target.id, type: target.type, label: String(target.label || '').slice(0, maxLabelLength) });
       exampleCount += 1;
     }
   }
@@ -287,6 +288,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (error?.code === 'stale_scope') return { status: 'stale', message: error.message };
       throw error;
     }
+  }
+
+  async function searchClasses({ query, uiSnapshot, signal }) {
+    let snapshot;
+    try { snapshot = createAgentSnapshot(editorContext, uiSnapshot?.scopeSnapshot, uiSnapshot?.expandedScopeSnapshot); }
+    catch (error) {
+      if (error?.code === 'stale_scope') return { ok: false, code: 'stale_scope', message: error.message };
+      throw error;
+    }
+    if (!snapshot) return { ok: false, code: 'out_of_scope', message: '参照範囲がないため検索できません。' };
+    const scopedTools = createReadTools(editorContext, snapshot);
+    return scopedTools.execute('search_classes_by_name', { query }, { signal });
   }
 
   async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false, structureInstructionsOverride = null }) {
@@ -697,47 +710,71 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
         await onProgress?.({ type: 'interim_report', text: `再編対象${orderedTargetIds.length}件の全体傾向から、共通の分類先と分類基準を設計しています。` });
         const config = getApiRequestConfig();
-        const summary = reorganizationStructureSummary(fullSnapshot, { maxExamples: 300, maxGroups: 200 });
         const scopeClasses = fullSnapshot.context?.classes || [];
         const eligibleDestinations = scopeClasses
           .filter((item) => (item.type === 'top' || item.type === 'middle')
             && !excludedOldMiddleIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
           .map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type,
             ...(item.type === 'middle' && item.parentId ? { parentId: item.parentId } : {}) }));
-        const planInput = [
-          { role: 'system', content: 'あなたはクラス再編の全体構造設計担当です。対象全体の件数・旧中間クラスごとの要約・代表例を見て、バッチ間で共通に使う分類先と分類基準を設計してください。個々の対象への割り当ては行わず、分類先一覧だけを返します。既存または新設の中間クラスを分類先とします。旧中間クラスは分類先に使いません。旧中間クラス配下の対象を上位クラス直下へ移して階層を粗くする案は作らず、適切な既存中間クラスがなければ新しい中間クラスを作ります。新設クラスには名称、親上位クラス、分類基準を記載します。既存分類先にも分類基準を記載します。各バッチは後でこの共通案に沿って対象を個別判定します。出力は指定JSONスキーマに従ってください。' },
-          { role: 'user', content: JSON.stringify({
-            objective: work.objective,
-            latestInstruction: message,
-            targetTypes: fullSnapshot.targetTypes,
-            summary,
-            oldMiddleClasses: [...excludedOldMiddleIds].slice(0, 300).map((id) => {
-              const item = scopeClasses.find((entry) => fullSnapshot.localIdByOpaqueId.get(entry.id) === id);
-              return item ? { id: item.id, label: item.label, parentId: item.parentId || null } : null;
-            }).filter(Boolean),
-            omittedOldMiddleClassCount: Math.max(0, excludedOldMiddleIds.size - 300),
-            eligibleDestinations,
-          }) }
-        ];
+        const oldMiddleClasses = [...excludedOldMiddleIds].map((id) => {
+          const item = scopeClasses.find((entry) => fullSnapshot.localIdByOpaqueId.get(entry.id) === id);
+          return item ? { id: item.id, label: item.label, parentId: item.parentId || null } : null;
+        }).filter(Boolean);
+        const candidates = createReorganizationStructureInputCandidates({
+          objective: work.objective, latestInstruction: message, targetTypes: fullSnapshot.targetTypes,
+          summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, limits),
+          oldMiddleClasses, eligibleDestinations
+        });
+        const measureRequestBytes = (input) => {
+          const body = JSON.stringify({
+            model: config.model, input,
+            text: { format: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA } },
+            ...(Number.isSafeInteger(config.maxOutputTokens) ? { max_output_tokens: config.maxOutputTokens } : {})
+          });
+          return new TextEncoder().encode(body).byteLength;
+        };
+        let selectedInput = selectReorganizationStructureInput(candidates, {
+          maxBytes: MAX_PROPOSAL_REQUEST_BYTES, measureBytes: measureRequestBytes
+        });
+        if (!selectedInput) {
+          return { status: 'failed', message: '全体構造案の入力を自動縮小してもサイズ上限を超えます。選択範囲を分けて再依頼してください。', metrics: totalMetrics };
+        }
         let rawPlan;
         const structureMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0 };
-        try {
-          const response = await client.request({
-            apiKey: config.apiKey, model: config.model, input: planInput,
-            textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA },
-            maxOutputTokens: config.maxOutputTokens, maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal,
-            onRequest: ({ requestBytes, attempt }) => {
-              structureMetrics.apiCalls += 1;
-              if (attempt > 0) structureMetrics.retries += 1;
-              structureMetrics.requestBytes += requestBytes;
-              structureMetrics.largestRequestBytes = Math.max(structureMetrics.largestRequestBytes, requestBytes);
-            }
-          });
-          rawPlan = JSON.parse(requireText(response));
-        } catch (error) {
+        let structureError = null;
+        while (selectedInput) {
+          if (selectedInput.profileIndex > 0) {
+            await onProgress?.({ type: 'interim_report', text: `全体構造案の入力を縮小しました（段階${selectedInput.profileIndex + 1}/${candidates.length}）。` });
+          }
+          try {
+            const response = await client.request({
+              apiKey: config.apiKey, model: config.model, input: selectedInput.input,
+              textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA },
+              maxOutputTokens: config.maxOutputTokens, maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal,
+              onRequest: ({ requestBytes, attempt }) => {
+                structureMetrics.apiCalls += 1;
+                if (attempt > 0) structureMetrics.retries += 1;
+                structureMetrics.requestBytes += requestBytes;
+                structureMetrics.largestRequestBytes = Math.max(structureMetrics.largestRequestBytes, requestBytes);
+              }
+            });
+            rawPlan = JSON.parse(requireText(response));
+            structureError = null;
+            break;
+          } catch (error) {
+            structureError = error;
+            if (signal?.aborted || error?.name === 'AbortError' || error?.code !== 'request_too_large') break;
+            selectedInput = selectReorganizationStructureInput(candidates.filter((item) => item.profileIndex > selectedInput.profileIndex), {
+              maxBytes: MAX_PROPOSAL_REQUEST_BYTES, measureBytes: measureRequestBytes
+            });
+            if (!selectedInput) break;
+          }
+        }
+        if (structureError) {
           addMetrics(structureMetrics);
-          if (signal?.aborted || error?.name === 'AbortError') return { status: 'interrupted', message: '全体構造案の作成を中断しました。', metrics: totalMetrics };
-          return { status: 'failed', message: `全体構造案を作成できませんでした。${String(error?.message || '').slice(0, 500)}`, metrics: totalMetrics };
+          if (signal?.aborted || structureError?.name === 'AbortError') return { status: 'interrupted', message: '全体構造案の作成を中断しました。', metrics: totalMetrics };
+          if (structureError?.code === 'request_too_large') return { status: 'failed', message: '全体構造案の入力を自動縮小してもサイズ上限を超えます。選択範囲を分けて再依頼してください。', metrics: totalMetrics };
+          return { status: 'failed', message: `全体構造案を作成できませんでした。${String(structureError?.message || '').slice(0, 500)}`, metrics: totalMetrics };
         }
         addMetrics(structureMetrics);
         const categoryIds = new Set();
@@ -1284,5 +1321,5 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     };
   }
 
-  return Object.freeze({ respond, buildProposal });
+  return Object.freeze({ respond, buildProposal, searchClasses });
 }

@@ -1,5 +1,6 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
-import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-orchestration-flag-v1';
+import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
+import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -128,7 +129,13 @@ export function createHandleTurn({
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     if (featureFlags.toolOrchestration && toolOrchestrator) {
-      return invoke(toolOrchestrator, 'handleTurn', { conversationId, message, signal, uiSnapshot, onProgress });
+      try {
+        const routed = await invoke(toolOrchestrator, 'handleTurn', { conversationId, message, signal, uiSnapshot, onProgress });
+        if (routed?.route !== 'legacy') return routed;
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        // Keep the old planner and workflow as the fail-safe route.
+      }
     }
 
     const conversationState = await getConversationState({ conversationId });
@@ -318,6 +325,9 @@ export function createHandleTurn({
     if (plan.status === 'unsupported') {
       return { status: 'unsupported', unsupportedParts: plan.unsupportedParts, plan };
     }
+    const unsupportedNotice = plan.status === 'partially_supported'
+      ? formatUnsupportedParts(plan.unsupportedParts)
+      : '';
     if (plan.status === 'needs_clarification') {
       if (plan.turnDisposition === 'start_work' && plan.changeOperations.length > 0) {
         const requestedOperations = [...new Set(plan.changeOperations)];
@@ -357,12 +367,17 @@ export function createHandleTurn({
     if (plan.turnDisposition === 'respond') {
       const needsData = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
         || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none';
-      if (!needsData && plan.reply.trim()) return { status: 'responded', message: plan.reply, plan };
-      return invoke(discussionResponder, 'respond', {
+      if (!needsData && plan.reply.trim()) return {
+        status: 'responded', message: [plan.reply, unsupportedNotice].filter(Boolean).join('\n\n'), plan
+      };
+      const answer = await invoke(discussionResponder, 'respond', {
         conversationState, message, plan, signal,
         scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
         expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null
       });
+      return unsupportedNotice && answer?.status === 'responded'
+        ? { ...answer, message: [answer.message, unsupportedNotice].filter(Boolean).join('\n\n') }
+        : answer;
     }
     if (plan.turnDisposition === 'answer_pending') {
       return invoke(pendingAnswerHandler, 'answer', {
@@ -375,7 +390,7 @@ export function createHandleTurn({
       });
     }
 
-    let conversationReply = '';
+    let conversationReply = unsupportedNotice;
     if (plan.taskType === 'mixed') {
       if (typeof onProgress === 'function') await onProgress({ type: 'answer_generation', plan });
       const answerResult = await invoke(discussionResponder, 'respond', {
@@ -387,7 +402,7 @@ export function createHandleTurn({
         expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null
       });
       if (answerResult?.status !== 'responded') return answerResult;
-      conversationReply = answerResult.message;
+      conversationReply = [conversationReply, answerResult.message].filter(Boolean).join('\n\n');
     }
 
     const requestedOperations = [...new Set(plan.changeOperations.length

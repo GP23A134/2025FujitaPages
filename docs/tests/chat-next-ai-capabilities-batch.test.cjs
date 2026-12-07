@@ -27,6 +27,9 @@ const { createReorganizationPages, mergeReorganizationPageResults, summarizeReor
 const { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } = load('proposals/reorganization-loop.js', [
   'createReorganizationFeedback', 'getReorganizationSignature', 'MAX_REORGANIZATION_REVISIONS'
 ]);
+const { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } = load('proposals/reorganization-structure-input.js', [
+  'createReorganizationStructureInputCandidates', 'selectReorganizationStructureInput'
+]);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
@@ -77,6 +80,7 @@ test('large move selections run in bounded units, retain all target reviews, and
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
     expandCompactProposalOperations,
+    createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
@@ -106,7 +110,7 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
     { id: 'top-1', type: 'top', label: '分類領域' },
     { id: 'middle-1', type: 'middle', label: '旧分類', parentId: 'top-1' },
     { id: 'middle-2', type: 'middle', label: '既存の受け皿', parentId: 'top-1' },
-    { id: 'class-a', type: 'class', label: '対象A' },
+    { id: 'class-a', type: 'class', label: '対象A'.padEnd(240, 'A') },
     { id: 'class-b', type: 'class', label: '対象B' }
   ];
   const relations = [
@@ -133,6 +137,7 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   };
   let aiCalls = 0;
   let structurePlanCalls = 0;
+  const structureInputSizes = [];
   const runScopedAgentLoop = async ({ input }) => {
     aiCalls += 1;
     const payloadText = input[1].content;
@@ -154,7 +159,8 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
+    expandCompactProposalOperations, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
@@ -164,6 +170,12 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
     request: async ({ input, onRequest }) => {
       structurePlanCalls += 1;
       onRequest?.({ requestBytes: 128, attempt: 0 });
+      structureInputSizes.push(input[1].content.length);
+      if (structurePlanCalls === 1) {
+        const tooLarge = new Error('provider input too large');
+        tooLarge.code = 'request_too_large';
+        throw tooLarge;
+      }
       const request = JSON.parse(input[1].content);
       const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
       assert.ok(destination, '構造案入力には旧分類を除いた既存の中間クラスが含まれる');
@@ -185,8 +197,9 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   });
 
   assert.equal(aiCalls, 3);
-  assert.equal(structurePlanCalls, 1);
   assert.equal(result.status, 'proposal_review');
+  assert.equal(structurePlanCalls, 2);
+  assert.ok(structureInputSizes[1] < structureInputSizes[0]);
   assert.deepEqual(result.targetReviews.map((review) => review.targetId).sort(), targets);
   assert.equal(verifyPageCoverage(targets, result.checkpoint.pagedReorganization.pages.map((page) => page.result)).valid, true);
   assert.ok(checkpoints.some((checkpoint) => checkpoint.stage === 'reorganization_pages_resized'));

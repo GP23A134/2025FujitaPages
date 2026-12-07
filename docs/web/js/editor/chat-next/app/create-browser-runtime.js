@@ -6,14 +6,15 @@ import { createWorkRepository } from '../persistence/ai-state/work-repository.js
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-move-retry-v1';
-import { createChatApplication } from './bootstrap.js?v=20261207-move-proposal-adapter-v5';
-import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-orchestration-flag-v1';
+import { createChatApplication } from './bootstrap.js?v=20261207-unsupported-parts-v1';
+import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
   getApiKey,
   discussionResponder,
   pendingAnswerHandler,
   buildProposal,
+  searchClasses,
   authorizeRequestedOperations,
   retrieveContextForPlan,
   createWorkContext,
@@ -35,25 +36,37 @@ export function createBrowserChatRuntime({
   const getConversationState = createConversationStateReader({ conversationRepository, workRepository });
   const client = createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage });
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
+  const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
+    ? import('./tool-orchestrator.js?v=20261207-tool-orchestrator-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
+      client, getApiRequestConfig, searchClasses, onToolSummary
+    }))
+    : null;
+  const resolvedToolOrchestrator = toolOrchestratorPromise
+    ? { handleTurn: async (input) => (await toolOrchestratorPromise).handleTurn(input) }
+    : toolOrchestrator;
   const tabSessionId = globalThis.crypto?.randomUUID?.()
     || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  const toolAdaptersPromise = resolvedFeatureFlags.toolOrchestration
-    ? Promise.all([
-      import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v7'),
-      import('./tools/reorganization-proposal-adapter.js?v=20261207-reorganization-adapter-v1')
-    ]).then(([{ createMoveProposalAdapter }, { createReorganizationProposalAdapter }]) => {
-      const reorganizationAdapter = createReorganizationProposalAdapter({
-        buildProposal, enabled: true, onToolSummary
-      });
-      return createMoveProposalAdapter({
-        buildProposal: reorganizationAdapter.build,
-        enabled: true,
-        tabSessionId,
-        onToolSummary,
-        createId: () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-      });
-    })
-    : null;
+  const createMoveAdapter = (createMoveProposalAdapter, proposalBuilder) => createMoveProposalAdapter({
+    buildProposal: proposalBuilder,
+    enabled: true,
+    tabSessionId,
+    onToolSummary,
+    createId: () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  });
+  const toolAdaptersPromise = resolvedFeatureFlags.toolAdapterStage === 'small_moves'
+    ? import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v7')
+      .then(({ createMoveProposalAdapter }) => createMoveAdapter(createMoveProposalAdapter, buildProposal))
+    : resolvedFeatureFlags.toolAdapterStage === 'reorganization'
+      ? Promise.all([
+        import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v7'),
+        import('./tools/reorganization-proposal-adapter.js?v=20261207-reorganization-adapter-v1')
+      ]).then(([{ createMoveProposalAdapter }, { createReorganizationProposalAdapter }]) => {
+        const reorganizationAdapter = createReorganizationProposalAdapter({
+          buildProposal, enabled: true, onToolSummary
+        });
+        return createMoveAdapter(createMoveProposalAdapter, reorganizationAdapter.build);
+      })
+      : null;
   const workCoordinator = createWorkCoordinator({
     workRepository,
     buildProposal: async (input) => toolAdaptersPromise
@@ -73,7 +86,7 @@ export function createBrowserChatRuntime({
     workCoordinator,
     cancelMoveWorkRef: async (workId) => toolAdaptersPromise ? (await toolAdaptersPromise).cancel(workId) : false,
     featureFlags,
-    toolOrchestrator,
+    toolOrchestrator: resolvedToolOrchestrator,
     authorizeRequestedOperations,
     retrieveContextForPlan,
     createWorkContext

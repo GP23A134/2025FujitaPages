@@ -15,7 +15,7 @@ test('diagnostics include only sanitized tool name, status, counts, and failed p
   const reporter = createErrorReporter({
     notice,
     messageElement,
-    getFeatureFlags: () => ({ toolOrchestration: true }),
+    getFeatureFlags: () => ({ toolOrchestration: true, toolAdapterStage: 'small_moves' }),
     consoleImpl: { error() {}, warn() {} }
   });
   reporter.setToolSummary({
@@ -27,11 +27,12 @@ test('diagnostics include only sanitized tool name, status, counts, and failed p
 
   const diagnostic = reporter.getLatestDiagnostic();
   assert.deepEqual(Object.keys(diagnostic).sort(), [
-    'failed', 'occurredAt', 'releaseKey', 'route', 'toolOrchestrationEnabled', 'toolSummary'
+    'failed', 'occurredAt', 'releaseKey', 'route', 'toolAdapterStage', 'toolOrchestrationEnabled', 'toolSummary'
   ]);
   assert.equal(diagnostic.releaseKey, 'test-release-key');
   assert.equal(diagnostic.route, 'send');
   assert.equal(diagnostic.toolOrchestrationEnabled, true);
+  assert.equal(diagnostic.toolAdapterStage, 'small_moves');
   assert.equal(diagnostic.failed, true);
   assert.deepEqual(diagnostic.toolSummary, {
     tool: 'classify_and_propose_moves', status: 'page_failed',
@@ -58,4 +59,24 @@ test('diagnostics accept reorganization summaries but still omit class data and 
   });
   assert.equal(JSON.stringify(reporter.getLatestDiagnostic()).includes('private class'), false);
   assert.equal(JSON.stringify(reporter.getLatestDiagnostic()).includes('C-777'), false);
+});
+
+test('orchestrator diagnostics retain tool distribution but exclude arguments and class data', () => {
+  const reporter = createErrorReporter({ consoleImpl: { error() {}, warn() {} } });
+  reporter.setToolSummary({
+    tool: 'tool_orchestrator', status: 'completed',
+    calls: [
+      { name: 'search_classes_by_name', count: 2, query: 'private name' },
+      { name: 'prepare_existing_class_change', count: 1, className: 'private class' },
+      { name: 'delete_all', count: 9 }
+    ]
+  });
+  reporter.report(new Error('failed'), 'AIチャット 送信');
+  assert.deepEqual(reporter.getLatestDiagnostic().toolSummary, {
+    tool: 'tool_orchestrator', status: 'completed',
+    calls: [
+      { name: 'search_classes_by_name', count: 2 },
+      { name: 'prepare_existing_class_change', count: 1 }
+    ]
+  });
 });

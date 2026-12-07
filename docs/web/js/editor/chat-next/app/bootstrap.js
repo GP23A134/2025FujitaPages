@@ -1,6 +1,6 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261207-move-proposal-adapter-v3';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261207-unsupported-parts-v1';
 import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261207-structure-reorganization-v1';
-import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-orchestration-flag-v1';
+import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 function hasHandler(value, method) {
   return typeof value === 'function' || typeof value?.[method] === 'function';

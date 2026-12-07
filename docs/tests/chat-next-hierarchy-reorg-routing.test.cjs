@@ -15,17 +15,32 @@ const featureFlagsSource = fs.readFileSync(featureFlagsPath, 'utf8')
 const { DEFAULT_CHAT_FEATURE_FLAGS, resolveChatFeatureFlags } = new Function(
   `${featureFlagsSource}\nreturn { DEFAULT_CHAT_FEATURE_FLAGS, resolveChatFeatureFlags };`
 )();
-const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', `${source}\nreturn { createHandleTurn };`)(
-  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS
+const unsupportedTextSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/conversation/unsupported-part-text.js'), 'utf8')
+  .replace(/^export function /gm, 'function ');
+const { formatUnsupportedParts } = new Function(`${unsupportedTextSource}\nreturn { formatUnsupportedParts };`)();
+const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', `${source}\nreturn { createHandleTurn };`)(
+  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts
 );
 const plannerPrompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/planning/turn-plan-prompt.js'), 'utf8');
 const runtimeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/create-browser-runtime.js'), 'utf8');
+const entrySource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
+const aiCapabilitiesSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
 
 test('tool orchestration is disabled by default and accepts only an explicit test override', () => {
-  assert.deepEqual(DEFAULT_CHAT_FEATURE_FLAGS, { toolOrchestration: false });
-  assert.deepEqual(resolveChatFeatureFlags(), { toolOrchestration: false });
-  assert.deepEqual(resolveChatFeatureFlags({ toolOrchestration: true, unknown: true }), { toolOrchestration: true });
-  assert.deepEqual(resolveChatFeatureFlags({ toolOrchestration: 'true' }), { toolOrchestration: false });
+  assert.deepEqual(DEFAULT_CHAT_FEATURE_FLAGS, { toolOrchestration: false, toolAdapterStage: 'off' });
+  assert.deepEqual(resolveChatFeatureFlags(), { toolOrchestration: false, toolAdapterStage: 'off' });
+  assert.deepEqual(resolveChatFeatureFlags({ toolOrchestration: true, unknown: true }), {
+    toolOrchestration: true, toolAdapterStage: 'small_moves'
+  });
+  assert.deepEqual(resolveChatFeatureFlags({ toolAdapterStage: 'reorganization' }), {
+    toolOrchestration: true, toolAdapterStage: 'reorganization'
+  });
+  assert.deepEqual(resolveChatFeatureFlags({ toolAdapterStage: 'unknown' }), {
+    toolOrchestration: false, toolAdapterStage: 'off'
+  });
+  assert.deepEqual(resolveChatFeatureFlags({ toolOrchestration: 'true' }), {
+    toolOrchestration: false, toolAdapterStage: 'off'
+  });
 });
 
 test('disabled tool orchestration stays on the legacy planning path', async () => {
@@ -53,8 +68,32 @@ test('disabled tool orchestration stays on the legacy planning path', async () =
 
 test('proposal adapters are dynamically imported only when the developer flag is enabled', () => {
   assert.doesNotMatch(runtimeSource, /^import .*from ['"].*\/tools\/move-proposal-adapter/mu);
-  assert.match(runtimeSource, /toolAdaptersPromise\s*=\s*resolvedFeatureFlags\.toolOrchestration\s*\?\s*Promise\.all\(\[[\s\S]*?import\('\.\/tools\/move-proposal-adapter/u);
-  assert.match(runtimeSource, /import\('\.\/tools\/reorganization-proposal-adapter/u);
+  assert.match(runtimeSource, /toolAdapterStage === 'small_moves'[\s\S]*?import\('\.\/tools\/move-proposal-adapter/u);
+  assert.match(runtimeSource, /toolAdapterStage === 'reorganization'[\s\S]*?import\('\.\/tools\/reorganization-proposal-adapter/u);
+  const smallMoveBranch = runtimeSource.split("toolAdapterStage === 'small_moves'")[1].split("toolAdapterStage === 'reorganization'")[0];
+  assert.doesNotMatch(smallMoveBranch, /reorganization-proposal-adapter/u);
+  assert.match(runtimeSource, /resolvedFeatureFlags\.toolOrchestration[\s\S]*?import\('\.\/tool-orchestrator\.js/u);
+});
+
+test('the browser entry keeps rollout flags off and does not read user-controlled flag sources', () => {
+  const runtimeSetup = entrySource.slice(entrySource.indexOf('runtime = createBrowserChatRuntime({'), entrySource.indexOf('runtime = createBrowserChatRuntime({') + 900);
+  assert.doesNotMatch(runtimeSetup, /featureFlags\s*:/u);
+  assert.doesNotMatch(entrySource, /URLSearchParams|localStorage\.getItem\([^)]*(?:toolOrchestration|toolAdapterStage)/u);
+  assert.match(featureFlagsSource, /Developer-controlled defaults/u);
+});
+
+test('AI discussion and proposal loops receive the scoped search tool contract', () => {
+  assert.match(aiCapabilitiesSource, /const scopedTools = createReadTools\(editorContext, agentSnapshot\);[\s\S]*?tools: scopedTools\.definitions,[\s\S]*?executeTool: scopedTools\.execute/u);
+  assert.match(aiCapabilitiesSource, /const scopedTools = createReadTools\(editorContext, snapshot\);[\s\S]*?tools: scopedTools\.definitions,[\s\S]*?executeTool: scopedTools\.execute/u);
+  assert.match(aiCapabilitiesSource, /search_classes_by_name/u);
+});
+
+test('clarification answers rebuild a snapshot from the saved target scope and rerun proposal evaluation', () => {
+  assert.match(entrySource, /selectedIds:\s*savedScope\.editableIds/u);
+  assert.match(entrySource, /targetTypes:\s*moveTargetTypesFor\(plan, work\)/u);
+  assert.match(entrySource, /workCoordinator\.continueWork\([\s\S]*?workContext:\s*\{[\s\S]*?clarificationHistory:/u);
+  assert.match(aiCapabilitiesSource, /確認質問への回答履歴を指示として考慮します/u);
+  assert.match(aiCapabilitiesSource, /保存済み編集対象を縮小しません/u);
 });
 
 test('enabled tool orchestration dispatches to the injected handler without running the legacy planner', async () => {
@@ -71,6 +110,28 @@ test('enabled tool orchestration dispatches to the injected handler without runn
   assert.equal(result.status, 'tool-path');
   assert.equal(plannerCalls, 0);
   assert.deepEqual(receivedInput, { ...request, signal: undefined, onProgress: null });
+});
+
+test('orchestrator exceptions fall back to the legacy planner and responder', async () => {
+  let plannerCalls = 0;
+  const handle = createHandleTurn({
+    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
+    toolOrchestrator: { handleTurn: async () => { throw new Error('mock selector failure'); } },
+    planTurn: async () => {
+      plannerCalls += 1;
+      return {
+        turnDisposition: 'respond', status: 'ready', taskType: 'read_only', targetTypes: ['class'], summary: '相談', reply: '旧経路で回答',
+        changeOperations: [], questions: [], unsupportedParts: [],
+        dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
+        scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
+      };
+    },
+    getConversationState: async () => ({ id: 'conversation-fallback', activeWorkId: null, activeWork: null })
+  });
+  const result = await handle({ conversationId: 'conversation-fallback', message: '相談です' });
+  assert.equal(result.status, 'responded');
+  assert.equal(result.message, '旧経路で回答');
+  assert.equal(plannerCalls, 1);
 });
 
 test('reorganization planning enables middle class additions when classification needs them', () => {
@@ -179,4 +240,50 @@ test('allows deletion after explicit wording and removes deletion when the user 
   assert.equal(vagueDecline.status, 'needs_clarification');
   assert.match(vagueDecline.questions[0].text, /依存する操作/u);
   assert.equal(startedAfterVagueDecline, false, 'the previous plan cannot carry unconfirmed dependent actions forward');
+});
+
+test('converts structured clarification options into the saved user interaction', async () => {
+  const plan = {
+    ...mutationPlan(['move_target_class']), status: 'needs_clarification',
+    questions: [{
+      id: 'destination-choice', text: 'どの移動先を使いますか？',
+      options: [{ id: 'a', label: '既存先A' }, { id: 'b', label: '既存先B' }]
+    }]
+  };
+  let savedInteraction;
+  const handle = createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async () => ({ scope: { editableIds: ['target-1'] } }),
+    workCoordinator: {
+      awaitUser: async ({ pendingInteraction }) => { savedInteraction = pendingInteraction; return { id: 'work-question-1' }; }
+    }
+  });
+  const result = await handle({ conversationId: 'conversation-1', message: '移動先を選びたい' });
+  assert.equal(result.status, 'awaiting_user');
+  assert.deepEqual(savedInteraction, {
+    id: 'destination-choice', question: 'どの移動先を使いますか？', options: ['既存先A', '既存先B']
+  });
+});
+
+test('reports unsupported request parts without losing the supported proposal path', async () => {
+  const unsupportedPart = { description: 'クラス統合', reason: '統合操作は未対応' };
+  const unsupported = {
+    ...mutationPlan([]), turnDisposition: 'respond', status: 'unsupported', taskType: 'read_only',
+    changeOperations: [], unsupportedParts: [unsupportedPart]
+  };
+  const unsupportedHandle = createMutationHandle(unsupported, async () => { throw new Error('must not start work'); });
+  const unsupportedResult = await unsupportedHandle({ conversationId: 'conversation-1', message: 'クラスを統合して' });
+  assert.equal(unsupportedResult.status, 'unsupported');
+  assert.equal(formatUnsupportedParts(unsupportedResult.unsupportedParts), '対応できない内容：\n・クラス統合：統合操作は未対応');
+
+  const partiallySupported = {
+    ...mutationPlan(['move_target_class']), status: 'partially_supported', unsupportedParts: [unsupportedPart]
+  };
+  const partialHandle = createMutationHandle(partiallySupported, async () => ({ status: 'proposal_review', message: '移動案を作成しました。' }));
+  const partialResult = await partialHandle({ conversationId: 'conversation-1', message: '統合と移動をして' });
+  assert.equal(partialResult.status, 'proposal_review');
+  assert.match(partialResult.conversationReply, /クラス統合：統合操作は未対応/u);
+  assert.match(partialResult.message, /移動案を作成しました/u);
 });

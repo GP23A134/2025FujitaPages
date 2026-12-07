@@ -1,0 +1,40 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/proposals/reorganization-structure-input.js');
+const source = fs.readFileSync(sourcePath, 'utf8')
+  .replace(/^export const /gm, 'const ')
+  .replace(/^export function /gm, 'function ');
+const { REORGANIZATION_STRUCTURE_INPUT_PROFILES, createReorganizationStructureInputCandidates, selectReorganizationStructureInput } = new Function(
+  `${source}\nreturn { REORGANIZATION_STRUCTURE_INPUT_PROFILES, createReorganizationStructureInputCandidates, selectReorganizationStructureInput };`
+)();
+
+test('shrinks structure request content while preserving complete editable count and destination allowlist', () => {
+  const destinations = Array.from({ length: 40 }, (_, index) => ({ id: `d-${index}`, label: `Destination ${index} ${'x'.repeat(100)}`, type: 'middle', parentId: 'top-1' }));
+  const candidates = createReorganizationStructureInputCandidates({
+    objective: '整理', latestInstruction: '再編', targetTypes: ['leaf'],
+    summarizeTargets: ({ maxExamples, maxGroups }) => ({ editableCount: 1059, maxExamples, maxGroups, groups: Array.from({ length: maxGroups }, (_, i) => ({ examples: Array(maxExamples).fill(`target-${i}`) })) }),
+    oldMiddleClasses: Array.from({ length: 20 }, (_, index) => ({ id: `old-${index}`, label: `Old ${index} ${'x'.repeat(100)}`, parentId: 'top-1' })),
+    eligibleDestinations: destinations
+  });
+  const selected = selectReorganizationStructureInput(candidates, {
+    maxBytes: candidates[2].input[1].content.length + 5000,
+    measureBytes: (input) => input[1].content.length
+  });
+  assert.ok(selected);
+  assert.ok(selected.profileIndex > 0);
+  const payload = JSON.parse(selected.input[1].content);
+  assert.equal(payload.summary.editableCount, 1059);
+  assert.deepEqual(payload.eligibleDestinations.map((item) => item.id), destinations.map((item) => item.id));
+  assert.ok(payload.eligibleDestinations.every((item) => item.label.length <= REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].destinationLabelLength));
+});
+
+test('returns no structure input when even the smallest profile exceeds the request limit', () => {
+  const candidates = createReorganizationStructureInputCandidates({
+    objective: 'x', latestInstruction: 'y', targetTypes: [], summarizeTargets: () => ({ editableCount: 1 }),
+    oldMiddleClasses: [], eligibleDestinations: [{ id: 'd1', label: 'D', type: 'top' }]
+  });
+  assert.equal(selectReorganizationStructureInput(candidates, { maxBytes: 1 }), null);
+});

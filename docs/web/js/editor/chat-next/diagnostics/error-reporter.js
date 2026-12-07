@@ -7,6 +7,7 @@ const SAFE_ROUTES = Object.freeze({
   'AIチャット API接続確認': 'connection_check',
   'AIチャット 初期化': 'startup'
 });
+const SAFE_TOOL_NAMES = Object.freeze(['search_classes_by_name', 'prepare_existing_class_change']);
 
 function getErrorMessage(error) {
   if (typeof error?.message === 'string' && error.message.trim()) return error.message.trim();
@@ -16,9 +17,14 @@ function getErrorMessage(error) {
 
 function sanitizeToolSummary(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)
-    || !['classify_and_propose_moves', 'plan_reorganization'].includes(summary.tool)
+    || !['classify_and_propose_moves', 'plan_reorganization', 'tool_orchestrator'].includes(summary.tool)
     || !['completed', 'confirmation_required', 'page_failed', 'request_too_large', 'budget_exceeded', 'stale'].includes(summary.status)) return null;
   const safe = { tool: summary.tool, status: summary.status };
+  if (summary.tool === 'tool_orchestrator' && Array.isArray(summary.calls)) {
+    safe.calls = summary.calls.slice(0, SAFE_TOOL_NAMES.length).flatMap((item) =>
+      SAFE_TOOL_NAMES.includes(item?.name) && Number.isSafeInteger(item.count) && item.count >= 0
+        ? [{ name: item.name, count: item.count }] : []);
+  }
   if (summary.counts && typeof summary.counts === 'object' && !Array.isArray(summary.counts)) {
     const keys = ['targets', 'move', 'unchanged', 'hold', 'unprocessed'];
     if (keys.every((key) => Number.isSafeInteger(summary.counts[key]) && summary.counts[key] >= 0)) {
@@ -58,6 +64,8 @@ export function createErrorReporter({
     latestDiagnostic = Object.freeze({
       releaseKey,
       toolOrchestrationEnabled: getFeatureFlags()?.toolOrchestration === true,
+      toolAdapterStage: ['off', 'small_moves', 'reorganization'].includes(getFeatureFlags()?.toolAdapterStage)
+        ? getFeatureFlags().toolAdapterStage : 'off',
       route: SAFE_ROUTES[context] || 'other',
       failed: true,
       ...(latestToolSummary ? { toolSummary: latestToolSummary } : {}),
