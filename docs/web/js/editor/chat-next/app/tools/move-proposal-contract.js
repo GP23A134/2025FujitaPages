@@ -73,9 +73,14 @@ export function validateMoveToolInvocation({ input, executionContext } = {}) {
   });
 }
 
-export function createMoveToolWorkRefRegistry({ tabSessionId, createId, now = () => Date.now(), ttlMs = 30 * 60 * 1000 } = {}) {
+export function createMoveToolWorkRefRegistry({
+  tabSessionId, createId, now = () => Date.now(), ttlMs = 30 * 60 * 1000, maxRetries = 2
+} = {}) {
   if (!isNonEmptyString(tabSessionId) || typeof createId !== 'function'
-    || !Number.isSafeInteger(ttlMs) || ttlMs < 1) throw new TypeError('タブ識別子、ID発行関数、有効期限が必要です。');
+    || !Number.isSafeInteger(ttlMs) || ttlMs < 1
+    || !Number.isSafeInteger(maxRetries) || maxRetries < 0) {
+    throw new TypeError('タブ識別子、ID発行関数、有効期限、再試行上限が必要です。');
+  }
   const records = new Map();
 
   function issue({ conversationId, workId, dataFingerprint } = {}) {
@@ -88,7 +93,10 @@ export function createMoveToolWorkRefRegistry({ tabSessionId, createId, now = ()
     if (workRef.length > MAX_MOVE_TOOL_WORK_REF_LENGTH || records.has(workRef)) {
       throw new Error('作業参照IDが無効または重複しています。');
     }
-    records.set(workRef, { tabSessionId, conversationId, workId, dataFingerprint, expiresAt: now() + ttlMs, inProgress: false });
+    records.set(workRef, {
+      tabSessionId, conversationId, workId, dataFingerprint, expiresAt: now() + ttlMs,
+      inProgress: false, retryCount: 0
+    });
     return workRef;
   }
 
@@ -116,8 +124,11 @@ export function createMoveToolWorkRefRegistry({ tabSessionId, createId, now = ()
         finalized = true;
         if (['completed', 'confirmation_required', 'budget_exceeded', 'stale'].includes(status)) {
           records.delete(workRef);
-        } else {
+        } else if (record.retryCount < maxRetries) {
+          record.retryCount += 1;
           record.inProgress = false;
+        } else {
+          records.delete(workRef);
         }
         return true;
       }
