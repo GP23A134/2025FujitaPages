@@ -14,6 +14,21 @@ function getErrorMessage(error) {
   return 'チャットでエラーが発生しました。';
 }
 
+function sanitizeToolSummary(summary) {
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)
+    || !['classify_and_propose_moves', 'plan_reorganization'].includes(summary.tool)
+    || !['completed', 'confirmation_required', 'page_failed', 'request_too_large', 'budget_exceeded', 'stale'].includes(summary.status)) return null;
+  const safe = { tool: summary.tool, status: summary.status };
+  if (summary.counts && typeof summary.counts === 'object' && !Array.isArray(summary.counts)) {
+    const keys = ['targets', 'move', 'unchanged', 'hold', 'unprocessed'];
+    if (keys.every((key) => Number.isSafeInteger(summary.counts[key]) && summary.counts[key] >= 0)) {
+      safe.counts = Object.fromEntries(keys.map((key) => [key, summary.counts[key]]));
+    }
+  }
+  if (Number.isSafeInteger(summary.failurePage) && summary.failurePage > 0) safe.failurePage = summary.failurePage;
+  return Object.freeze(safe);
+}
+
 export function createErrorReporter({
   notice,
   messageElement,
@@ -25,6 +40,11 @@ export function createErrorReporter({
   consoleImpl = console
 }) {
   let latestDiagnostic = null;
+  let latestToolSummary = null;
+
+  function setToolSummary(summary) {
+    latestToolSummary = sanitizeToolSummary(summary);
+  }
 
   function clear() {
     if (!notice || !messageElement) return;
@@ -40,6 +60,7 @@ export function createErrorReporter({
       toolOrchestrationEnabled: getFeatureFlags()?.toolOrchestration === true,
       route: SAFE_ROUTES[context] || 'other',
       failed: true,
+      ...(latestToolSummary ? { toolSummary: latestToolSummary } : {}),
       occurredAt: new Date().toISOString()
     });
     consoleImpl.error(`[${context}] ${message}`, error);
@@ -63,5 +84,5 @@ export function createErrorReporter({
       else if (messageElement) messageElement.textContent = '診断情報をコピーできません。ブラウザーのクリップボード権限を確認してください。';
     }).catch((error) => consoleImpl.warn('[AIチャット] 診断情報をコピーできませんでした。', error));
   });
-  return Object.freeze({ report, clear, copyDiagnostics, getLatestDiagnostic: () => latestDiagnostic });
+  return Object.freeze({ report, clear, copyDiagnostics, getLatestDiagnostic: () => latestDiagnostic, setToolSummary });
 }

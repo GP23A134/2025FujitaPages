@@ -1,4 +1,4 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261207-tool-orchestration-flag-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261207-move-proposal-adapter-v3';
 import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261207-structure-reorganization-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-orchestration-flag-v1';
 
@@ -17,9 +17,6 @@ export function createChatApplication(dependencies) {
   if (typeof dependencies?.workCoordinator?.startWork !== 'function'
     || typeof dependencies?.workCoordinator?.continueWork !== 'function'
     || typeof dependencies?.workCoordinator?.awaitUser !== 'function') throw new TypeError('作業コーディネーターが必要です。');
-  if (featureFlags.toolOrchestration && !hasHandler(dependencies?.toolOrchestrator, 'handleTurn')) {
-    throw new TypeError('ツール方式が有効ですが、ツール調整役が接続されていません。');
-  }
   return Object.freeze({
     featureFlags,
     handleTurn: createHandleTurn({ ...dependencies, featureFlags, planTurn })

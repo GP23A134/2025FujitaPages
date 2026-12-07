@@ -10,11 +10,15 @@ const tool = (name, description, properties) => ({
     additionalProperties: false
   }
 });
+const SEARCH_RESULT_LIMIT = 20;
 
 export const SCOPED_CLASS_TOOLS = Object.freeze([
   tool('read_hierarchy_index', '参照を許可されたクラス階層の全一覧を読む。', {}),
   tool('read_direct_children', '参照を許可された親クラスの直接の子クラスをすべて読む。parentIdは既知の不透明IDを使う。', {
     parentId: { type: 'string' }
+  }),
+  tool('search_classes_by_name', '今回の参照範囲内でクラス名を検索する。最大20件を返し、totalAvailableから残り件数を把握する。', {
+    query: { type: 'string', minLength: 2, maxLength: 120 }
   }),
   tool('read_class_details', '参照を許可されたクラスの名称、種別、親、編集可否、配下件数を読む。', {
     classIds: { type: 'array', items: { type: 'string' } }
@@ -57,6 +61,24 @@ export function createScopedClassTools({ editorContext, snapshot }) {
       }
       const children = classes.filter((item) => item.parentId === args.parentId).map(normalizeClass);
       result = { parentId: args.parentId, items: children, totalAvailable: children.length };
+    } else if (name === 'search_classes_by_name') {
+      const query = typeof args.query === 'string' ? args.query.normalize('NFKC').trim().toLocaleLowerCase() : '';
+      const queryLength = Array.from(query).length;
+      if (queryLength < 2 || queryLength > 120) {
+        return { ok: false, code: 'invalid_arguments', message: '検索語は2文字以上120文字以内で指定してください。' };
+      }
+      const matches = classes.filter((item) => String(item.label || '').normalize('NFKC').toLocaleLowerCase().includes(query));
+      const ranked = [...matches].sort((left, right) => {
+        const leftLabel = String(left.label || '').normalize('NFKC').toLocaleLowerCase();
+        const rightLabel = String(right.label || '').normalize('NFKC').toLocaleLowerCase();
+        const rank = (label) => label === query ? 0 : label.startsWith(query) ? 1 : 2;
+        return rank(leftLabel) - rank(rightLabel) || leftLabel.localeCompare(rightLabel, 'ja');
+      });
+      result = {
+        items: ranked.slice(0, SEARCH_RESULT_LIMIT).map(normalizeClass),
+        totalAvailable: ranked.length,
+        hasMore: ranked.length > SEARCH_RESULT_LIMIT
+      };
     } else if (name === 'read_class_details') {
       if (!Array.isArray(args.classIds)) {
         return { ok: false, code: 'invalid_arguments', message: 'classIdsは配列で指定してください。' };

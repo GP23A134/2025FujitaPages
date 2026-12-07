@@ -19,6 +19,7 @@ const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEAT
   validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS
 );
 const plannerPrompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/planning/turn-plan-prompt.js'), 'utf8');
+const runtimeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/create-browser-runtime.js'), 'utf8');
 
 test('tool orchestration is disabled by default and accepts only an explicit test override', () => {
   assert.deepEqual(DEFAULT_CHAT_FEATURE_FLAGS, { toolOrchestration: false });
@@ -50,6 +51,12 @@ test('disabled tool orchestration stays on the legacy planning path', async () =
   assert.equal(toolCalls, 0);
 });
 
+test('proposal adapters are dynamically imported only when the developer flag is enabled', () => {
+  assert.doesNotMatch(runtimeSource, /^import .*from ['"].*\/tools\/move-proposal-adapter/mu);
+  assert.match(runtimeSource, /toolAdaptersPromise\s*=\s*resolvedFeatureFlags\.toolOrchestration\s*\?\s*Promise\.all\(\[[\s\S]*?import\('\.\/tools\/move-proposal-adapter/u);
+  assert.match(runtimeSource, /import\('\.\/tools\/reorganization-proposal-adapter/u);
+});
+
 test('enabled tool orchestration dispatches to the injected handler without running the legacy planner', async () => {
   let plannerCalls = 0;
   let receivedInput;
@@ -69,6 +76,9 @@ test('enabled tool orchestration dispatches to the injected handler without runn
 test('reorganization planning enables middle class additions when classification needs them', () => {
   assert.match(plannerPrompt, /add_middle_classも許可対象に含めます/u);
   assert.match(plannerPrompt, /改名・削除は明示的な依頼がある場合だけ/u);
+  assert.match(plannerPrompt, /「今の分類先の中で移して」「既存の枠のまま組み換えて」はexisting/u);
+  assert.match(plannerPrompt, /「分類のまとまりを作り直して」「複数の分類をまとめて再設計して」はdesign/u);
+  assert.match(plannerPrompt, /新しい分類を一つ追加するだけならexistingの追加操作/u);
 });
 
 test('keeps a rebuild request in design mode and permits middle class design', async () => {
@@ -95,4 +105,78 @@ test('keeps a rebuild request in design mode and permits middle class design', a
   assert.equal(received.plan.structureMode, 'design');
   assert.deepEqual(received.plan.requestedOperations, ['move_target_class', 'add_middle_class']);
   assert.deepEqual(received.plan.effectiveOperations, ['move_target_class', 'add_middle_class']);
+});
+
+function mutationPlan(changeOperations) {
+  return {
+    turnDisposition: 'start_work', status: 'ready', taskType: 'change', targetTypes: ['class'],
+    structureMode: 'existing', reorganizationStyle: 'targeted_adjustment',
+    summary: '選択範囲の分類を整理する', reply: '対象を確認します。',
+    changeOperations, questions: [], unsupportedParts: [],
+    dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
+    scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false },
+    executionBrief: { objective: '選択範囲を整理する', successCriteria: [], expectedResult: '変更案' }
+  };
+}
+
+function createMutationHandle(plan, startWork) {
+  return createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async () => ({ scope: { editableIds: ['target-1'] } }),
+    workCoordinator: { startWork }
+  });
+}
+
+test('does not create a delete proposal unless the user explicitly requested deletion', async () => {
+  let started = 0;
+  const handle = createMutationHandle(mutationPlan(['delete_middle_class']), async () => { started += 1; });
+  const result = await handle({ conversationId: 'conversation-1', message: '選択範囲を整理してください' });
+  assert.equal(result.status, 'needs_clarification');
+  assert.match(result.questions[0].text, /削除.*明示/u);
+  assert.deepEqual(result.questions[0].options.map((option) => option.label), ['削除を含めて進める', '削除なしで進める']);
+  assert.equal(started, 0);
+});
+
+test('asks before a rename inferred from a general cleanup request', async () => {
+  let started = false;
+  const handle = createMutationHandle(mutationPlan(['rename_target_class']), async () => {
+    started = true;
+    return { status: 'proposal_review' };
+  });
+  const result = await handle({ conversationId: 'conversation-1', message: '選択範囲を整えてください' });
+  assert.equal(result.status, 'needs_clarification');
+  assert.match(result.questions[0].text, /改名/);
+  assert.equal(started, false);
+});
+
+test('allows deletion after explicit wording and removes deletion when the user declines it', async () => {
+  let started = 0;
+  const explicitHandle = createMutationHandle(mutationPlan(['delete_middle_class']), async () => {
+    started += 1;
+    return { status: 'proposal_review' };
+  });
+  const explicit = await explicitHandle({ conversationId: 'conversation-1', message: 'この中間クラスを削除してください' });
+  assert.equal(explicit.status, 'proposal_review');
+  assert.equal(started, 1);
+
+  let receivedPlan;
+  const declineHandle = createMutationHandle(mutationPlan(['move_target_class', 'delete_middle_class']), async ({ plan }) => {
+    receivedPlan = plan;
+    return { status: 'proposal_review' };
+  });
+  const declined = await declineHandle({ conversationId: 'conversation-1', message: '削除なしで移動だけ進める' });
+  assert.equal(declined.status, 'proposal_review');
+  assert.deepEqual(receivedPlan.changeOperations, ['move_target_class']);
+
+  let startedAfterVagueDecline = false;
+  const vagueDeclineHandle = createMutationHandle(mutationPlan(['move_target_class', 'delete_middle_class']), async () => {
+    startedAfterVagueDecline = true;
+    return { status: 'proposal_review' };
+  });
+  const vagueDecline = await vagueDeclineHandle({ conversationId: 'conversation-1', message: '削除なしで進める' });
+  assert.equal(vagueDecline.status, 'needs_clarification');
+  assert.match(vagueDecline.questions[0].text, /依存する操作/u);
+  assert.equal(startedAfterVagueDecline, false, 'the previous plan cannot carry unconfirmed dependent actions forward');
 });

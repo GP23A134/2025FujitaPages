@@ -121,6 +121,14 @@ test('work repository restores paged reorganization results and iteration checkp
   assert.equal(restored.checkpoint.pagedReorganization.pages[0].result.pageSummary.categories[0].count, 1);
 });
 
+test('work repository preserves explicitly cancelled work as a terminal state', async () => {
+  const storage = createBrowserSessionKeyValueStore(createSessionStorage());
+  const works = createWorkRepository({ storage, makeId: () => 'cancelled-work', now: () => 100 });
+  await works.create({ conversationId: 'conversation-1', status: 'cancelled' });
+  const [saved] = await createWorkRepository({ storage }).list({ conversationId: 'conversation-1' });
+  assert.equal(saved.status, 'cancelled');
+});
+
 test('chat startup clears saved conversation and work state before starting a fresh consultation', () => {
   const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
   assert.match(entry, /sessionStorage\.removeItem\('classEditorChatNextConversations-v1'\)/);

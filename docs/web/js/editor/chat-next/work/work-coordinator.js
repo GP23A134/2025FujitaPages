@@ -138,9 +138,10 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
       }
       return { ...result, workId: work.id };
     } catch (error) {
+      const cancelledMove = error?.name === 'AbortError' && error?.moveToolCancelled === true;
       await workRepository.update({ id: work.id, patch: {
-        status: 'failed',
-        errorCode: typeof error?.code === 'string' ? error.code : Number.isFinite(error?.status) ? `HTTP_${error.status}` : 'WORK_FAILED',
+        status: cancelledMove ? 'interrupted' : 'failed',
+        errorCode: cancelledMove ? 'USER_CANCELLED' : typeof error?.code === 'string' ? error.code : Number.isFinite(error?.status) ? `HTTP_${error.status}` : 'WORK_FAILED',
         ...(error?.proposalMetrics ? { checkpoint: { ...(work.checkpoint || {}), metrics: error.proposalMetrics } } : {}),
         updatedAt: now()
       } });

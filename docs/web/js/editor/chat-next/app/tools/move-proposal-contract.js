@@ -7,6 +7,13 @@ export const MOVE_TOOL_NEXT_ACTIONS = Object.freeze([
   'retry_page', 'continue_legacy', 'refresh_data', 'none'
 ]);
 export const MOVE_TOOL_CONFIRMATION_CHOICES = Object.freeze(['continue_legacy', 'narrow_scope', 'cancel']);
+export const MOVE_TOOL_WORK_REF_FINALIZATION = Object.freeze({
+  completed: 'consume',
+  confirmation_required: 'consume',
+  budget_exceeded: 'consume',
+  stale: 'invalidate',
+  cancelled: 'invalidate'
+});
 export const MOVE_TOOL_REASON_CODES = Object.freeze([
   'invalid_tool_arguments', 'unsupported_tool_arguments', 'purpose_invalid_or_too_long',
   'unsupported_constraint', 'execution_context_unavailable', 'invalid_work_ref',
@@ -126,7 +133,8 @@ export function createMoveToolWorkRefRegistry({
       finish(status) {
         if (finalized) return false;
         finalized = true;
-        if (['completed', 'confirmation_required', 'budget_exceeded', 'stale'].includes(status)) {
+        const action = MOVE_TOOL_WORK_REF_FINALIZATION[status] || 'release';
+        if (action === 'consume' || action === 'invalidate') {
           records.delete(workRef);
         } else if (record.retryCount < maxRetries) {
           record.retryCount += 1;
@@ -139,7 +147,11 @@ export function createMoveToolWorkRefRegistry({
     });
   }
 
-  return Object.freeze({ issue, begin });
+  function invalidate(workRef) {
+    return records.delete(workRef);
+  }
+
+  return Object.freeze({ issue, begin, invalidate });
 }
 
 export function validateMoveToolResult(result) {

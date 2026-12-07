@@ -8,10 +8,11 @@ import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-shared-batch-size-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261204-compact-reviews-v2';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v1';
-import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261203-adaptive-retrieval-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
+import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
+const SCOPED_SEARCH_GUIDANCE = 'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。';
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
@@ -271,7 +272,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const result = await runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
         input: [
-          { role: 'system', content: DISCUSSION_SYSTEM_PROMPT },
+          { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
           { role: 'user', content: JSON.stringify({ message, taskType: plan.taskType, summary: conversationState.aiSummary || '', recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary }) }
         ],
         tools: scopedTools.definitions,
@@ -326,7 +327,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
         : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`);
     const proposalInput = [
-      { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}` },
+      { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}\n\n${SCOPED_SEARCH_GUIDANCE}` },
       { role: 'user', content: JSON.stringify({
         objective: work.objective,
         policy: work.policy,

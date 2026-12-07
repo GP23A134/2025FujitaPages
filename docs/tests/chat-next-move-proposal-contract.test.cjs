@@ -9,7 +9,7 @@ const source = fs.readFileSync(sourcePath, 'utf8')
   .replace(/^export function /gm, 'function ');
 const contract = new Function(`${source}\nreturn {
   MOVE_TOOL_CONSTRAINT_KINDS, MOVE_TOOL_RESULT_STATUSES, MOVE_TOOL_NEXT_ACTIONS,
-  MOVE_TOOL_CONFIRMATION_CHOICES, MAX_MOVE_TOOL_PURPOSE_LENGTH, MAX_MOVE_TOOL_RESULT_BYTES,
+  MOVE_TOOL_CONFIRMATION_CHOICES, MOVE_TOOL_WORK_REF_FINALIZATION, MAX_MOVE_TOOL_PURPOSE_LENGTH, MAX_MOVE_TOOL_RESULT_BYTES,
   validateMoveToolInvocation, createMoveToolWorkRefRegistry, validateMoveToolResult
 };`)();
 
@@ -176,6 +176,25 @@ test('invalidates a retryable work ref after the configured retry limit', () => 
   assert.equal(registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'work-limit', dataFingerprint: 'fp-limit'
   }).reason, 'unknown_or_reused');
+});
+
+test('explicit cancellation invalidates a work ref immediately', () => {
+  const registry = contract.createMoveToolWorkRefRegistry({ tabSessionId: 'tab-cancel', createId: () => 'cancel-1' });
+  const workRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-cancel', dataFingerprint: 'fingerprint-1' });
+  assert.equal(registry.invalidate(workRef), true);
+  assert.equal(registry.begin(workRef, {
+    conversationId: 'conversation-1', workId: 'work-cancel', dataFingerprint: 'fingerprint-1'
+  }).valid, false);
+});
+
+test('work ref finalization matrix distinguishes release, consume, and invalidation', () => {
+  assert.deepEqual(contract.MOVE_TOOL_WORK_REF_FINALIZATION, {
+    completed: 'consume', confirmation_required: 'consume', budget_exceeded: 'consume',
+    stale: 'invalidate', cancelled: 'invalidate'
+  });
+  for (const retryableStatus of ['page_failed', 'request_too_large', 'network_error']) {
+    assert.equal(contract.MOVE_TOOL_WORK_REF_FINALIZATION[retryableStatus] || 'release', 'release');
+  }
 });
 
 test('result contract distinguishes terminal states and never completes with unprocessed targets', () => {

@@ -5,8 +5,9 @@ import { createConversationRepository } from '../persistence/user-history/conver
 import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
-import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-paged-reorganization-v1';
-import { createChatApplication } from './bootstrap.js?v=20261207-tool-orchestration-flag-v1';
+import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-move-retry-v1';
+import { createChatApplication } from './bootstrap.js?v=20261207-move-proposal-adapter-v5';
+import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-orchestration-flag-v1';
 
 export function createBrowserChatRuntime({
   getApiKey,
@@ -18,6 +19,7 @@ export function createBrowserChatRuntime({
   createWorkContext,
   featureFlags,
   toolOrchestrator,
+  onToolSummary,
   onUsage,
   fetchImpl
 }) {
@@ -32,7 +34,32 @@ export function createBrowserChatRuntime({
   });
   const getConversationState = createConversationStateReader({ conversationRepository, workRepository });
   const client = createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage });
-  const workCoordinator = createWorkCoordinator({ workRepository, buildProposal });
+  const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
+  const tabSessionId = globalThis.crypto?.randomUUID?.()
+    || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const toolAdaptersPromise = resolvedFeatureFlags.toolOrchestration
+    ? Promise.all([
+      import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v7'),
+      import('./tools/reorganization-proposal-adapter.js?v=20261207-reorganization-adapter-v1')
+    ]).then(([{ createMoveProposalAdapter }, { createReorganizationProposalAdapter }]) => {
+      const reorganizationAdapter = createReorganizationProposalAdapter({
+        buildProposal, enabled: true, onToolSummary
+      });
+      return createMoveProposalAdapter({
+        buildProposal: reorganizationAdapter.build,
+        enabled: true,
+        tabSessionId,
+        onToolSummary,
+        createId: () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+      });
+    })
+    : null;
+  const workCoordinator = createWorkCoordinator({
+    workRepository,
+    buildProposal: async (input) => toolAdaptersPromise
+      ? (await toolAdaptersPromise).build(input)
+      : buildProposal(input)
+  });
   const getApiRequestConfig = () => createApiRequestConfig({
     preferences: apiPreferencesRepository.read(),
     apiKey: getApiKey()
@@ -44,6 +71,7 @@ export function createBrowserChatRuntime({
     discussionResponder,
     pendingAnswerHandler,
     workCoordinator,
+    cancelMoveWorkRef: async (workId) => toolAdaptersPromise ? (await toolAdaptersPromise).cancel(workId) : false,
     featureFlags,
     toolOrchestrator,
     authorizeRequestedOperations,

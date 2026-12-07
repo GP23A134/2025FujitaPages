@@ -99,7 +99,7 @@ export async function runScopedAgentLoop({
           ok: result?.ok !== false,
           itemIds: [...new Set(itemIds)]
         };
-        for (const key of ['totalAvailable', 'totalCount', 'nextCursor', 'parentId']) {
+        for (const key of ['totalAvailable', 'totalCount', 'nextCursor', 'parentId', 'hasMore']) {
           if (result?.[key] !== undefined) retrieval[key] = result[key];
         }
         if (result?.ok === false) {

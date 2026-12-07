@@ -37,3 +37,26 @@ test('returns proposal results with a warning when checkpoint persistence fails'
   assert.match(savedResult.persistenceWarning, /作業状態を保存できませんでした/u);
   assert.equal(updateCount, 2);
 });
+
+test('saves a cancelled move adapter run as interrupted rather than failed', async () => {
+  let savedWork;
+  const workRepository = {
+    async create(record) { savedWork = { ...record, id: 'work-cancelled' }; return savedWork; },
+    async get() { return savedWork; },
+    async update({ patch }) { savedWork = { ...savedWork, ...patch }; return true; }
+  };
+  const coordinator = createWorkCoordinator({
+    workRepository,
+    buildProposal: async () => {
+      const error = Object.assign(new Error('cancelled'), { name: 'AbortError', moveToolCancelled: true });
+      throw error;
+    }
+  });
+  await assert.rejects(coordinator.startWork({
+    conversationId: 'conversation-1', message: '移動',
+    plan: { executionBrief: { objective: '移動' }, summary: '移動', requestedOperations: [], effectiveOperations: [] },
+    workContext: { scope: { editableIds: ['a'] } }
+  }), { name: 'AbortError' });
+  assert.equal(savedWork.status, 'interrupted');
+  assert.equal(savedWork.errorCode, 'USER_CANCELLED');
+});

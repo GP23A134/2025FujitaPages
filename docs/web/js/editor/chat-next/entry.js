@@ -1,14 +1,14 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-tool-orchestration-flag-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-reorganization-adapter-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261204-selection-target-resolution-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-fixed-move-destinations-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-scoped-search-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261203-core-controls-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
-import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v3';
+import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v4';
 import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-orchestration-flag-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
@@ -401,6 +401,7 @@ function cancelRequest() {
 }
 
 async function sendMessage(message, { showUserMessage = true } = {}) {
+  errorReporter.setToolSummary(null);
   const maxInputCharacters = runtime?.apiPreferencesRepository.read().maxInputCharacters;
   const inputCharacters = countInputCharacters(message);
   if (maxInputCharacters && inputCharacters > maxInputCharacters) {
@@ -611,8 +612,44 @@ async function start() {
     pendingAnswerHandler: async ({ conversationState, message, plan, signal, onProgress }) => {
       const work = conversationState.activeWork;
       const savedScope = work?.scope;
+      const pendingInteraction = conversationState.pendingInteraction || work?.pendingInteraction || null;
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
         return { status: 'responded', message: '継続できる変更作業が見つかりません。対象を選択して依頼し直してください。' };
+      }
+      if (pendingInteraction?.id === 'move-tool-scope-limit') {
+        if (message.includes('キャンセル') || message.includes('対象を選び直す') || message.includes('範囲を選び直す')) {
+          const saved = await runtime.repositories.work.update({
+            id: conversationState.activeWorkId,
+            patch: { status: 'cancelled', pendingInteraction: null }
+          });
+          if (!saved) throw new Error('確認待ち作業を終了できませんでした。');
+          return { status: 'responded', message: '作業を終了しました。対象を選び直してから、もう一度依頼してください。' };
+        }
+        if (!message.includes('従来経路で続行')) {
+          return {
+            status: 'awaiting_user', workId: conversationState.activeWorkId,
+            pendingInteraction,
+            message: pendingInteraction.question
+          };
+        }
+      }
+      if (pendingInteraction?.id === 'move-tool-retry') {
+        if (message.includes('キャンセル')) {
+          await runtimeReference.cancelMoveWorkRef?.(conversationState.activeWorkId);
+          const saved = await runtime.repositories.work.update({
+            id: conversationState.activeWorkId,
+            patch: { status: 'cancelled', pendingInteraction: null }
+          });
+          if (!saved) throw new Error('再試行待ち作業を終了できませんでした。');
+          return { status: 'responded', message: '再試行を取り消しました。作業状態は保存されています。' };
+        }
+        if (!message.includes('同じ作業を再試行')) {
+          return {
+            status: 'awaiting_user', workId: conversationState.activeWorkId,
+            pendingInteraction,
+            message: pendingInteraction.question
+          };
+        }
       }
       const scopeSnapshot = editorContext.createSnapshot({
         message, selectedIds: savedScope.editableIds,
@@ -625,6 +662,13 @@ async function start() {
       });
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
+        if (pendingInteraction?.id === 'move-tool-retry') {
+          await runtimeReference.cancelMoveWorkRef?.(conversationState.activeWorkId);
+          await runtime.repositories.work.update({
+            id: conversationState.activeWorkId,
+            patch: { status: 'stale', pendingInteraction: null }
+          });
+        }
         return { status: 'stale', message: '作業中に編集データが変わったため、確認回答を反映できません。最新状態で依頼し直してください。' };
       }
       const requestsAnotherDestination = /(?:別|ほか|他)の既存クラスを移動先にしたい/u.test(message);
@@ -678,6 +722,7 @@ async function start() {
       });
     },
     buildProposal: (input) => capabilities.buildProposal(input),
+    onToolSummary: (summary) => errorReporter.setToolSummary(summary),
     authorizeRequestedOperations: async ({ conversationState, requestedOperations, plan, uiSnapshot }) => {
       let scopeSnapshot = uiSnapshot?.scopeSnapshot || null;
       const savedScope = conversationState.activeWork?.scope;
