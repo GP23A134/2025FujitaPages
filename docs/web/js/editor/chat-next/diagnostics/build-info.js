@@ -9,4 +9,4 @@ try {
 }
 
 // This identifies the deployed cache-busting release key; it is not a commit hash.
-export const CHAT_BUILD_ID = releaseId;
+export const CHAT_RELEASE_KEY = releaseId;

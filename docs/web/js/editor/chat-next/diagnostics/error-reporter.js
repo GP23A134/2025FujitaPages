@@ -1,4 +1,4 @@
-import { CHAT_BUILD_ID } from './build-info.js?v=20261207-diagnostics-v1';
+import { CHAT_RELEASE_KEY } from './build-info.js?v=20261207-diagnostics-v2';
 
 const SAFE_ROUTES = Object.freeze({
   'AIチャット 送信': 'send',
@@ -19,7 +19,7 @@ export function createErrorReporter({
   messageElement,
   closeButton,
   copyButton,
-  buildId = CHAT_BUILD_ID,
+  releaseKey = CHAT_RELEASE_KEY,
   clipboard = globalThis.navigator?.clipboard,
   consoleImpl = console
 }) {
@@ -35,7 +35,7 @@ export function createErrorReporter({
     if (error?.name === 'AbortError') return false;
     const message = getErrorMessage(error);
     latestDiagnostic = Object.freeze({
-      buildId,
+      releaseKey,
       route: SAFE_ROUTES[context] || 'other',
       failed: true,
       occurredAt: new Date().toISOString()
