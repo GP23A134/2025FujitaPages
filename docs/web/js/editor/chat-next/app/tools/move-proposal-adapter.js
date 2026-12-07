@@ -1,7 +1,7 @@
 import {
   createMoveToolWorkRefRegistry,
   validateMoveToolInvocation
-} from './move-proposal-contract.js?v=20261207-move-proposal-contract-v5';
+} from './move-proposal-contract.js?v=20261207-move-proposal-contract-v6';
 
 function getFingerprint(work, workContext) {
   return workContext?.scopeSnapshot?.fingerprint
@@ -92,17 +92,6 @@ function retryPrompt(workRef, targetCount, retriesRemaining) {
     if (!isPureMove(work, input, enabled)) return buildProposal(input);
 
     const targetCount = workContext?.scopeSnapshot?.editableIds?.length ?? work?.scope?.editableIds?.length;
-    const choseLegacy = typeof input?.message === 'string' && input.message.includes('従来経路で続行');
-    if (targetCount > 20 && !choseLegacy) {
-      const pendingInteraction = {
-        id: 'move-tool-scope-limit',
-        question: '対象が20件を超えています。従来経路で続行するか、いったん終了して対象を選び直してください。',
-        options: ['従来経路で続行', 'キャンセルして範囲を選び直す']
-      };
-      return { status: 'awaiting_user', pendingInteraction, message: pendingInteraction.question };
-    }
-    if (targetCount > 20) return buildProposal(input);
-
     const fingerprint = getFingerprint(work, workContext);
     const retrying = work?.pendingInteraction?.id === 'move-tool-retry';
     let workRef = workRefs.get(work.id);

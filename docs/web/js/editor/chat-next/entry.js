@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-tool-orchestrator-v3';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261207-unlimited-move-targets-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
@@ -617,40 +617,6 @@ async function start() {
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
         return { status: 'responded', message: '継続できる変更作業が見つかりません。対象を選択して依頼し直してください。' };
       }
-      if (pendingInteraction?.id === 'reorganization-preflight') {
-        if (message.includes('キャンセル')) {
-          const saved = await runtime.repositories.work.update({
-            id: conversationState.activeWorkId,
-            patch: { status: 'cancelled', pendingInteraction: null }
-          });
-          if (!saved) throw new Error('再編の確認待ち作業を終了できませんでした。');
-          return { status: 'responded', message: '再編をキャンセルしました。データは変更していません。' };
-        }
-        if (!message.includes('再編を実行する')) {
-          return {
-            status: 'awaiting_user', workId: conversationState.activeWorkId,
-            pendingInteraction,
-            message: pendingInteraction.question
-          };
-        }
-      }
-      if (pendingInteraction?.id === 'move-tool-scope-limit') {
-        if (message.includes('キャンセル') || message.includes('対象を選び直す') || message.includes('範囲を選び直す')) {
-          const saved = await runtime.repositories.work.update({
-            id: conversationState.activeWorkId,
-            patch: { status: 'cancelled', pendingInteraction: null }
-          });
-          if (!saved) throw new Error('確認待ち作業を終了できませんでした。');
-          return { status: 'responded', message: '作業を終了しました。対象を選び直してから、もう一度依頼してください。' };
-        }
-        if (!message.includes('従来経路で続行')) {
-          return {
-            status: 'awaiting_user', workId: conversationState.activeWorkId,
-            pendingInteraction,
-            message: pendingInteraction.question
-          };
-        }
-      }
       if (pendingInteraction?.id === 'move-tool-retry') {
         if (message.includes('キャンセル')) {
           await runtimeReference.cancelMoveWorkRef?.(conversationState.activeWorkId);
@@ -680,12 +646,6 @@ async function start() {
       });
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
-        if (pendingInteraction?.id === 'reorganization-preflight') {
-          await runtime.repositories.work.update({
-            id: conversationState.activeWorkId,
-            patch: { status: 'stale', pendingInteraction: null }
-          });
-        }
         if (pendingInteraction?.id === 'move-tool-retry') {
           await runtimeReference.cancelMoveWorkRef?.(conversationState.activeWorkId);
           await runtime.repositories.work.update({

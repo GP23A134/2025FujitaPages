@@ -54,11 +54,11 @@ export function createBrowserChatRuntime({
     createId: () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   });
   const toolAdaptersPromise = resolvedFeatureFlags.toolAdapterStage === 'small_moves'
-    ? import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v7')
+    ? import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v8')
       .then(({ createMoveProposalAdapter }) => createMoveAdapter(createMoveProposalAdapter, buildProposal))
     : resolvedFeatureFlags.toolAdapterStage === 'reorganization'
       ? Promise.all([
-        import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v7'),
+        import('./tools/move-proposal-adapter.js?v=20261207-move-proposal-adapter-v8'),
         import('./tools/reorganization-proposal-adapter.js?v=20261207-reorganization-adapter-v1')
       ]).then(([{ createMoveProposalAdapter }, { createReorganizationProposalAdapter }]) => {
         const reorganizationAdapter = createReorganizationProposalAdapter({

@@ -17,11 +17,10 @@ export const MOVE_TOOL_WORK_REF_FINALIZATION = Object.freeze({
 export const MOVE_TOOL_REASON_CODES = Object.freeze([
   'invalid_tool_arguments', 'unsupported_tool_arguments', 'purpose_invalid_or_too_long',
   'unsupported_constraint', 'execution_context_unavailable', 'invalid_work_ref',
-  'operation_not_supported', 'scope_requires_legacy_flow', 'budget_limit_reached',
+  'operation_not_supported', 'budget_limit_reached',
   'request_size_limit_reached', 'page_evaluation_failed', 'data_changed', 'result_incomplete'
 ]);
 export const MAX_MOVE_TOOL_PURPOSE_LENGTH = 240;
-export const MAX_MOVE_TOOL_TARGETS = 20;
 export const MAX_MOVE_TOOL_RESULT_BYTES = 4096;
 export const MAX_MOVE_TOOL_WORK_REF_LENGTH = 128;
 
@@ -57,9 +56,7 @@ export function validateMoveToolInvocation({ input, executionContext } = {}) {
     || requestedOperations[0] !== 'move_target_class'
     || !Array.isArray(allowedOperations) || allowedOperations.length !== 1
     || allowedOperations[0] !== 'move_target_class') return needsConfirmation('operation_not_supported');
-  if (!Number.isSafeInteger(targetCount) || targetCount < 1 || targetCount > MAX_MOVE_TOOL_TARGETS) {
-    return needsConfirmation('scope_requires_legacy_flow', ['continue_legacy', 'narrow_scope', 'cancel']);
-  }
+  if (!Number.isSafeInteger(targetCount) || targetCount < 1) return needsConfirmation('execution_context_unavailable');
 
   // purpose is for audit/display only; authorization is derived from app-owned context.
   return Object.freeze({

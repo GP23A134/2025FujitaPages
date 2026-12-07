@@ -1,7 +1,6 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
-import { TARGET_BATCH_SIZE } from '../../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -481,31 +480,6 @@ export function createHandleTurn({
       blockedOperations: Object.freeze(blockedOperations)
     });
     const workContext = await createWorkContext({ conversationState, plan: executablePlan, uiSnapshot });
-
-    const isReorganization = executablePlan.turnDisposition === 'start_work'
-      && (executablePlan.structureMode === 'design' || executablePlan.reorganizationStyle === 'rebuild_subclasses');
-    const reorganizationTargetCount = workContext?.scopeSnapshot?.editableIds?.length
-      ?? workContext?.expandedScopeSnapshot?.editableIds?.length
-      ?? workContext?.scope?.editableIds?.length
-      ?? 0;
-    if (isReorganization) {
-      const pageCount = Math.ceil(reorganizationTargetCount / TARGET_BATCH_SIZE);
-      const estimatedCalls = 1 + pageCount;
-      const pendingInteraction = {
-        id: 'reorganization-preflight',
-        question: `再編を始めます。対象は${reorganizationTargetCount}件です。これからの案作成では、構造案1回と個別判定${pageCount}ページの合計約${estimatedCalls}回のAI呼び出しを見込みます（自動再試行・構造案の見直しを除く）。続行しますか？`,
-        options: ['再編を実行する', 'キャンセル']
-      };
-      const work = await invoke(workCoordinator, 'awaitUser', {
-        conversationId,
-        plan: executablePlan,
-        workContext,
-        pendingInteraction,
-        requestedOperations,
-        effectiveOperations: uniqueEffectiveOperations
-      });
-      return { status: 'awaiting_user', pendingInteraction, workId: work.id, plan: executablePlan };
-    }
 
     if (typeof onProgress === 'function') {
       await onProgress({ type: 'interim_report', plan: executablePlan, uiSnapshot, workContext });
