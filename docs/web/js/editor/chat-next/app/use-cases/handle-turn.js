@@ -170,7 +170,7 @@ export function createHandleTurn({
     if (!revisingPendingStructure && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
-          conversationId, message, signal, uiSnapshot, onProgress,
+          conversationId, message, signal, uiSnapshot, conversationState, onProgress,
           prepareClassChanges: ({ purpose, plan: selectedPlan } = {}) => handleTurn({
             conversationId, message, signal, uiSnapshot, onProgress,
             toolSelectedPlan: selectedPlan || null,

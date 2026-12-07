@@ -106,7 +106,6 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
   for (const item of allItems) {
     const sourceOperations = item.operations || [];
     const canonicalByTemporaryId = canonicalByItem.get(item) || new Map();
-    const additions = sourceOperations.filter((operation) => operation.type === 'addClass');
     const moves = sourceOperations.filter((operation) => operation.type === 'moveClass').map((operation) => ({
       ...operation,
       destinationId: canonicalByTemporaryId.get(operation.destinationId) || operation.destinationId
@@ -132,22 +131,31 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
       }
       bucket.sourceProposalIds.push(item.proposal?.id);
     }
-    for (const addition of additions) {
-      const canonicalId = canonicalByTemporaryId.get(addition.temporaryId);
-      const bucket = getBucket(`destination:${canonicalId}`, item);
-      bucket.addition = additionByCanonicalId.get(canonicalId);
-    }
   }
 
   const proposals = [];
   const groupBySource = new Map();
   for (const [key, bucket] of buckets) {
-    const operations = bucket.addition ? [bucket.addition, ...bucket.operations] : bucket.operations;
-    const maxMoves = bucket.addition ? 99 : 100;
     const destinationId = key.startsWith('destination:') ? key.slice('destination:'.length) : null;
+    const additionChain = [];
+    const visitedAdditions = new Set();
+    let parentId = destinationId;
+    while (parentId && additionByCanonicalId.has(parentId)) {
+      if (visitedAdditions.has(parentId)) throw new Error('再編構造案の親子関係に循環があります。');
+      visitedAdditions.add(parentId);
+      const addition = additionByCanonicalId.get(parentId);
+      additionChain.push(addition);
+      parentId = addition.parentId || '';
+    }
+    additionChain.reverse();
+    const maxMoves = 100 - additionChain.length;
+    if (maxMoves < 1) throw new Error('再編の入れ子が深すぎて、親子構造と移動を一つの変更案にまとめられません。');
     const destination = destinationId ? editor.getState().classes.find((item) => item.id === destinationId) : null;
-    for (let offset = 0; offset < operations.length; offset += maxMoves) {
-      const part = operations.slice(offset, offset + maxMoves);
+    for (let offset = 0; offset < bucket.operations.length; offset += maxMoves) {
+      const part = [
+        ...(offset === 0 ? additionChain : []),
+        ...bucket.operations.slice(offset, offset + maxMoves)
+      ];
       const partNumber = Math.floor(offset / maxMoves) + 1;
       const id = `page_reorg_${proposals.length + 1}`;
       const moveIds = part.filter((operation) => operation.type === 'moveClass').map((operation) => operation.classId);
@@ -166,10 +174,10 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
         proposal: {
           ...bucket.base.proposal,
           id,
-          title: bucket.addition
-            ? `新設「${bucket.addition.label}」への移動${partNumber > 1 ? ` ${partNumber}` : ''}`
+          title: additionChain.length
+            ? `新設「${additionChain.at(-1).label}」への移動${partNumber > 1 ? ` ${partNumber}` : ''}`
             : destination ? `移動案（${destination.label}）${partNumber > 1 ? ` ${partNumber}` : ''}` : bucket.base.proposal?.title,
-          summary: bucket.addition
+          summary: additionChain.length
             ? `新設構造と移動を ${part.filter((operation) => operation.type === 'moveClass').length}件まとめます。`
             : `移動操作 ${part.filter((operation) => operation.type === 'moveClass').length}件`,
           operations: part,

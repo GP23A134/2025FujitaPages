@@ -1,16 +1,16 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261207-branch-evaluation-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-structure-iteration-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-nested-middle-structure-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261204-no-change-evaluation-v1';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
-import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-shared-batch-size-v1';
+import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-nested-middle-structure-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261207-safe-partial-operations-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-middle-dot-guideline-v1';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-nested-middle-structure-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -25,10 +25,11 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
       type: 'object', additionalProperties: false,
       properties: {
         k: { type: 'string', enum: ['existing_middle', 'new_middle'] },
-        c: { type: ['string', 'null'] },
-        n: { type: 'string', maxLength: 80 }, p: { type: ['string', 'null'] }, r: { type: 'string', maxLength: 80 }
+        c: { type: ['string', 'null'] }, i: { type: ['string', 'null'], maxLength: 40 },
+        n: { type: 'string', maxLength: 80 }, p: { type: ['string', 'null'] },
+        q: { type: ['string', 'null'], maxLength: 40 }, r: { type: 'string', maxLength: 80 }
       },
-      required: ['k', 'c', 'n', 'p', 'r']
+      required: ['k', 'c', 'i', 'n', 'p', 'q', 'r']
     } }
   },
   required: ['categories']
@@ -74,7 +75,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスだけを判定してください。入力は目的、targets=[ID,名称,階層,現在の親ID]、categories=[種別,既存ID,仮ID,名称,親ID,分類基準]、旧中間クラスID、許可操作です。移動先はcategories内だけから選びます。targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動はoperationsに["m",対象ID,移動先ID]を出し、現状維持はtargetReviews.unchangedIds、保留はtargetReviews.holdsに[対象ID,短い理由]を出します。旧中間クラス自体は保留にし、その配下の対象を現状維持にしません。新設カテゴリへ移動する場合はcategoriesにある仮ID・名称・親IDを使い、必要な追加操作["a","middle",仮ID,名称,親ID]を同じ提案に含めます。異なる移動先を一つの提案に混ぜません。構造の共通不足がない場合はstructureAssessmentをfalse・空理由・空配列にし、共通不足がある場合だけ再評価対象を示します。回答は指定JSONスキーマに従い、文章は最小限にします。messageは短く、提案のtitle・summary・reasonも短くし、同じ説明を繰り返しません。uncertaintiesとquestionsは本当に必要な場合だけ使い、alternativeGroupsは実際に代替案がある場合だけ返します。`;
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスだけを判定してください。入力は目的、targets=[ID,名称,階層,現在の親ID]、categories=[種別,既存ID,仮ID,名称,親ID,分類基準]、旧中間クラスID、許可操作です。categoriesは中間クラスの親子を含む入れ子構造です。移動先はcategories内だけから選びます。targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動はoperationsに["m",対象ID,移動先ID]を出し、現状維持はtargetReviews.unchangedIds、保留はtargetReviews.holdsに[対象ID,短い理由]を出します。旧中間クラス自体は保留にし、その配下の対象を現状維持にしません。新設カテゴリへ移動する場合はそのカテゴリと既存クラスに接続されていない全ての新設親カテゴリについて、categoriesにある仮ID・名称・親IDを使い、親から子の順で["a","middle",仮ID,名称,親ID]を同じ提案に含めます。親が新設カテゴリなら、その親の仮IDを指定します。移動操作は最も具体的な適切な分類先へ向けます。異なる移動先を一つの提案に混ぜません。構造の共通不足がない場合はstructureAssessmentをfalse・空理由・空配列にし、共通不足がある場合だけ再評価対象を示します。回答は指定JSONスキーマに従い、文章は最小限にします。messageは短く、提案のtitle・summary・reasonも短くし、同じ説明を繰り返しません。uncertaintiesとquestionsは本当に必要な場合だけ使い、alternativeGroupsは実際に代替案がある場合だけ返します。`;
 
 function requireText(response) {
   const text = extractText(response);
@@ -149,6 +150,56 @@ function localizeReferences(response, context) {
     console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', { count: omittedReviewCount });
   }
   return value;
+}
+
+function completePlannedReorganizationAdditions(response, structurePlan) {
+  if (!structurePlan || !Array.isArray(response?.proposals) || !Array.isArray(structurePlan.additions)) return response;
+  const planned = new Map(structurePlan.additions
+    .filter((item) => item?.classType === 'middle' && item.temporaryId && item.parentId)
+    .map((item) => [item.temporaryId, item]));
+  if (!planned.size) return response;
+  return {
+    ...response,
+    proposals: response.proposals.map((proposal) => {
+      const operations = (Array.isArray(proposal?.operations) ? proposal.operations : []).map((operation) => {
+        const ref = operation?.newParent;
+        if (ref?.kind !== 'existing_class' || !planned.has(ref.classId)) return operation;
+        return {
+          ...operation,
+          newParent: { kind: 'temporary_class', classId: null, tempId: ref.classId }
+        };
+      });
+      const destinations = new Set(operations
+        .filter((operation) => operation?.type?.startsWith('move_'))
+        .map((operation) => operation.newParent?.kind === 'temporary_class' ? operation.newParent.tempId : null)
+        .filter(Boolean));
+      if (destinations.size !== 1) return proposal;
+      const chain = [];
+      const seen = new Set();
+      let currentId = destinations.values().next().value;
+      while (planned.has(currentId) && !seen.has(currentId)) {
+        seen.add(currentId);
+        const addition = planned.get(currentId);
+        chain.push(addition);
+        currentId = addition.parentId;
+      }
+      if (!chain.length || seen.has(currentId)) return proposal;
+      chain.reverse();
+      const existingById = new Map(operations
+        .filter((operation) => operation?.type === 'add_middle_class' && operation.tempId)
+        .map((operation) => [operation.tempId, operation]));
+      const chainIds = new Set(chain.map((item) => item.temporaryId));
+      const chainOperations = chain.map((addition) => existingById.get(addition.temporaryId) || {
+        type: 'add_middle_class', target: null,
+        newParent: planned.has(addition.parentId)
+          ? { kind: 'temporary_class', classId: null, tempId: addition.parentId }
+          : { kind: 'existing_class', classId: addition.parentId, tempId: null },
+        tempId: addition.temporaryId, label: addition.label
+      });
+      const remaining = operations.filter((operation) => !chainIds.has(operation?.tempId));
+      return { ...proposal, operations: [...chainOperations, ...remaining] };
+    })
+  };
 }
 
 function createAgentSnapshot(editorContext, scopeSnapshot, expandedScopeSnapshot) {
@@ -241,7 +292,8 @@ function reorganizationStructureSummary(snapshot, { maxExamples = 500, maxGroups
 
 function presentStructurePlanForSnapshot(plan, snapshot) {
   if (!plan || !snapshot) return plan;
-  const opaque = (id) => snapshot.opaqueIdByLocalId?.get(id) || null;
+  const temporaryIds = new Set((plan.additions || []).map((item) => item.temporaryId));
+  const opaque = (id) => snapshot.opaqueIdByLocalId?.get(id) || (temporaryIds.has(id) ? id : null);
   return {
     categories: (plan.categories || []).map((item) => [
       item.kind,
@@ -342,7 +394,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const fixedStructureInstructions = workContext.reorganizationStructurePlan
       ? structureMode === 'existing'
           ? `通常移動の候補固定段階です。fixedReorganizationStructure.categoriesは[kind,classId,tempId,label,parentId,criteria]の配列です。移動先は既存候補だけにし、既存構造を変える追加・改名・削除は提案しません。各対象をmove・unchanged・holdに判定し、候補外のIDや名称を作らないでください。holdsにだけ短い理由を付けます。`
-        : `再編の移動判定段階です。categoriesは[kind,classId,tempId,label,parentId,criteria]の配列で、全体構造案は確定済みです。移動先はこの一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。existing_middleは選択対象とは別の上位クラス配下にある場合だけ使えます。別の追加・改名・削除や、一覧にない移動先は提案しません。excludedOldMiddleIdsは移動先に使わず、旧中間クラス自体はholdにします。旧中間クラス配下の対象を上位クラス直下へ移さず、候補がなければholdにします。holdsにだけ短い理由を付けます。`
+        : `再編の移動判定段階です。categoriesは[kind,classId,tempId,label,parentId,criteria]の配列で、入れ子の中間クラス構造案は確定済みです。移動先はこの一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。新設移動先に新設親がある場合は親から子の順に、移動先までの新設カテゴリをすべて追加します。existing_middleは選択対象とは別の上位クラス配下にある場合だけ使えます。別の追加・改名・削除や、一覧にない移動先は提案しません。excludedOldMiddleIdsは移動先に使わず、旧中間クラス自体はholdにします。旧中間クラス配下の対象を上位クラス直下へ移さず、候補がなければholdにします。holdsにだけ短い理由を付けます。`
       : null;
     const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。UIでは構造提案を先に表示し、移動提案はその構造提案に依存する状態で続けます。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
@@ -469,7 +521,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
             && !raw.proposals?.some((proposal) => proposal.questions?.length);
           const expanded = expandCompactProposalOperations(raw, snapshot, plan.effectiveOperations);
-          const validated = validateProposalResponse(localizeReferences(expanded, snapshot), {
+          const completedStructure = completePlannedReorganizationAdditions(expanded, workContext.reorganizationStructurePlan);
+          const validated = validateProposalResponse(localizeReferences(completedStructure, snapshot), {
             editor: editorContext.editor,
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,
@@ -732,7 +785,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const references = (fullSnapshot?.referenceIds || []).filter((id) => !targetIdSet.has(id))
         .sort((left, right) => String(left).localeCompare(String(right)));
       const scopeSignature = JSON.stringify({
-        version: 'fixed-structure-paged-reorganization-v5', structureMode,
+        version: 'fixed-structure-paged-reorganization-v6', structureMode,
         sourceFingerprint: fullSnapshot?.fingerprint || '',
         targetIds: orderedTargetIds,
         referenceIds: references,
@@ -747,8 +800,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
       const reviseStructure = work.pendingInteraction?.id === 'reorganization-structure-approval'
         && savedPages?.structureApproval !== 'approved' && !approvesStructure && !cancelsStructure;
-      const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v5' });
-      const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v5'
+      const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v6' });
+      const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v6'
         && savedStructure?.sourceFingerprint === fullSnapshot?.fingerprint
         && savedStructure?.structureSignature === structureSignature
         && Array.isArray(savedStructure.categories)
@@ -757,7 +810,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       let fixedStructurePlan = canReuseStructure ? savedStructure : null;
       const canResume = savedPages?.sourceFingerprint === fullSnapshot?.fingerprint
         && savedPages?.scopeSignature === scopeSignature
-        && savedPages?.version === 'fixed-structure-paged-reorganization-v5'
+        && savedPages?.version === 'fixed-structure-paged-reorganization-v6'
         && canReuseStructure
         && savedPages?.pageSize === pageSize
         && Array.isArray(savedPages.pages)
@@ -786,19 +839,30 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             currentId = parentByChild.get(currentId);
           }
         }
+        const topAncestorForId = (classId) => {
+          let currentId = classId;
+          const visited = new Set();
+          while (currentId && !visited.has(currentId)) {
+            visited.add(currentId);
+            if (classById.get(currentId)?.type === 'top') return currentId;
+            currentId = parentByChild.get(currentId);
+          }
+          return null;
+        };
         await onProgress?.({ type: 'reorganization_structure' });
         const config = getApiRequestConfig();
         const scopeClasses = fullSnapshot.context?.classes || [];
-        const eligibleParents = scopeClasses
-          .filter((item) => item.type === 'top')
-          .map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, access: item.access }));
         const eligibleDestinations = fullSnapshot.context?.referenceHierarchy === true
           ? scopeClasses.filter((item) => item.type === 'middle'
             && item.parentId
             && !excludedOldMiddleIds.has(fullSnapshot.localIdByOpaqueId.get(item.id))
-            && !sourceTopIds.has(fullSnapshot.localIdByOpaqueId.get(item.parentId)))
+            && !sourceTopIds.has(topAncestorForId(fullSnapshot.localIdByOpaqueId.get(item.id))))
             .map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, parentId: item.parentId }))
           : [];
+        const eligibleParents = [
+          ...scopeClasses.filter((item) => item.type === 'top'),
+          ...eligibleDestinations
+        ].map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, access: item.access }));
         const sourceTopClasses = [...sourceTopIds].map((id) => ({
           id: fullSnapshot.opaqueIdByLocalId.get(id), label: classById.get(id)?.label || ''
         })).filter((item) => item.id);
@@ -810,8 +874,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ? (savedStructure?.categories || []).map((item) => ({
             kind: item.kind,
             classId: item.kind === 'existing_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.classId) || null : null,
+            key: item.kind === 'new_middle' ? item.tempId?.replace(/^reorg-middle-/u, '') || null : null,
             label: item.label,
-            parentId: item.kind === 'new_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
+            parentId: item.kind === 'new_middle' && !String(item.parentId || '').startsWith('reorg-middle-')
+              ? fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
+            parentKey: item.kind === 'new_middle' && String(item.parentId || '').startsWith('reorg-middle-')
+              ? item.parentId.replace(/^reorg-middle-/u, '') : null,
             criteria: item.criteria
           }))
           : null;
@@ -891,15 +959,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const categorySignatures = new Set();
         const temporaryClassIds = new Set();
         const categories = [];
+        const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
         const destinationByOpaqueId = new Map(eligibleDestinations.map((item) => [item.id, item]));
         for (const [categoryIndex, rawItem] of (rawPlan.categories || []).entries()) {
           const item = {
             id: `category-${categoryIndex + 1}`,
             kind: rawItem?.k,
             classId: rawItem?.c,
-            tempId: rawItem?.k === 'new_middle' ? `reorg-middle-${categoryIndex + 1}` : null,
+            key: rawItem?.i,
+            tempId: rawItem?.k === 'new_middle' ? `reorg-middle-${rawItem?.i || ''}` : null,
             label: rawItem?.n,
             parentId: rawItem?.p,
+            parentKey: rawItem?.q,
             criteria: rawItem?.r
           };
           if (!item || categoryIds.has(item.id) || !['existing_middle', 'new_middle'].includes(item.kind)
@@ -909,23 +980,31 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           categoryIds.add(item.id);
           let category;
           if (item.kind === 'new_middle') {
-            const parentId = fullSnapshot.localIdByOpaqueId.get(item.parentId);
-            const categorySignature = JSON.stringify([item.kind, item.label.normalize('NFKC').trim().toLocaleLowerCase(), item.parentId]);
-            if (item.classId !== null || !item.tempId || item.tempId.startsWith('@') || temporaryClassIds.has(item.tempId) || !parentId
-              || !eligibleParents.some((parent) => parent.id === item.parentId)) {
+            const parentClassId = item.parentKey
+              ? (temporaryClassIds.has(`reorg-middle-${item.parentKey}`) ? `reorg-middle-${item.parentKey}` : null)
+              : fullSnapshot.localIdByOpaqueId.get(item.parentId);
+            const validKey = typeof item.key === 'string' && /^[A-Za-z0-9_-]{1,40}$/u.test(item.key);
+            const validExistingParent = !item.parentKey && eligibleParentIds.has(item.parentId);
+            const validNestedParent = typeof item.parentKey === 'string'
+              && /^[A-Za-z0-9_-]{1,40}$/u.test(item.parentKey)
+              && temporaryClassIds.has(`reorg-middle-${item.parentKey}`);
+            const categorySignature = JSON.stringify([item.kind, item.label.normalize('NFKC').trim().toLocaleLowerCase(), parentClassId]);
+            if (item.classId !== null || !validKey || !item.tempId || item.tempId.startsWith('@')
+              || temporaryClassIds.has(item.tempId) || !parentClassId || (!validExistingParent && !validNestedParent)
+              || (item.parentKey && item.parentId !== null)) {
               return { status: 'failed', message: `新設分類先「${item.label}」の親クラスが許可範囲外です。`, metrics: totalMetrics };
             }
             if (categorySignatures.has(categorySignature)) return { status: 'failed', message: `新設分類先「${item.label}」が重複しています。`, metrics: totalMetrics };
             categorySignatures.add(categorySignature);
             temporaryClassIds.add(item.tempId);
             category = { id: item.id, kind: item.kind, classId: null, tempId: item.tempId,
-              label: item.label.trim(), parentId, criteria: item.criteria.trim() };
+              label: item.label.trim(), parentId: parentClassId, criteria: item.criteria.trim() };
           } else {
             const existing = destinationByOpaqueId.get(item.classId);
             const classId = fullSnapshot.localIdByOpaqueId.get(item.classId);
             const destinationParentId = existing?.parentId ? fullSnapshot.localIdByOpaqueId.get(existing.parentId) : null;
-            if (item.tempId !== null || item.parentId !== null || !classId || !destinationParentId
-              || !existing || existing.type !== 'middle' || sourceTopIds.has(destinationParentId)) {
+            if (item.tempId !== null || item.key !== null || item.parentId !== null || item.parentKey !== null || !classId || !destinationParentId
+              || !existing || existing.type !== 'middle' || sourceTopIds.has(topAncestorForId(classId))) {
               return { status: 'failed', message: `既存分類先「${item.label}」は別の上位クラス配下の候補ではありません。`, metrics: totalMetrics };
             }
             const categorySignature = JSON.stringify([item.kind, classId]);
@@ -948,7 +1027,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           temporaryId: item.tempId, label: item.label, parentId: item.parentId, classType: 'middle', description: item.criteria
         }));
         fixedStructurePlan = {
-          version: 'fixed-reorganization-structure-v5', structureSignature,
+          version: 'fixed-reorganization-structure-v6', structureSignature,
           sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
           excludedOldMiddleIds: [...excludedOldMiddleIds].sort(),
           categories, additions
@@ -957,7 +1036,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const structureParentIds = [
         ...fixedStructurePlan.additions.map((item) => item.parentId),
         ...fixedStructurePlan.categories.filter((item) => item.kind === 'existing_middle').map((item) => item.classId)
-      ].filter(Boolean);
+        ].filter((id) => id && classes.some((item) => item.id === id));
       let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage) => {
         const checkpoint = {
@@ -968,7 +1047,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             (result.targetReviews || []).some((review) => review.targetId === id))),
           dataVersion: work.scope?.dataVersion || '',
           pagedReorganization: {
-            version: 'fixed-structure-paged-reorganization-v5', scopeSignature,
+            version: 'fixed-structure-paged-reorganization-v6', scopeSignature,
             sourceFingerprint: fullSnapshot?.fingerprint || '', pageSize, revisionCount,
             structurePlan: fixedStructurePlan, structureApproval,
             pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
@@ -990,9 +1069,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         } else {
           const classById = new Map(classes.map((item) => [item.id, item]));
           const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
+          const categoryByTempId = new Map(fixedStructurePlan.categories
+            .filter((category) => category.kind === 'new_middle').map((category) => [category.tempId, category]));
           const structureItems = fixedStructurePlan.categories.map((category) => {
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
-            const parentLabel = parentId ? classById.get(parentId)?.label : '未指定';
+            const parentLabel = parentId ? classById.get(parentId)?.label || categoryByTempId.get(parentId)?.label : '未指定';
             return {
               label: category.label,
               kind: category.kind === 'new_middle' ? '新設' : '既存',
@@ -1123,7 +1204,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return {
             status: 'failed', message: `再編ページ${failedPage.id}の評価に失敗したため、全体案を作成できません。${failedPage.error}`,
             targetReviews: partialReviews,
-            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v5', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
+            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
             metrics: totalMetrics
           };
         }
@@ -1169,7 +1250,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (pageFailure) return {
           status: 'failed', message: `構造見直し中に影響ページの評価が失敗しました。${pageFailure.error?.message || ''}`,
           targetReviews: [...pageResultMap.values()].flatMap((result) => result.targetReviews || []),
-          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v5', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } }, metrics: totalMetrics
+          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } }, metrics: totalMetrics
         };
         revisionCount += 1;
         pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
@@ -1261,7 +1342,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         blocked: combined.blocked,
         scopeRequests: combined.scopeRequests,
         structurePlan,
-        checkpoint: { stage: finalProposals.length ? 'proposal_review' : 'completed_no_changes', cursor: orderedTargetIds.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v5', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
+        checkpoint: { stage: finalProposals.length ? 'proposal_review' : 'completed_no_changes', cursor: orderedTargetIds.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
         metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
       };
     }

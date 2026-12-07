@@ -2,11 +2,11 @@ import { createOpenAIClient } from '../adapters/ai/openai-client.js?v=20261204-r
 import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore, createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from '../adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261203-session-persistence-v1';
-import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-indexeddb-work-checkpoints-v1';
+import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261207-nested-middle-structure-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261203-structure-mode-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261207-move-retry-v1';
-import { createChatApplication } from './bootstrap.js?v=20261207-pending-structure-answer-v1';
+import { createChatApplication } from './bootstrap.js?v=20261207-prior-proposal-context-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
@@ -38,7 +38,7 @@ export function createBrowserChatRuntime({
   const client = createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage });
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261207-selected-class-identity-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261207-prior-proposal-context-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;

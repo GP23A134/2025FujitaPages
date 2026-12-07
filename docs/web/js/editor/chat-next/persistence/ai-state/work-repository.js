@@ -121,6 +121,35 @@ function normalizePagedReorganization(value) {
     sourceFingerprint: safeText(value.sourceFingerprint, 500000),
     pageSize: Number.isSafeInteger(value.pageSize) ? Math.max(1, Math.min(value.pageSize, 1000)) : 100,
     revisionCount: Number.isSafeInteger(value.revisionCount) ? Math.max(0, Math.min(value.revisionCount, 2)) : 0,
+    structureApproval: value.structureApproval === 'approved' ? 'approved' : 'pending',
+    structurePlan: value.structurePlan && typeof value.structurePlan === 'object' ? {
+      version: safeText(value.structurePlan.version, 80),
+      structureSignature: safeText(value.structurePlan.structureSignature, 500000),
+      sourceFingerprint: safeText(value.structurePlan.sourceFingerprint, 500000),
+      targetIds: safeIds(value.structurePlan.targetIds),
+      excludedOldMiddleIds: safeIds(value.structurePlan.excludedOldMiddleIds),
+      categories: Array.isArray(value.structurePlan.categories) ? value.structurePlan.categories.slice(0, 100).flatMap((item) => {
+        if (!item || !['existing_middle', 'new_middle'].includes(item.kind)) return [];
+        const id = safeText(item.id, 256);
+        const label = safeText(item.label, 160);
+        const criteria = safeText(item.criteria, 500);
+        if (!id || !label || !criteria) return [];
+        return [{
+          id, kind: item.kind,
+          classId: item.kind === 'existing_middle' ? safeText(item.classId, 256) || null : null,
+          tempId: item.kind === 'new_middle' ? safeText(item.tempId, 256) || null : null,
+          label, parentId: safeText(item.parentId, 256) || null, criteria
+        }];
+      }) : [],
+      additions: Array.isArray(value.structurePlan.additions) ? value.structurePlan.additions.slice(0, 100).flatMap((item) => {
+        if (!item || item.classType !== 'middle') return [];
+        const temporaryId = safeText(item.temporaryId, 256);
+        const label = safeText(item.label, 160);
+        const parentId = safeText(item.parentId, 256);
+        if (!temporaryId || !label || !parentId) return [];
+        return [{ temporaryId, label, parentId, classType: 'middle', description: safeText(item.description, 500) }];
+      }) : []
+    } : null,
     pages
   };
 }

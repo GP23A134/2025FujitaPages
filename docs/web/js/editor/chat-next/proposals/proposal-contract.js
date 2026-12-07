@@ -116,10 +116,26 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       if (destinations.size > 1) throw new Error('異なる移動先の親クラスが含まれています。親クラスごとに提案を分けてください。');
       if (structureMode === 'design') {
         const additions = raw.operations.filter((operation) => ['add_top_class', 'add_middle_class'].includes(operation?.type));
-        if (additions.length > 1) throw new Error('追加クラスごとに提案を分けてください。');
         if (additions.length) {
-          const addedDestination = `temporary:${additions[0].tempId}`;
-          if (!moveOperations.length || destinations.size !== 1 || !destinations.has(addedDestination)) {
+          const additionsById = new Map(additions.map((operation) => [operation.tempId, operation]));
+          const destination = destinations.size === 1 ? [...destinations][0] : '';
+          const destinationId = destination.startsWith('temporary:') ? destination.slice('temporary:'.length) : '';
+          const chain = new Set();
+          let parentId = destinationId;
+          while (parentId && additionsById.has(parentId)) {
+            if (chain.has(parentId)) throw new Error('新設クラスの親子関係に循環があります。');
+            chain.add(parentId);
+            const parentOperation = additionsById.get(parentId);
+            parentId = parentOperation.newParent?.kind === 'temporary_class'
+              ? parentOperation.newParent.tempId : '';
+          }
+          if (!moveOperations.length || destinations.size !== 1 || chain.size !== additions.length
+            || [...chain].some((id) => {
+              const operationIndex = raw.operations.indexOf(additionsById.get(id));
+              const parent = additionsById.get(id)?.newParent;
+              return parent?.kind === 'temporary_class'
+                && raw.operations.indexOf(additionsById.get(parent.tempId)) >= operationIndex;
+            })) {
             throw new Error('追加クラスと、その配下へ移す操作を同じ提案に含めてください。');
           }
         }
