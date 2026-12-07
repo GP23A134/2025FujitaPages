@@ -6,7 +6,7 @@ export const MOVE_TOOL_NEXT_ACTIONS = Object.freeze([
   'preview', 'answer_question', 'ask_legacy_or_cancel', 'continue_after_confirmation',
   'retry_page', 'continue_legacy', 'refresh_data', 'none'
 ]);
-export const MOVE_TOOL_CONFIRMATION_CHOICES = Object.freeze(['continue_legacy', 'cancel']);
+export const MOVE_TOOL_CONFIRMATION_CHOICES = Object.freeze(['continue_legacy', 'narrow_scope', 'cancel']);
 export const MOVE_TOOL_REASON_CODES = Object.freeze([
   'invalid_tool_arguments', 'unsupported_tool_arguments', 'purpose_invalid_or_too_long',
   'unsupported_constraint', 'execution_context_unavailable', 'invalid_work_ref',
@@ -22,10 +22,10 @@ const encoder = new TextEncoder();
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
 
-function needsConfirmation(reasonCode) {
+function needsConfirmation(reasonCode, choices = ['continue_legacy', 'cancel']) {
   return Object.freeze({
     status: 'confirmation_required', reasonCode, nextAction: 'ask_legacy_or_cancel',
-    choices: MOVE_TOOL_CONFIRMATION_CHOICES
+    choices: Object.freeze(choices)
   });
 }
 
@@ -51,7 +51,7 @@ export function validateMoveToolInvocation({ input, executionContext } = {}) {
     || !Array.isArray(allowedOperations) || allowedOperations.length !== 1
     || allowedOperations[0] !== 'move_target_class') return needsConfirmation('operation_not_supported');
   if (!Number.isSafeInteger(targetCount) || targetCount < 1 || targetCount > MAX_MOVE_TOOL_TARGETS) {
-    return needsConfirmation('scope_requires_legacy_flow');
+    return needsConfirmation('scope_requires_legacy_flow', ['continue_legacy', 'narrow_scope', 'cancel']);
   }
 
   // purpose is for audit/display only; authorization is derived from app-owned context.
@@ -88,11 +88,11 @@ export function createMoveToolWorkRefRegistry({ tabSessionId, createId, now = ()
     if (workRef.length > MAX_MOVE_TOOL_WORK_REF_LENGTH || records.has(workRef)) {
       throw new Error('作業参照IDが無効または重複しています。');
     }
-    records.set(workRef, Object.freeze({ tabSessionId, conversationId, workId, dataFingerprint, expiresAt: now() + ttlMs }));
+    records.set(workRef, { tabSessionId, conversationId, workId, dataFingerprint, expiresAt: now() + ttlMs, inProgress: false });
     return workRef;
   }
 
-  function consume(workRef, expected = {}) {
+  function begin(workRef, expected = {}) {
     const record = records.get(workRef);
     if (!record) return Object.freeze({ valid: false, reason: 'unknown_or_reused' });
     if (record.expiresAt <= now()) {
@@ -103,13 +103,28 @@ export function createMoveToolWorkRefRegistry({ tabSessionId, createId, now = ()
       || record.workId !== expected.workId || record.dataFingerprint !== expected.dataFingerprint) {
       return Object.freeze({ valid: false, reason: 'scope_mismatch' });
     }
-    records.delete(workRef);
-    return Object.freeze({ valid: true, context: Object.freeze({
-      conversationId: record.conversationId, workId: record.workId, dataFingerprint: record.dataFingerprint
-    }) });
+    if (record.inProgress) return Object.freeze({ valid: false, reason: 'already_in_progress' });
+    record.inProgress = true;
+    let finalized = false;
+    return Object.freeze({
+      valid: true,
+      context: Object.freeze({
+        conversationId: record.conversationId, workId: record.workId, dataFingerprint: record.dataFingerprint
+      }),
+      finish(status) {
+        if (finalized) return false;
+        finalized = true;
+        if (['completed', 'confirmation_required', 'budget_exceeded', 'stale'].includes(status)) {
+          records.delete(workRef);
+        } else {
+          record.inProgress = false;
+        }
+        return true;
+      }
+    });
   }
 
-  return Object.freeze({ issue, consume });
+  return Object.freeze({ issue, begin });
 }
 
 export function validateMoveToolResult(result) {
