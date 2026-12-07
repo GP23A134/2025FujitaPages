@@ -58,6 +58,41 @@ function applyPlanTargetTypes(uiSnapshot, plan) {
   };
 }
 
+function createToolSelectedPlan(message, selection) {
+  if (!selection || !['existing', 'design'].includes(selection.structureMode)) return null;
+  const operations = Array.isArray(selection.changeOperations) ? selection.changeOperations : [];
+  if (!operations.length) return null;
+  const questions = Array.isArray(selection.questions) ? selection.questions : [];
+  const unsupportedParts = Array.isArray(selection.unsupportedParts) ? selection.unsupportedParts : [];
+  const moving = operations.some((operation) => ['move_target_class', 'move_middle_class', 'move_top_class'].includes(operation));
+  return {
+    turnDisposition: 'start_work',
+    status: questions.length ? 'needs_clarification' : unsupportedParts.length ? 'partially_supported' : 'ready',
+    taskType: 'change',
+    structureMode: selection.structureMode,
+    reorganizationStyle: selection.structureMode === 'design' ? 'rebuild_subclasses' : 'targeted_adjustment',
+    targetTypes: selection.targetTypes,
+    summary: '選択範囲の変更案を作成する',
+    reply: '依頼内容を確認し、変更案を作成します。',
+    executionBrief: {
+      objective: String(message || '').trim().slice(0, 1000) || '選択範囲のクラスを整理する',
+      successCriteria: ['アプリケーションが許可した範囲と操作だけを提案する'],
+      expectedResult: '確認画面で確認できる変更案'
+    },
+    steps: [],
+    dataNeeds: {
+      hierarchyIndex: true,
+      selectedClassDetails: true,
+      parentContext: moving || selection.structureMode === 'design' ? 'ancestor_chain' : 'none',
+      instanceContext: 'none'
+    },
+    scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false },
+    changeOperations: operations,
+    questions,
+    unsupportedParts
+  };
+}
+
 function explicitlyRequestsOperation(message, operation) {
   const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   const patterns = operation.startsWith('delete_')
@@ -125,7 +160,7 @@ export function createHandleTurn({
     throw new TypeError('計画作成と会話状態取得の依存が必要です。');
   }
 
-  return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null, skipToolOrchestration = false }) {
+  return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null, skipToolOrchestration = false, toolSelectedPlan = null }) {
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
@@ -133,8 +168,9 @@ export function createHandleTurn({
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
           conversationId, message, signal, uiSnapshot, onProgress,
-          prepareClassChanges: () => handleTurn({
+          prepareClassChanges: ({ purpose, plan: selectedPlan } = {}) => handleTurn({
             conversationId, message, signal, uiSnapshot, onProgress,
+            toolSelectedPlan: selectedPlan || null,
             skipToolOrchestration: true
           })
         });
@@ -151,7 +187,10 @@ export function createHandleTurn({
     }
 
     const conversationState = await getConversationState({ conversationId });
-    const receivedPlan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const selectedPlan = !conversationState.activeWork && !conversationState.pendingInteraction
+      ? createToolSelectedPlan(message, toolSelectedPlan)
+      : null;
+    const receivedPlan = selectedPlan || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
     const pendingQuestion = String(conversationState.pendingInteraction?.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
     const normalizedMessage = message.normalize('NFKC').replace(/\s+/gu, ' ').trim();
     const quotesPendingQuestion = pendingQuestion.length > 0 && normalizedMessage.includes(pendingQuestion);
