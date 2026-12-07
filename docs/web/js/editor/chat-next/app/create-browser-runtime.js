@@ -38,7 +38,7 @@ export function createBrowserChatRuntime({
   const client = createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage });
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261207-tool-orchestrator-v4').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261207-selected-class-identity-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;

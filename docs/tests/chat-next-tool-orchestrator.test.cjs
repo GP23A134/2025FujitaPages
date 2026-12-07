@@ -72,6 +72,40 @@ test('AI can search the authorized snapshot and execute the app-owned change wor
   assert.equal(JSON.stringify(result).includes('災害リスク'), false);
 });
 
+test('planner receives the selected parent descendant count to infer a subclass reorganization', async () => {
+  let requestInput;
+  let preparedPlan;
+  const orchestrator = createToolOrchestrator({
+    client: { request: async ({ input }) => {
+      requestInput = input;
+      return { output: [{
+        type: 'function_call', name: 'prepare_class_changes',
+        arguments: JSON.stringify({
+          purpose: '選択した親のサブクラスを再編', structureMode: 'design', targetTypes: ['middle', 'class'],
+          changeOperations: ['mm', 'mc'], questions: [], unsupportedParts: []
+        })
+      }] };
+    } },
+    getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
+    searchClasses: async () => ({ ok: true })
+  });
+  const result = await orchestrator.handleTurn({
+    message: '対策のサブクラスを再編して',
+    uiSnapshot: { scopeSnapshot: { editableIds: ['top-1'], context: { classes: [
+      { id: 'C1', label: '対策', type: 'top', access: 'editable', descendantTargetCount: 42 }
+    ] } } },
+    prepareClassChanges: async ({ plan }) => { preparedPlan = plan; return { status: 'proposal_review' }; }
+  });
+
+  const selectedContext = JSON.parse(requestInput[1].content);
+  assert.deepEqual(selectedContext.selectedClasses, [{ id: 'C1', label: '対策', type: 'top', descendantTargetCount: 42 }]);
+  assert.equal(selectedContext.availableClasses[0].descendantTargetCount, 42);
+  assert.match(requestInput[0].content, /descendantTargetCount[\s\S]*?サブクラス/u);
+  assert.equal(result.route, 'handled');
+  assert.equal(preparedPlan.structureMode, 'design');
+  assert.deepEqual(preparedPlan.targetTypes, ['middle', 'class']);
+});
+
 test('invalid model tool calls fall back to the legacy route and record only safe tool names', async () => {
   let summary;
   const orchestrator = createToolOrchestrator({

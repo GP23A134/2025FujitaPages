@@ -30,6 +30,7 @@ const plannerPrompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/cha
 const runtimeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/create-browser-runtime.js'), 'utf8');
 const entrySource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
 const aiCapabilitiesSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
+const discussionPromptSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/discussion/discussion-prompt.js'), 'utf8');
 const readmeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/README.md'), 'utf8');
 
 test('tool orchestration is disabled by default and accepts only an explicit test override', () => {
@@ -94,6 +95,10 @@ test('AI discussion and proposal loops receive the scoped search tool contract',
   assert.match(aiCapabilitiesSource, /const scopedTools = createReadTools\(editorContext, agentSnapshot\);[\s\S]*?tools: scopedTools\.definitions,[\s\S]*?executeTool: scopedTools\.execute/u);
   assert.match(aiCapabilitiesSource, /const scopedTools = createReadTools\(editorContext, snapshot\);[\s\S]*?tools: scopedTools\.definitions,[\s\S]*?executeTool: scopedTools\.execute/u);
   assert.match(aiCapabilitiesSource, /search_classes_by_name/u);
+  assert.match(aiCapabilitiesSource, /scope\.selectedClassesのIDとラベルを選択対象の確定情報として扱い/u);
+  assert.match(aiCapabilitiesSource, /parentIdでつながる項目だけを配下に含めます/u);
+  assert.match(aiCapabilitiesSource, /descendantTargetCount/u);
+  assert.ok(discussionPromptSource.includes('read_direct_children'));
 });
 
 test('clarification answers rebuild a snapshot from the saved target scope and rerun proposal evaluation', () => {

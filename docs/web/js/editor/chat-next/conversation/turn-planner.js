@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js?v=20261204-explicit-routing-v1';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261207-intent-based-work-modes-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261207-selected-class-identity-v1';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 
@@ -35,7 +35,14 @@ export function buildTurnInput({ message, conversationState, uiSnapshot }) {
       question: typeof pending.question === 'string' ? pending.question.slice(0, 1200) : '',
       options: Array.isArray(pending.options) ? pending.options.slice(0, 4).map((option) => String(option.label || '').slice(0, 300)) : []
     } : null,
-    scopeContext: uiSnapshot?.scopeContext || null
+    scopeContext: uiSnapshot?.scopeContext || null,
+    selectedClasses: (uiSnapshot?.scopeSnapshot?.context?.classes || [])
+      .filter((item) => item.access === 'editable')
+      .map(({ id, label, type, parentId, descendantTargetCount }) => ({
+        id, label, type,
+        ...(parentId ? { parentId } : {}),
+        ...(Number.isSafeInteger(descendantTargetCount) ? { descendantTargetCount } : {})
+      }))
   };
 }
 

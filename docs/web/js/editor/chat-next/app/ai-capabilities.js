@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-concise-replies-v2';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261207-branch-evaluation-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-structure-iteration-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
@@ -13,7 +13,10 @@ import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=202
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-auto-shrink-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
-const SCOPED_SEARCH_GUIDANCE = 'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。';
+const SCOPED_SEARCH_GUIDANCE = [
+  'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
+  '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
+].join('\n');
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
@@ -171,7 +174,11 @@ function agentScopeSummary(snapshot) {
   const classes = snapshot?.context?.classes || [];
   return {
     referenceHierarchy: snapshot?.context?.referenceHierarchy === true,
-    editableClasses: classes.filter((item) => item.access === 'editable').map(({ id, label, type, parentId }) => ({ id, label, type, ...(parentId ? { parentId } : {}) })),
+    selectedClasses: classes.filter((item) => item.access === 'editable').map(({ id, label, type, parentId, descendantTargetCount }) => ({
+      id, label, type,
+      ...(parentId ? { parentId } : {}),
+      ...(Number.isSafeInteger(descendantTargetCount) ? { descendantTargetCount } : {})
+    })),
     referenceDataAvailable: classes.some((item) => item.access === 'reference_only')
   };
 }
