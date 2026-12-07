@@ -166,6 +166,7 @@ export function createComposerController({
     setBusy,
     setExamples(value) { if (Array.isArray(value)) { availableExamples = value; renderExamples(); } },
     setAssistantReply(value) { hasAssistantReply = Boolean(value); renderExamples(); },
+    setPlaceholder(value) { input.placeholder = String(value || ''); },
     renderExamples,
     clearInput() { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); },
     restoreInput(value) {

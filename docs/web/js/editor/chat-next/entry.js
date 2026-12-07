@@ -3,10 +3,10 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-readable-reorganization-structure-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261207-structure-plan-input-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
-import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-question-normalization-v1';
+import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
@@ -260,6 +260,100 @@ async function appendAssistantMessage(text, elapsed = '') {
   return article;
 }
 
+function appendReorganizationStructureCard(result, elapsed = '') {
+  const items = result?.pendingInteraction?.structureItems || [];
+  const article = document.createElement('article');
+  article.className = 'ai-message ai-structure-plan-message';
+  article.setAttribute('aria-label', '再編後の中間クラス案');
+  const header = document.createElement('header');
+  header.className = 'ai-structure-plan-header';
+  const headingWrap = document.createElement('div');
+  const eyebrow = document.createElement('span');
+  eyebrow.className = 'ai-structure-plan-eyebrow';
+  eyebrow.textContent = '構造案';
+  const heading = document.createElement('h3');
+  heading.className = 'ai-structure-plan-heading';
+  heading.textContent = '再編後の中間クラス';
+  headingWrap.append(eyebrow, heading);
+  const count = document.createElement('span');
+  count.className = 'ai-structure-plan-count';
+  count.textContent = `${items.length}件`;
+  header.append(headingWrap, count);
+  const intro = document.createElement('p');
+  intro.className = 'ai-structure-plan-intro';
+  intro.textContent = '分類先の名前・親・基準を確認してください。直したい点はチャットの入力欄に直接書けます。';
+  const list = document.createElement('ol');
+  list.className = 'ai-structure-plan-list';
+  list.setAttribute('aria-label', '中間クラス一覧');
+  items.forEach((item, index) => {
+    const card = document.createElement('li');
+    card.className = 'ai-structure-plan-item';
+    const itemHeader = document.createElement('div');
+    itemHeader.className = 'ai-structure-plan-item-header';
+    const number = document.createElement('span');
+    number.className = 'ai-structure-plan-index';
+    number.textContent = String(index + 1).padStart(2, '0');
+    const name = document.createElement('strong');
+    name.className = 'ai-structure-plan-name';
+    name.textContent = item.label || '名称未設定';
+    const kind = document.createElement('span');
+    kind.className = `ai-structure-plan-kind${item.kind === '新設' ? ' is-new' : ''}`;
+    kind.textContent = item.kind || '分類先';
+    itemHeader.append(number, name, kind);
+    const details = document.createElement('div');
+    details.className = 'ai-structure-plan-details';
+    const parent = document.createElement('p');
+    const parentLabel = document.createElement('span');
+    parentLabel.className = 'ai-structure-plan-detail-label';
+    parentLabel.textContent = '親';
+    const parentValue = document.createElement('span');
+    parentValue.textContent = item.parentLabel || '未指定';
+    parent.append(parentLabel, parentValue);
+    const criteria = document.createElement('p');
+    const criteriaLabel = document.createElement('span');
+    criteriaLabel.className = 'ai-structure-plan-detail-label';
+    criteriaLabel.textContent = '分類の目安';
+    const criteriaValue = document.createElement('span');
+    criteriaValue.textContent = item.criteria || '記載なし';
+    criteria.append(criteriaLabel, criteriaValue);
+    details.append(parent, criteria);
+    card.append(itemHeader, details);
+    list.append(card);
+  });
+  const actions = document.createElement('div');
+  actions.className = 'ai-structure-plan-actions';
+  const editButton = document.createElement('button');
+  editButton.type = 'button';
+  editButton.className = 'ai-structure-plan-edit';
+  editButton.textContent = '修正を入力';
+  editButton.addEventListener('click', () => {
+    composer.setPlaceholder('例：中点を使わないで。変更したい中間クラスを入力してください');
+    composer.focus();
+  });
+  const cancelButton = document.createElement('button');
+  cancelButton.type = 'button';
+  cancelButton.className = 'ai-structure-plan-cancel';
+  cancelButton.textContent = '再編を中止';
+  cancelButton.addEventListener('click', () => { void sendMessage('再編を中止する'); });
+  const approveButton = document.createElement('button');
+  approveButton.type = 'button';
+  approveButton.className = 'ai-structure-plan-approve';
+  approveButton.textContent = 'この案で続ける';
+  approveButton.addEventListener('click', () => { void sendMessage('この構造案で続ける'); });
+  actions.append(editButton, cancelButton, approveButton);
+  article.append(header, intro, list, actions);
+  composer.setPlaceholder('例：中点を使わないで。変更したい中間クラスを入力してください');
+  if (elapsed) {
+    const duration = document.createElement('small');
+    duration.className = 'ai-message-time';
+    duration.textContent = `(${elapsed})`;
+    article.append(duration);
+  }
+  messages.append(article);
+  messages.scrollTop = messages.scrollHeight;
+  return article;
+}
+
 function renderProcessingStatus({ announce = false } = {}) {
   status.replaceChildren();
   status.setAttribute('aria-live', announce ? 'polite' : 'off');
@@ -482,7 +576,10 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     if (result?.status === 'proposal_review' || (result?.status === 'completed' && result.targetReviews?.length)) {
       await appendProposalMessage(result, elapsed);
     }
-    else await appendAssistantMessage(answer, elapsed);
+    else if (result?.status === 'awaiting_user'
+      && result.pendingInteraction?.id === 'reorganization-structure-approval') {
+      appendReorganizationStructureCard(result, elapsed);
+    } else await appendAssistantMessage(answer, elapsed);
     finishProgressIndicator();
     if (result?.status === 'needs_clarification') {
       followupQuestions = (result.questions || []).map((question, index) => typeof question === 'string'
@@ -494,7 +591,8 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           options: Array.isArray(question?.options) ? question.options : []
         });
     }
-    if (result?.status === 'awaiting_user' && result.pendingInteraction?.question) {
+    if (result?.status === 'awaiting_user' && result.pendingInteraction?.question
+      && result.pendingInteraction?.id !== 'reorganization-structure-approval') {
       const question = result.pendingInteraction.question;
       const wantsHierarchyReference = !fullGraphScope || fullGraphScope.getAttribute('aria-checked') !== 'true'
         ? /参照スイッチをON|選択範囲外のクラス参照/u.test(question) : false;
@@ -513,6 +611,10 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       conversationId: conversation.id, role: 'assistant', text: answer, workId: result?.workId || activeWorkId
     });
     composer.setAssistantReply(true);
+    if (result?.status === 'awaiting_user'
+      && result.pendingInteraction?.id === 'reorganization-structure-approval') {
+      composer.setPlaceholder('例：中点を使わないで。変更したい中間クラスを入力してください');
+    }
     status.textContent = '';
   } catch (error) {
     if (error?.name !== 'AbortError') {

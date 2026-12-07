@@ -7,7 +7,7 @@ export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
 ]);
 
 export function createReorganizationStructureInputCandidates({
-  objective, latestInstruction, targetTypes, referenceHierarchy, summarizeTargets, sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations,
+  objective, latestInstruction, targetTypes, referenceHierarchy, summarizeTargets, sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure,
   profiles = REORGANIZATION_STRUCTURE_INPUT_PROFILES
 }) {
   return profiles.map((profile, index) => {
@@ -17,6 +17,10 @@ export function createReorganizationStructureInputCandidates({
     const userPayload = {
       objective, latestInstruction, targetTypes, referenceHierarchy: referenceHierarchy === true,
       summary: summarizeTargets({ maxExamples: profile.maxExamples, maxGroups: profile.maxGroups, maxLabelLength: profile.targetLabelLength }),
+      ...(Array.isArray(previousStructure) ? { previousStructure: previousStructure.map((item) => ({
+        k: item.kind, c: item.classId || null, n: String(item.label || '').slice(0, profile.destinationLabelLength),
+        p: item.parentId || null, r: String(item.criteria || '').slice(0, profile.destinationLabelLength)
+      })) } : {}),
       sourceTopClasses,
       oldMiddleClasses: selectedOldMiddleClasses,
       omittedOldMiddleClassCount: Math.max(0, oldMiddleClasses.length - selectedOldMiddleClasses.length),
@@ -32,7 +36,7 @@ export function createReorganizationStructureInputCandidates({
       }))
     };
     return Object.freeze({ profileIndex: index, input: Object.freeze([
-      { role: 'system', content: 'あなたはクラス再編の全体構造設計担当です。対象全体の件数・旧中間クラスごとの要約・代表例から、全バッチ共通の中間クラス構造を設計し、分類先一覧だけを返します。eligibleDestinationsにある既存中間クラスは、sourceTopClassesにない別の上位クラスの配下にあるものだけを再利用できます。選択された上位クラス配下の既存中間クラスは再利用しません。referenceHierarchyがtrueのときだけ、参照範囲にある別上位クラス配下の中間クラスがeligibleDestinationsに含まれます。既存上位クラスそのものは移動先にせず、新設中間クラスの親としてのみ使います。新設中間クラスの親にはeligibleParentsに列挙された上位クラスだけを使えます。reference_onlyクラスは移動先または新設先の親として読むだけで、変更対象や移動元にはできません。oldMiddleClassesは再編前の参考情報で、移動先には使いません。対象全体の意味・分類軸・粒度を見て、適切な既存中間クラスがあれば再利用し、なければ重複しない新設案を作ります。各分類先の分類基準は短い一文にします。個別対象の割り当ては各バッチで行います。出力キーはk=kind、c=既存classId（新設ならnull）、n=中間クラス名、p=新設時の親ID（既存ならnull）、r=短い分類基準です。説明文・選定理由・IDを追加せず、指定JSONスキーマのcategoriesだけを返してください。' },
+      { role: 'system', content: 'あなたはクラス再編の全体構造設計担当です。対象全体の件数・旧中間クラスごとの要約・代表例から、全バッチ共通の中間クラス構造を設計し、分類先一覧だけを返します。previousStructureがある場合は現行案として扱い、latestInstructionで指定された部分だけを修正し、指示のない分類先・親・基準は維持してください。previousStructureのない初回設計では、対象全体の意味・分類軸・粒度から新しい構造を設計します。eligibleDestinationsにある既存中間クラスは、sourceTopClassesにない別の上位クラスの配下にあるものだけを再利用できます。選択された上位クラス配下の既存中間クラスは再利用しません。referenceHierarchyがtrueのときだけ、参照範囲にある別上位クラス配下の中間クラスがeligibleDestinationsに含まれます。既存上位クラスそのものは移動先にせず、新設中間クラスの親としてのみ使います。新設中間クラスの親にはeligibleParentsに列挙された上位クラスだけを使えます。reference_onlyクラスは移動先または新設先の親として読むだけで、変更対象や移動元にはできません。oldMiddleClassesは再編前の参考情報で、移動先には使いません。適切な既存中間クラスがあれば再利用し、なければ重複しない新設案を作ります。各分類先の分類基準は短い一文にします。個別対象の割り当ては各バッチで行います。出力キーはk=kind、c=既存classId（新設ならnull）、n=中間クラス名、p=新設時の親ID（既存ならnull）、r=短い分類基準です。説明文・選定理由・IDを追加せず、指定JSONスキーマのcategoriesだけを返してください。' },
       { role: 'user', content: JSON.stringify(userPayload) }
     ]) });
   });

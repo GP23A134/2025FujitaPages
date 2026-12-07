@@ -123,7 +123,7 @@ function createQuestionDockView(dock, messages) {
         freeformToggle.append(pencil, freeformLabel);
         freeformToggle.setAttribute('aria-expanded', 'false');
         const answerInput = document.createElement('textarea');
-        answerInput.rows = 2;
+        answerInput.rows = 1;
         answerInput.placeholder = '候補にない回答を入力';
         answerInput.setAttribute('aria-label', `${question.text}への回答`);
         answerInput.hidden = true;

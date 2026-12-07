@@ -10,7 +10,7 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261207-safe-partial-operations-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-compact-structure-output-v1';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-structure-revision-input-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -715,8 +715,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       });
       const savedPages = work.checkpoint?.pagedReorganization;
       const savedStructure = savedPages?.structurePlan;
+      const structureAnswer = String(message || '').normalize('NFKC').trim();
+      const approvesStructure = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureAnswer);
+      const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
+      const reviseStructure = work.pendingInteraction?.id === 'reorganization-structure-approval'
+        && savedPages?.structureApproval !== 'approved' && !approvesStructure && !cancelsStructure;
       const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v5' });
-      const canReuseStructure = savedStructure?.version === 'fixed-reorganization-structure-v5'
+      const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v5'
         && savedStructure?.sourceFingerprint === fullSnapshot?.fingerprint
         && savedStructure?.structureSignature === structureSignature
         && Array.isArray(savedStructure.categories)
@@ -774,11 +779,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const item = scopeClasses.find((entry) => fullSnapshot.localIdByOpaqueId.get(entry.id) === id);
           return item ? { id: item.id, label: item.label, parentId: item.parentId || null } : null;
         }).filter(Boolean);
+        const previousStructure = reviseStructure
+          ? (savedStructure?.categories || []).map((item) => ({
+            kind: item.kind,
+            classId: item.kind === 'existing_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.classId) || null : null,
+            label: item.label,
+            parentId: item.kind === 'new_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
+            criteria: item.criteria
+          }))
+          : null;
         const candidates = createReorganizationStructureInputCandidates({
           objective: work.objective, latestInstruction: message, targetTypes: fullSnapshot.targetTypes,
           referenceHierarchy: fullSnapshot.context?.referenceHierarchy === true,
           summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, limits),
-          sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations
+          sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure
         });
         const measureRequestBytes = (input) => {
           const structureMaxOutputTokens = Number.isSafeInteger(config.maxOutputTokens)
@@ -938,11 +952,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       };
       await persistPageState('reorganization_structure_completed');
       if (structureApproval !== 'approved') {
-        const normalizedAnswer = String(message || '').normalize('NFKC').trim();
-        if (/(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(normalizedAnswer)) {
+        if (approvesStructure) {
           structureApproval = 'approved';
           await persistPageState('reorganization_structure_approved');
-        } else if (/(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(normalizedAnswer)) {
+        } else if (cancelsStructure) {
           return {
             status: 'completed', message: '再編を中止しました。中間クラスの変更案は作成していません。',
             checkpoint: work.checkpoint, metrics: totalMetrics
@@ -950,17 +963,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         } else {
           const classById = new Map(classes.map((item) => [item.id, item]));
           const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
-          const structureRows = fixedStructurePlan.categories.map((category, index) => {
+          const structureItems = fixedStructurePlan.categories.map((category) => {
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
             const parentLabel = parentId ? classById.get(parentId)?.label : '未指定';
-            const kindLabel = category.kind === 'new_middle' ? '新設' : '既存';
-            return `${index + 1}. ${category.label}（${kindLabel}）\n   親：${parentLabel}\n   基準：${category.criteria}`;
+            return {
+              label: category.label,
+              kind: category.kind === 'new_middle' ? '新設' : '既存',
+              parentLabel,
+              criteria: category.criteria
+            };
           });
-          const question = [
-            `再編後の中間クラス案（全${structureRows.length}件）です。`,
-            ...structureRows,
-            'この案で続けますか？'
-          ].join('\n');
+          const question = '再編後の中間クラス案を確認してください。';
           await persistPageState('reorganization_structure_awaiting_approval');
           return {
             status: 'awaiting_user',
@@ -968,7 +981,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             pendingInteraction: {
               id: 'reorganization-structure-approval',
               question,
-              options: ['この構造案で続ける', '再編を中止する']
+              options: ['この構造案で続ける', '再編を中止する'],
+              structureItems
             },
             checkpoint: work.checkpoint,
             metrics: totalMetrics
