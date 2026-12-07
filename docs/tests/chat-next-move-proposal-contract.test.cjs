@@ -74,9 +74,6 @@ test('failed executions release work refs for checkpoint retries; completion and
   });
   const workRef = registry.issue({ conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1' });
   assert.equal(registry.begin(workRef, {
-    conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'different-fingerprint'
-  }).valid, false);
-  assert.equal(registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'other-work', dataFingerprint: 'fingerprint-1'
   }).valid, false);
   const locked = registry.begin(workRef, {
@@ -112,6 +109,16 @@ test('failed executions release work refs for checkpoint retries; completion and
   assert.equal(completed.finish('completed'), true);
   assert.equal(registry.begin(workRef, {
     conversationId: 'conversation-1', workId: 'work-1', dataFingerprint: 'fingerprint-1'
+  }).reason, 'unknown_or_reused');
+
+  const staleFingerprintRef = registry.issue({
+    conversationId: 'conversation-1', workId: 'work-stale', dataFingerprint: 'fingerprint-old'
+  });
+  assert.equal(registry.begin(staleFingerprintRef, {
+    conversationId: 'conversation-1', workId: 'work-stale', dataFingerprint: 'fingerprint-new'
+  }).reason, 'stale_data');
+  assert.equal(registry.begin(staleFingerprintRef, {
+    conversationId: 'conversation-1', workId: 'work-stale', dataFingerprint: 'fingerprint-old'
   }).reason, 'unknown_or_reused');
 
   const awaitingConfirmation = registry.issue({ conversationId: 'conversation-1', workId: 'work-3', dataFingerprint: 'fingerprint-3' });
