@@ -1,5 +1,5 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261204-concise-replies-v2';
-import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v1';
+import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261207-structure-iteration-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
@@ -18,13 +18,13 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
     message: { type: 'string', maxLength: 240 },
-    rationale: { type: 'string', maxLength: 1200 },
+    rationale: { type: 'string', maxLength: 600 },
     categories: { type: 'array', maxItems: 100, items: {
       type: 'object', additionalProperties: false,
       properties: {
         id: { type: 'string' }, kind: { type: 'string', enum: ['existing_middle', 'existing_top', 'new_middle'] },
         classId: { type: ['string', 'null'] }, tempId: { type: ['string', 'null'] },
-        label: { type: 'string' }, parentId: { type: ['string', 'null'] }, criteria: { type: 'string' }
+        label: { type: 'string', maxLength: 120 }, parentId: { type: ['string', 'null'] }, criteria: { type: 'string', maxLength: 160 }
       },
       required: ['id', 'kind', 'classId', 'tempId', 'label', 'parentId', 'criteria']
     } }
@@ -35,6 +35,7 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
 const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
+- scope.editableClassesは各要素が[id,名称,種類,現在の親IDまたはnull]の配列です。IDで対象を照合し、名称・種類・親IDで判定してください。
 - 確認質問への回答履歴を指示として考慮します。継続作業では、確認された条件だけを更新し、元の目的と保存済み編集対象を縮小しません。「AIの判断で進めて」は合意済みの対象範囲を維持します。reorganizationFeedbackがある再評価では、固定済みのscopeと前回結果を使い、階層読み取りツールを再実行しません。
 - 全件の再分類を求められた場合は、合意した分類軸で対象全体を扱います。根拠なく一部を未整理として残しません。
 
@@ -44,9 +45,9 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 1親への移動が100件を超える場合は、その親の提案だけを複数に分け、各提案を100操作以内にします。異なる親の移動は混ぜません。
 - 処理単位で渡された場合は、その単位のeditableClassesだけを判定し、他単位の対象を推測・重複提案しません。
 - moveは根拠のある既存移動先候補を挙げられるクラスです。適合性が微妙でも候補として提案し、不確実性を該当proposalのuncertaintiesとmessageに明記します。候補が複数なら、比較可能な代替案として示します。
-- unchangedは現在の配置が適切だと判断できたクラスだけに使い、理由に根拠を短く記載します。
+- unchangedは現在の配置が適切だと判断できたクラスだけに使います。unchangedIdsにはIDだけを入れ、個別理由は出力しません。
 - holdは根拠のある移動先候補を一つも挙げられない場合に限り、理由を必ず記載します。個別クラスがholdでも、判断できる他のクラスの提案を続けます。
-- moveには対応する移動操作を含め、unchangedとholdには移動操作を含めません。全対象を判定し、unchangedとholdの理由は省略しません。
+- moveには対応する移動操作を含め、unchangedとholdには移動操作を含めません。全対象を判定し、holdの理由だけを短く記載します。
 - move操作を含む依頼では、再編を含めeditableClassesの全対象を判定します。moveを含まない依頼ではtargetReviewsを空配列にします。
 - structureModeがdesignの場合は、全対象の分類後に構造の十分性を評価します。共通する分類不足があり、構造変更で改善できる場合だけstructureAssessment.needsRevision=trueとし、再判定が必要な対象IDをaffectedTargetIdsに列挙します。構造不足がない場合や、個別対象の情報不足だけの場合はfalseと空配列にします。理由は短く具体的にします。reorganizationFeedbackがある場合は前案の構造と指摘された対象を見直し、全対象の完全な改訂案を返します。design以外はfalseと空配列を返します。
 
@@ -55,6 +56,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - messageは口語のです・ます調で、確認した事実と提案内容を説明します。移動候補の不確実性は隠さず、確定した事実のように表現しません。unchangedやholdの件数・理由・現状維持は説明せず、アプリのtargetReviews集計に任せます。判定結果と食い違う説明をしません。
 - 利用者向けの説明に不透明なクラスID（C123など）を含めず、クラス名で説明します。内部の検証・修復・再生成の経緯は説明しません。
 - messageはページごとに120文字以内の短い全体説明にし、対象ごとの理由を繰り返しません。対象の説明は移動先グループごとのreasonと必要なhold理由にまとめます。
+- titleは60文字以内、summaryは100文字以内、reasonは120文字以内、uncertaintiesは各120文字以内にします。確認に必要な情報を保ち、同じ説明を繰り返しません。
 
 提案の制約
 - 1提案の操作は100件までです。超える場合は依存操作を分割せず、独立した提案に分けて対象を漏らしません。
@@ -174,6 +176,16 @@ function agentScopeSummary(snapshot) {
   };
 }
 
+function proposalScopeSummary(snapshot) {
+  const classes = snapshot?.context?.classes || [];
+  return {
+    referenceHierarchy: snapshot?.context?.referenceHierarchy === true,
+    editableClasses: classes.filter((item) => item.access === 'editable')
+      .map(({ id, label, type, parentId }) => [id, String(label || ''), type, parentId || null]),
+    referenceDataAvailable: classes.some((item) => item.access === 'reference_only')
+  };
+}
+
 function reorganizationStructureSummary(snapshot, { maxExamples = 500, maxGroups = 100, maxLabelLength = 160 } = {}) {
   const classes = snapshot?.context?.classes || [];
   const byId = new Map(classes.map((item) => [item.id, item]));
@@ -223,24 +235,14 @@ function presentStructurePlanForSnapshot(plan, snapshot) {
   if (!plan || !snapshot) return plan;
   const opaque = (id) => snapshot.opaqueIdByLocalId?.get(id) || null;
   return {
-    version: plan.version,
-    rationale: plan.rationale || '',
-    categories: (plan.categories || []).map((item) => ({
-      id: item.id,
-      kind: item.kind,
-      classId: item.classId ? opaque(item.classId) : null,
-      tempId: item.tempId,
-      label: item.label,
-      parentId: item.parentId ? opaque(item.parentId) : null,
-      criteria: item.criteria
-    })),
-    additions: (plan.additions || []).map((item) => ({
-      temporaryId: item.temporaryId,
-      label: item.label,
-      parentId: opaque(item.parentId),
-      classType: item.classType,
-      description: item.description || ''
-    })),
+    categories: (plan.categories || []).map((item) => [
+      item.kind,
+      item.classId ? opaque(item.classId) : null,
+      item.tempId,
+      item.label,
+      item.parentId ? opaque(item.parentId) : null,
+      item.criteria
+    ]),
     excludedOldMiddleIds: (plan.excludedOldMiddleIds || []).map(opaque).filter(Boolean)
   };
 }
@@ -331,8 +333,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
     const fixedStructureInstructions = workContext.reorganizationStructurePlan
       ? structureMode === 'existing'
-          ? `通常移動の候補固定段階です。移動先はfixedReorganizationStructure.categoriesに列挙された既存クラスだけです。既存構造は変えず、新設・改名・削除を提案しません。各対象をmove・unchanged・holdに判定し、現在の親子関係を維持したまま適切な候補へ移動してください。候補にないクラス名やIDを作らず、候補が見つからない対象だけholdにします。対象ごとの理由をtargetReviewsに記載してください。`
-        : `再編の移動判定段階です。全体構造案は既に確定しています。各対象をmove・unchanged・holdに判定し、moveの移動先にはfixedReorganizationStructure.categoriesにある分類先だけを使ってください。各categoryのcriteriaを分類基準として参照します。新設分類先を使う場合は、そのcategoryと同じtemporaryId・label・parentIdの追加操作を提案に含めてください。記載のないクラスを新設・改名・削除して構造案を変更してはいけません。excludedOldMiddleIdsにある旧中間クラスは参考情報としてのみ扱い、移動先に指定してはいけません。旧中間クラス自体はholdにします。旧中間クラス配下の対象を上位クラス直下へ移す案は作らず、分類先がなければholdにしてください。対象ごとの理由をtargetReviewsに記載してください。`
+          ? `通常移動の候補固定段階です。fixedReorganizationStructure.categoriesは[kind,classId,tempId,label,parentId,criteria]の配列です。移動先は既存候補だけにし、既存構造を変える追加・改名・削除は提案しません。各対象をmove・unchanged・holdに判定し、候補外のIDや名称を作らないでください。holdsにだけ短い理由を付けます。`
+        : `再編の移動判定段階です。categoriesは[kind,classId,tempId,label,parentId,criteria]の配列で、全体構造案は確定済みです。移動先はこの一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。別の追加・改名・削除や、一覧にない移動先は提案しません。excludedOldMiddleIdsは移動先に使わず、旧中間クラス自体はholdにします。旧中間クラス配下の対象を上位クラス直下へ移さず、候補がなければholdにします。holdsにだけ短い理由を付けます。`
       : null;
     const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。UIでは構造提案を先に表示し、移動提案はその構造提案に依存する状態で続けます。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
@@ -360,7 +362,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         operationTypes: plan.effectiveOperations,
         scope: workContext.reorganizationStructureSummaryOnly
           ? { referenceHierarchy: snapshot?.context?.referenceHierarchy === true, editableCount: snapshot?.editableIds?.length || 0 }
-          : agentScopeSummary(snapshot)
+          : proposalScopeSummary(snapshot)
       }) }
     ];
     const reportedResearchMilestones = new Set();
