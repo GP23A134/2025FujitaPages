@@ -591,8 +591,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
       });
     }
-    const targetReviewCounts = { move: 0, unchanged: 0, hold: 0 };
-    result.targetReviews?.forEach((review) => { targetReviewCounts[review.disposition] += 1; });
+    const targetReviewCounts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
+    const holdSourceCounts = { ai_explicit: 0, repair_explicit: 0, missing_completion: 0, safety_generated: 0, unspecified: 0 };
+    result.targetReviews?.forEach((review) => {
+      if (Object.hasOwn(targetReviewCounts, review.disposition)) targetReviewCounts[review.disposition] += 1;
+      if (review.disposition === 'hold') {
+        const source = Object.hasOwn(holdSourceCounts, review.holdSource) ? review.holdSource : 'unspecified';
+        holdSourceCounts[source] += 1;
+      }
+    });
     const targetReviewSummary = (() => {
       if (!result.targetReviews?.length) return '';
       const parts = [`選択範囲${result.targetReviews.length}件の判定：移動案${targetReviewCounts.move}件、現在の配置が適切${targetReviewCounts.unchanged}件、判断保留${targetReviewCounts.hold}件。`];
@@ -659,6 +666,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       requestType: structureMode,
       targetCount: snapshot.editableIds.length,
       reviewedTargetCount: result.targetReviews?.length || 0,
+      targetDispositionCounts: targetReviewCounts,
+      holdSourceCounts,
       proposalCount: proposals.length,
       proposalOperationCounts: proposals.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
       elapsedMs: Date.now() - unitStartedAt,
@@ -1575,8 +1584,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return summary;
     }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, elapsedMs: 0, validationExclusionCount: 0 });
     const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
+    const holdSourceCounts = { ai_explicit: 0, repair_explicit: 0, missing_completion: 0, safety_generated: 0, unspecified: 0 };
     targetReviews.forEach((review) => {
       if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1;
+      if (review.disposition === 'hold') {
+        const source = Object.hasOwn(holdSourceCounts, review.holdSource) ? review.holdSource : 'unspecified';
+        holdSourceCounts[source] += 1;
+      }
     });
     const unprocessedCount = targetReviews.filter((review) => review.disposition === 'unprocessed').length;
     const targetReviewSummary = targetReviews.length
@@ -1594,6 +1608,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       completedUnitCount: completedUnits,
       unitCount: batches.length,
       reviewedTargetCount: targetReviews.length,
+      targetDispositionCounts: { ...reviewCounts, unprocessed: unprocessedCount },
+      holdSourceCounts,
       proposalCount: groups.length,
       proposalOperationCounts: groups.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
       unprocessedTargetCount: unprocessedCount,
