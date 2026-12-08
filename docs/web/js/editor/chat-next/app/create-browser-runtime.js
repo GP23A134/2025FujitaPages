@@ -3,10 +3,10 @@ import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore, createBr
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261203-session-persistence-v1';
 import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261208-reorg-fingerprint-v1';
-import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261203-token-control-v1';
+import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261208-reorg-target-resume-v1';
-import { createChatApplication } from './bootstrap.js?v=20261208-hierarchy-target-expansion-v1';
+import { createChatApplication } from './bootstrap.js?v=20261208-move-addition-approval-v4';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({

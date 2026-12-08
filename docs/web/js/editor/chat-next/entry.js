@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-fingerprint-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-move-addition-approval-v4';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v1';
+import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-partial-structure-revision-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-move-addition-approval-v4';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -19,7 +19,6 @@ const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
 const keyInput = $('#ai-api-key');
 const modelSelect = $('#ai-model');
-const maxOutputTokensInput = $('#ai-max-output-tokens');
 const maxInputCharactersInput = $('#ai-max-input-characters');
 const releaseMarker = $('#chat-release-marker');
 if (releaseMarker) {
@@ -723,9 +722,6 @@ async function start() {
     return option;
   }));
   modelSelect.value = modelConfig.models.some((model) => model.id === savedPreferences.model) ? savedPreferences.model : modelConfig.defaultModel;
-  if (Number.isSafeInteger(savedPreferences.maxOutputTokens) && savedPreferences.maxOutputTokens > 0) {
-    maxOutputTokensInput.value = String(savedPreferences.maxOutputTokens);
-  }
   if (Number.isSafeInteger(savedPreferences.maxInputCharacters) && savedPreferences.maxInputCharacters > 0) {
     maxInputCharactersInput.value = String(savedPreferences.maxInputCharacters);
   } else if (savedPreferences.maxInputCharacters === undefined) {
@@ -755,13 +751,41 @@ async function start() {
     discussionResponder: (input) => capabilities.respond(input),
     searchClasses: (input) => capabilities.searchClasses(input),
     pendingAnswerHandler: async ({ conversationState, message, plan, uiSnapshot, signal, onProgress }) => {
-      const work = await runtime.repositories.work.get({
+      let work = await runtime.repositories.work.get({
         conversationId: conversationState.id, workId: conversationState.activeWorkId
       }) || conversationState.activeWork;
       const savedScope = work?.scope;
       const pendingInteraction = conversationState.pendingInteraction || work?.pendingInteraction || null;
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
         return { status: 'responded', message: '継続できる変更作業が見つかりません。対象を選択して依頼し直してください。' };
+      }
+      if (pendingInteraction?.id === 'move-structure-addition-approval') {
+        const approved = /(?:必要なら上位・中間クラスの追加を許可|必要なら(?:上位|中間)クラスを追加|必要な(?:上位|中間)クラスを追加|追加を許可|追加も許可|新設を許可)/u.test(message);
+        const declined = /(?:既存クラスだけ|追加しない|追加なし|許可しない)/u.test(message);
+        if (!approved && !declined) {
+          return {
+            status: 'awaiting_user', workId: conversationState.activeWorkId,
+            pendingInteraction,
+            message: pendingInteraction.question
+          };
+        }
+        const permittedAdditions = approved ? ['add_top_class', 'add_middle_class'] : [];
+        const requestedOperations = [...new Set([...(work.requestedOperations || []), ...permittedAdditions])];
+        const effectiveOperations = [...new Set([...(work.effectiveOperations || []), ...permittedAdditions])];
+        const structureMode = 'existing';
+        const reorganizationStyle = 'targeted_adjustment';
+        const saved = await runtime.repositories.work.update({
+          id: conversationState.activeWorkId,
+          patch: {
+            status: 'running', pendingInteraction: null,
+            requestedOperations, effectiveOperations, structureMode, reorganizationStyle
+          }
+        });
+        if (!saved) throw new Error('構造追加の許可を作業状態に保存できませんでした。');
+        work = {
+          ...work, status: 'running', pendingInteraction: null,
+          requestedOperations, effectiveOperations, structureMode, reorganizationStyle
+        };
       }
       if (pendingInteraction?.id === 'move-tool-retry') {
         if (message.includes('キャンセル')) {
@@ -869,6 +893,9 @@ async function start() {
       const expandedScopeSnapshot = scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null;
       const executablePlan = {
         ...plan,
+        structureMode: work.structureMode || plan.structureMode,
+        reorganizationStyle: work.reorganizationStyle || plan.reorganizationStyle,
+        targetTypes: work.targetTypes || plan.targetTypes,
         requestedOperations: work.requestedOperations || [],
         effectiveOperations: work.effectiveOperations || [],
         blockedOperations: []
@@ -1102,24 +1129,19 @@ async function start() {
     updateApiGuidance();
   });
   function saveApiPreferences() {
-    const raw = maxOutputTokensInput.value.trim();
-    const maxOutputTokens = raw ? Number(raw) : null;
     const rawInputCharacters = maxInputCharactersInput.value.trim();
     const maxInputCharacters = rawInputCharacters ? Number(rawInputCharacters) : null;
-    if (raw && (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1)
-      || rawInputCharacters && (!Number.isSafeInteger(maxInputCharacters) || maxInputCharacters < 1)) {
-      settingsStatus.textContent = '出力上限と入力上限には1以上の整数を入力してください。';
+    if (rawInputCharacters && (!Number.isSafeInteger(maxInputCharacters) || maxInputCharacters < 1)) {
+      settingsStatus.textContent = '入力上限には1以上の整数を入力してください。';
       return false;
     }
     runtime.apiPreferencesRepository.save({
       provider: 'openai', model: modelSelect.value,
-      ...(maxOutputTokens ? { maxOutputTokens } : {}),
       maxInputCharacters
     });
     settingsStatus.textContent = '';
     return true;
   }
-  maxOutputTokensInput.addEventListener('change', saveApiPreferences);
   maxInputCharactersInput.addEventListener('change', saveApiPreferences);
   const openSettings = () => { settingsDialog.showModal(); keyInput.focus(); };
   $('#ai-open-settings').addEventListener('click', openSettings);
@@ -1140,8 +1162,7 @@ async function start() {
       await runtime.client.request({
         apiKey: config.apiKey,
         model: config.model,
-        input: [{ role: 'user', content: 'Reply with OK.' }],
-        maxOutputTokens: config.maxOutputTokens
+        input: [{ role: 'user', content: 'Reply with OK.' }]
       });
       settingsStatus.textContent = `接続を確認しました（${config.model}）。短いテスト依頼を送信しました。`;
     } catch (error) {

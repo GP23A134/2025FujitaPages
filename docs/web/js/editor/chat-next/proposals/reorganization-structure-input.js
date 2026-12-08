@@ -11,6 +11,9 @@ export function createReorganizationStructureInputCandidates({
   revisionScope = 'initial', selectedStructureNodes = [],
   profiles = REORGANIZATION_STRUCTURE_INPUT_PROFILES
 }) {
+  const referenceHierarchyInstruction = referenceHierarchy === true
+    ? 'referenceHierarchyがtrueです。eligibleDestinationsに含まれる別の上位クラス配下の既存中間クラスを必ず照合してください。分類基準が合う既存クラスはexisting_middleとして構造案に含め、同じ役割の中間クラスを新設して重複させないでください。既存クラスで受けられない分類だけ新設案にしてください。既存クラスは移動先として参照するだけで、改名・削除・親変更はしません。'
+    : 'referenceHierarchyがfalseの場合、別の上位クラス配下の既存中間クラスは再利用候補に含めません。';
   return profiles.map((profile, index) => {
     const selectedOldMiddleClasses = oldMiddleClasses.slice(0, profile.maxOldMiddleClasses).map((item) => ({
       id: item.id, label: String(item.label || '').slice(0, profile.destinationLabelLength), parentId: item.parentId || null
@@ -41,6 +44,7 @@ export function createReorganizationStructureInputCandidates({
     };
     return Object.freeze({ profileIndex: index, input: Object.freeze([
       { role: 'system', content: 'あなたはクラス再編の全体構造設計担当です。対象全体の件数・旧中間クラスごとの要約・代表例から、全バッチ共通の中間クラス構造を設計し、分類先一覧だけを返します。分類軸に明確な上位・下位関係がある場合は、中間クラスを親子にした入れ子構造として必ず表現してください。関連する下位分類を根拠なく同列に並べず、出力を短くする都合で階層を平坦化しないでください。意味上の上下関係がない分類先だけを同列にします。新設クラスの親は上位クラス・許可された既存中間クラス・別の新設中間クラスから選べます。新設同士を親子にするときは親カテゴリを先にcategoriesへ出し、iに一意な短いキーを付け、子のqに親のiを指定します。既存クラスを親にする新設ではpにeligibleParentsのID、qはnullです。previousStructureがありrevisionScopeがpartialの場合は、selectedStructureNodesのkeyとpreviousStructureのselectionKeyが一致する分類先だけを修正対象にします。選択されていない分類先・親・基準・入れ子関係は変更せず、categories全体を返す場合も前案の内容をそのまま維持してください。revisionScopeがfullの場合は、latestInstructionに沿って構造案全体を見直します。previousStructureのないinitialの場合は、対象全体の意味・分類軸・粒度から新しい構造を設計します。部分修正で新設カテゴリのキーを維持できる場合は、previousStructureのiをそのまま再利用してください。eligibleDestinationsにある既存中間クラスは、sourceTopClassesにない別の上位クラスの配下にあるものだけを再利用できます。選択された上位クラス配下の既存中間クラスは再利用しません。referenceHierarchyがtrueのときだけ、参照範囲にある別上位クラス配下の中間クラスがeligibleDestinationsに含まれます。existing_middleは移動先として使える既存中間クラスです。reference_onlyクラスは移動先または新設先の親として読むだけで、変更対象や移動元にはできません。oldMiddleClassesは再編前の参考情報で、移動先には使いません。適切な既存中間クラスがあれば再利用し、なければ重複しない新設案を作ります。クラス名は原則として一つの概念を表す簡潔な名詞句にしてください。中点（・）で複数の同列概念を安易に並べて一つのクラスにまとめず、各語を独立して分類できる場合は別クラスに分けるか、共通概念を表す名称にしてください。中点は、慣用的に一体の概念として使われる密接な語の組に限って使えます。各分類先の分類基準は短い一文にします。個別対象の割り当ては各バッチで行います。出力キーはk=kind、c=既存classId（新設ならnull）、i=新設カテゴリの一意キー（既存ならnull）、n=中間クラス名、p=既存の親ID（qを使う新設親ならnull）、q=新設親カテゴリのi（既存親ならnull）、r=短い分類基準です。説明文・選定理由・IDを追加せず、指定JSONスキーマのcategoriesだけを返してください。' },
+      { role: 'system', content: referenceHierarchyInstruction },
       { role: 'user', content: JSON.stringify(userPayload) }
     ]) });
   });

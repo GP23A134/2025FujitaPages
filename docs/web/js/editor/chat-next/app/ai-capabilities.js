@@ -10,7 +10,7 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-partial-structure-revision-v1';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { createCombinedReorganizationPreviews } from '../proposals/combined-reorganization-preview.js?v=20261208-grouped-reorganization-previews-v1';
 
@@ -382,7 +382,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。UIでは構造提案を先に表示し、移動提案はその構造提案に依存する状態で続けます。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
-        : `標準編集モードです。再編は行わず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。`);
+        : `標準編集モードです。再編全体の構造案は作らず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。移動先として必要な上位クラスや中間クラスを追加する場合は、必要なクラスだけを追加し、そのクラスへの移動と同じ変更案に含めてください。`);
     const isFixedReorganizationPage = structureMode === 'design'
       && reorganizationStyle === 'rebuild_subclasses'
       && Boolean(workContext.reorganizationStructurePlan);
@@ -647,12 +647,63 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 throw new Error('旧中間クラスは再編の移動先にできません。確定済み構造案の移動先を使用してください。');
               }
             }
+            const oldMiddleTargetsToHold = new Set(validated.targetReviews
+              .filter((review) => excluded.has(review.targetId))
+              .map((review) => review.targetId));
+            for (const item of validated.proposals) {
+              for (const operation of item.operations) {
+                if (operation.type === 'moveClass' && excluded.has(operation.classId)) {
+                  oldMiddleTargetsToHold.add(operation.classId);
+                }
+              }
+            }
+            if (oldMiddleTargetsToHold.size) {
+              for (const targetId of oldMiddleTargetsToHold) {
+                const review = validated.targetReviews.find((item) => item.targetId === targetId);
+                if (review) {
+                  review.disposition = 'hold';
+                  review.reason = '旧中間クラス自体は移動せず、子クラスの整理後に空状態を確認します。';
+                } else if (currentSnapshot.editableIds.includes(targetId)) {
+                  const target = currentSnapshot.context.classes.find((item) =>
+                    item.id === currentSnapshot.opaqueIdByLocalId.get(targetId));
+                  validated.targetReviews.push({
+                    targetId,
+                    targetLabel: target?.label || targetId,
+                    disposition: 'hold',
+                    reason: '旧中間クラス自体は移動せず、子クラスの整理後に空状態を確認します。'
+                  });
+                }
+              }
+              const retainedProposals = [];
+              for (const item of validated.proposals) {
+                const operations = item.operations.filter((operation) =>
+                  !(operation.type === 'moveClass' && oldMiddleTargetsToHold.has(operation.classId)));
+                if (!operations.some((operation) => operation.type === 'moveClass')) continue;
+                const rawOperations = (item.proposal.operations || []).filter((operation) =>
+                  !(operation.type?.startsWith('move_')
+                    && operation.target?.kind === 'existing_class'
+                    && oldMiddleTargetsToHold.has(operation.target.classId)));
+                const candidate = editorContext.editor.applyOperations(
+                  operations, item.baseFingerprint, item.editableIds, item.availableIds, item.operationPolicy
+                );
+                retainedProposals.push({
+                  ...item,
+                  proposal: { ...item.proposal, operations: rawOperations },
+                  operations,
+                  candidate
+                });
+              }
+              validated.proposals = retainedProposals;
+              const retainedIds = new Set(retainedProposals.map((item) => item.proposal.id));
+              validated.alternativeGroups = (validated.alternativeGroups || []).flatMap((group) => {
+                const proposalIds = group.proposalIds.filter((id) => retainedIds.has(id));
+                return proposalIds.length >= 2 ? [{ ...group, proposalIds }] : [];
+              });
+            }
             for (const review of validated.targetReviews) {
               if (excluded.has(review.targetId) && review.disposition === 'unprocessed') {
                 review.disposition = 'hold';
                 review.reason = '旧中間クラス自体は移動対象にできないため保留します。';
-              } else if (excluded.has(review.targetId) && review.disposition !== 'hold') {
-                throw new Error('旧中間クラス自体は移動せず、後段の空状態確認まで保留してください。');
               }
               if (review.disposition === 'move') {
                 const category = [...categoryById.values()].find((item) =>
