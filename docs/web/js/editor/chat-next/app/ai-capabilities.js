@@ -82,7 +82,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス構造案を利用者が確認して承認した後の移動先判定です。構造案の確認待ちではありません。入力のstructureApprovalはapprovedであり、判定を先送りしたり、確認後に決めるという理由で保留したりしてはいけません。入力はobjective、structureApproval、targets=[{id,label,type}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。categoriesは利用者が承認した確定済み移動先一覧で、中間クラスの親子関係を含みます。新設中間クラスは元データ上まだ存在しませんが、承認済みの移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、適用時にアプリが親から順に作成して移動を適用します。存在しないことを理由に保留してはいけません。対象の現在の親クラス情報は移動先判断に使わず、categoriesの確定済み構造・ラベル・分類基準に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス構造案を利用者が確認して承認した後の移動先判定です。構造案の確認待ちではありません。入力のstructureApprovalはapprovedであり、判定を先送りしたり、確認後に決めるという理由で保留したりしてはいけません。入力はobjective、structureApproval、targets=[{id,label,type,currentParent?}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。currentParentは対象の現在の親クラスの読み取り専用情報で、対象名の意味や現在の分類位置を理解するためだけに使います。移動先にできるのはcategoriesにある分類先だけで、currentParent自体を移動先や移動対象として追加してはいけません。categoriesは利用者が承認した確定済み移動先一覧で、中間クラスの親子関係を含みます。新設中間クラスは元データ上まだ存在しませんが、承認済みの移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、適用時にアプリが親から順に作成して移動を適用します。存在しないことを理由に保留してはいけません。categoriesの確定済み構造・ラベル・分類基準に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
@@ -393,7 +393,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         { role: 'user', content: JSON.stringify({
           objective: work.objective,
           structureApproval: 'approved',
-          targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type]) => ({ id, label, type })),
+          targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type, parentId]) => {
+            const parent = parentId
+              ? snapshot.context.classes.find((item) => item.id === parentId)
+              : null;
+            return {
+              id, label, type,
+              ...(parent ? { currentParent: { id: parent.id, label: parent.label, type: parent.type } } : {})
+            };
+          }),
           categories: pageStructurePlan.categories.map(([kind, classId, tempId, label, parentId, criteria]) => ({
             kind,
             classId,
@@ -1156,6 +1164,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         fixedStructurePlan = {
           version: 'fixed-reorganization-structure-v8', structureSignature,
           sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
+          targetTypes: [...(fullSnapshot.targetTypes || [])].sort(),
           excludedOldMiddleIds: [...excludedOldMiddleIds].sort(),
           categories, additions, rejectedCategories
         };
@@ -1221,7 +1230,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const rejectedNote = rejectedLabels.length
             ? `\n\n親クラスが許可範囲外のため、${rejectedLabels.join('、')}を構造案から除外します。該当する対象は移動先判定で保留します。`
             : '';
-          const question = `再編後の中間クラス案を確認してください。${rejectedNote}`;
+          const scopeNotice = work.checkpoint?.scopeRestorationNotice
+            ? `対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案を作り直しました。\n\n`
+            : '';
+          const question = `${scopeNotice}再編後の中間クラス案を確認してください。${rejectedNote}`;
           await persistPageState('reorganization_structure_awaiting_approval');
           return {
             status: 'awaiting_user',

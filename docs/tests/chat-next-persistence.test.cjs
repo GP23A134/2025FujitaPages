@@ -53,6 +53,7 @@ test('browser session storage survives repository recreation and retains convers
   await firstWorks.create({
     conversationId: 'conversation-1',
     status: 'proposal_review',
+    targetTypes: ['class', 'invalid', 'class'],
     requestedOperations: ['move_target_class'],
     effectiveOperations: ['move_target_class'],
     scope: { editableIds: ['target-1'], dataVersion: 'data-version-1', stateSignature: 'signature-1' },
@@ -75,6 +76,7 @@ test('browser session storage survives repository recreation and retains convers
     ['user', '整理案を作ってください'], ['assistant', '変更案を作成しました']
   ]);
   assert.equal(work.status, 'proposal_review');
+  assert.deepEqual(work.targetTypes, ['class']);
   assert.equal(work.checkpoint.proposals[0].proposal.id, 'proposal-1');
   assert.equal(work.checkpoint.proposals[0].proposal.summary, '概要');
   assert.deepEqual(work.checkpoint.targetReviews, [{
@@ -97,11 +99,13 @@ test('work repository restores paged reorganization results and iteration checkp
   await works.create({
     conversationId: 'conversation-1', status: 'running',
     scope: { editableIds: ['target-1'], dataVersion: 'v1' },
-    checkpoint: { stage: 'reorganization_page_completed', partialReorganization: {
+    checkpoint: { stage: 'reorganization_page_completed', scopeRestorationRevisionCount: 1,
+      scopeRestorationNotice: { previousTargetCount: 1, currentTargetCount: 3 }, partialReorganization: {
       remainingIds: ['target-2', 'target-3'], sourceFingerprint: 'before-apply-fingerprint'
     }, pagedReorganization: {
       version: 'paged-reorganization-v1', scopeSignature: 'scope-signature',
       sourceFingerprint: 'fingerprint', pageSize: 40, revisionCount: 1,
+      structurePlan: { version: 'fixed-reorganization-structure-v8', targetIds: ['target-1'], targetTypes: ['class', 'invalid'] },
       pages: [{ id: 'page-1', targetIds: ['target-1'], status: 'completed', result: {
         status: 'proposal_review', message: 'ページ結果',
         targetReviews: [{ targetId: 'target-1', disposition: 'move', destinationId: 'middle-1' }],
@@ -118,6 +122,10 @@ test('work repository restores paged reorganization results and iteration checkp
   assert.equal(restored.checkpoint.pagedReorganization.scopeSignature, 'scope-signature');
   assert.equal(restored.checkpoint.pagedReorganization.sourceFingerprint, 'fingerprint');
   assert.equal(restored.checkpoint.pagedReorganization.revisionCount, 1);
+  assert.equal(restored.checkpoint.scopeRestorationRevisionCount, 1);
+  assert.deepEqual(restored.checkpoint.scopeRestorationNotice, { previousTargetCount: 1, currentTargetCount: 3 });
+  assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.targetIds, ['target-1']);
+  assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.targetTypes, ['class']);
   assert.deepEqual(restored.checkpoint.partialReorganization.remainingIds, ['target-2', 'target-3']);
   assert.equal(restored.checkpoint.partialReorganization.sourceFingerprint, 'before-apply-fingerprint');
   assert.deepEqual(restored.checkpoint.pagedReorganization.pages[0].result.targetReviews.map((item) => item.targetId), ['target-1']);

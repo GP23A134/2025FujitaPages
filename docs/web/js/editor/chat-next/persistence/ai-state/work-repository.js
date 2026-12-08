@@ -127,6 +127,8 @@ function normalizePagedReorganization(value) {
       structureSignature: safeText(value.structurePlan.structureSignature, 500000),
       sourceFingerprint: safeText(value.structurePlan.sourceFingerprint, 500000),
       targetIds: safeIds(value.structurePlan.targetIds),
+      targetTypes: Array.isArray(value.structurePlan.targetTypes)
+        ? [...new Set(value.structurePlan.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
       excludedOldMiddleIds: safeIds(value.structurePlan.excludedOldMiddleIds),
       categories: Array.isArray(value.structurePlan.categories) ? value.structurePlan.categories.slice(0, 100).flatMap((item) => {
         if (!item || !['existing_middle', 'new_middle'].includes(item.kind)) return [];
@@ -173,6 +175,8 @@ function normalizeWork(record) {
     structureMode: ['existing', 'design'].includes(record.structureMode) ? record.structureMode : 'existing',
     reorganizationStyle: ['not_applicable', 'undetermined', 'targeted_adjustment', 'rebuild_subclasses'].includes(record.reorganizationStyle)
       ? record.reorganizationStyle : 'not_applicable',
+    targetTypes: Array.isArray(record.targetTypes)
+      ? [...new Set(record.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
     requestedOperations: Array.isArray(record.requestedOperations)
       ? [...new Set(record.requestedOperations.filter((item) => CHANGE_OPERATIONS.includes(item)))] : [],
     effectiveOperations: Array.isArray(record.effectiveOperations)
@@ -191,6 +195,13 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      scopeRestorationRevisionCount: Number.isSafeInteger(record.checkpoint.scopeRestorationRevisionCount)
+        ? Math.max(0, Math.min(record.checkpoint.scopeRestorationRevisionCount, 2)) : 0,
+      scopeRestorationNotice: record.checkpoint.scopeRestorationNotice
+        && typeof record.checkpoint.scopeRestorationNotice === 'object' ? {
+          previousTargetCount: safeMetric(record.checkpoint.scopeRestorationNotice.previousTargetCount),
+          currentTargetCount: safeMetric(record.checkpoint.scopeRestorationNotice.currentTargetCount)
+        } : null,
       partialReorganization: record.checkpoint.partialReorganization
         && Array.isArray(record.checkpoint.partialReorganization.remainingIds) ? {
           remainingIds: safeIds(record.checkpoint.partialReorganization.remainingIds),

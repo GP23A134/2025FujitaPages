@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-invalid-parent-holds-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-target-resume-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-approved-hold-codes-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-target-resume-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -13,6 +13,7 @@ import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
+import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-scope-restoration-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
@@ -753,7 +754,9 @@ async function start() {
     discussionResponder: (input) => capabilities.respond(input),
     searchClasses: (input) => capabilities.searchClasses(input),
     pendingAnswerHandler: async ({ conversationState, message, plan, signal, onProgress }) => {
-      const work = conversationState.activeWork;
+      const work = await runtime.repositories.work.get({
+        conversationId: conversationState.id, workId: conversationState.activeWorkId
+      }) || conversationState.activeWork;
       const savedScope = work?.scope;
       const pendingInteraction = conversationState.pendingInteraction || work?.pendingInteraction || null;
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
@@ -777,15 +780,41 @@ async function start() {
           };
         }
       }
-      const scopeSnapshot = editorContext.createSnapshot({
-        message, selectedIds: savedScope.editableIds,
-        targetTypes: moveTargetTypesFor(plan, work),
-        additionalReferenceIds: savedScope.referenceIds,
-        referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
+      const isStructureApproval = pendingInteraction?.id === 'reorganization-structure-approval'
+        && work.reorganizationStyle === 'rebuild_subclasses';
+      const savedStructure = isStructureApproval
+        ? work.checkpoint?.pagedReorganization?.structurePlan : null;
+      const structureTargetTypes = Array.isArray(savedStructure?.targetTypes) && savedStructure.targetTypes.length
+        ? savedStructure.targetTypes : Array.isArray(work.targetTypes) ? work.targetTypes : [];
+      const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true'
           || savedScope.referenceHierarchy === true
-          || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
-        includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
-      });
+          || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true);
+      let scopeSnapshot;
+      let restoredScopeDiffersFromConfirmedStructure = false;
+      if (isStructureApproval) {
+        const restored = restoreConfirmedReorganizationScope({
+          editorContext, savedScope, savedStructure,
+          targetTypes: structureTargetTypes, referenceHierarchy
+        });
+        if (restored.status !== 'restored') {
+          return {
+            status: 'stale', workId: conversationState.activeWorkId,
+            message: restored.reason === 'fingerprint_changed'
+              ? '構造案の確認後にクラス階層が変わったため、確認済みの対象範囲を使えません。最新の階層で再編を依頼してください。'
+              : '確認済み構造案の対象クラスを現在の階層から復元できませんでした。最新の選択範囲で再編を依頼してください。'
+          };
+        }
+        scopeSnapshot = restored.scopeSnapshot;
+        restoredScopeDiffersFromConfirmedStructure = restored.structureTargetsDiffer;
+      } else {
+        scopeSnapshot = editorContext.createSnapshot({
+          message, selectedIds: savedScope.editableIds,
+          targetTypes: moveTargetTypesFor(plan, work),
+          additionalReferenceIds: savedScope.referenceIds,
+          referenceHierarchy,
+          includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
+        });
+      }
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
         if (pendingInteraction?.id === 'move-tool-retry') {
@@ -796,6 +825,28 @@ async function start() {
           });
         }
         return { status: 'stale', message: '作業中に編集データが変わったため、確認回答を反映できません。最新状態で依頼し直してください。' };
+      }
+      if (restoredScopeDiffersFromConfirmedStructure) {
+        const revisionCount = Number.isSafeInteger(work.checkpoint?.scopeRestorationRevisionCount)
+          ? work.checkpoint.scopeRestorationRevisionCount : 0;
+        if (revisionCount >= 2) {
+          return {
+            status: 'stale', workId: conversationState.activeWorkId,
+            message: `対象範囲の不一致が${revisionCount}回続いたため、構造案の作り直しを停止しました。現在の選択範囲から再編を依頼してください。`
+          };
+        }
+        const saved = await runtime.repositories.work.update({
+          id: conversationState.activeWorkId,
+          patch: { checkpoint: {
+            ...(work.checkpoint || {}),
+            scopeRestorationRevisionCount: revisionCount + 1,
+            scopeRestorationNotice: {
+              previousTargetCount: savedStructure?.targetIds?.length || 0,
+              currentTargetCount: scopeSnapshot.editableIds.length
+            }
+          } }
+        });
+        if (!saved) throw new Error('再編対象範囲の復元結果を保存できませんでした。');
       }
       const requestsAnotherDestination = /(?:別|ほか|他)の既存クラスを移動先にしたい/u.test(message);
       const namesKnownClass = (scopeSnapshot.context?.classes || []).some((item) =>
@@ -825,7 +876,7 @@ async function start() {
       return runtimeReference.workCoordinator.continueWork({
         conversationId: conversationState.id,
         workId: conversationState.activeWorkId,
-        message,
+        message: restoredScopeDiffersFromConfirmedStructure ? work.objective : message,
         plan: executablePlan,
         workContext: {
           conversationId: conversationState.id,

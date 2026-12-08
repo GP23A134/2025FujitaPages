@@ -330,6 +330,10 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const opaqueIds = snapshot(targets).opaqueIdByLocalId;
   assert.deepEqual(requestTargetIds[0], targets.map((id) => opaqueIds.get(id)));
   assert.deepEqual(requestTargetIds[1], [opaqueIds.get('class-b')], '再判定入力に初回確定済みのIDを含めない');
+  assert.equal(pageRequests[0].targets[0].currentParent.label, '旧分類', '移動先判定には対象の現在の親クラスを文脈として渡す');
+  assert.equal(pageRequests[0].targets[0].currentParent.type, 'middle');
+  assert.equal(pageRequests[0].categories.some((item) => item.destinationId === pageRequests[0].targets[0].currentParent.id), false,
+    '現在の親クラスは構造案で許可された移動先でない限り移動先候補にしない');
   assert.equal(pageRequests[0].structureApproval, 'approved');
   assert.equal(pageRequests[1].structureApproval, 'approved');
   assert.match(pageRequests[1].reevaluationInstruction, /確認して承認済み/u);

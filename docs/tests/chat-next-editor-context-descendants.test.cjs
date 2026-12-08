@@ -6,6 +6,9 @@ const test = require('node:test');
 const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/adapters/editor/editor-context.js');
 const source = fs.readFileSync(sourcePath, 'utf8').replace(/^export function /gm, 'function ');
 const { createEditorContext } = new Function(`${source}\nreturn { createEditorContext };`)();
+const restoreSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/work/reorganization-scope-restoration.js'), 'utf8')
+  .replace(/^export function /gm, 'function ');
+const { restoreConfirmedReorganizationScope } = new Function(`${restoreSource}\nreturn { restoreConfirmedReorganizationScope };`)();
 
 test('descendant targeting includes only allowed types below selected roots', () => {
   const classes = [
@@ -39,4 +42,92 @@ test('descendant targeting includes only allowed types below selected roots', ()
     'top-1', 'middle-1', 'target-1', 'middle-sibling', 'target-sibling'
   ]);
   assert.ok(!reorganizationScope.editableIds.includes('middle-outside'));
+});
+
+test('structure approval restores the saved descendant targets instead of the selected parent', () => {
+  const classes = [
+    { id: 'top-1', type: 'top', label: '災害' },
+    { id: 'middle-1', type: 'middle', label: '現象' },
+    { id: 'class-1', type: 'class', label: '豪雨' },
+    { id: 'class-2', type: 'class', label: '暴風' },
+    { id: 'middle-2', type: 'middle', label: '被害' },
+    { id: 'class-3', type: 'class', label: '浸水' }
+  ];
+  const relations = [
+    { parent: 'top-1', child: 'middle-1' },
+    { parent: 'middle-1', child: 'class-1' },
+    { parent: 'middle-1', child: 'class-2' },
+    { parent: 'top-1', child: 'middle-2' },
+    { parent: 'middle-2', child: 'class-3' }
+  ];
+  const editor = { getState: () => ({ classes, relations, counts: {} }), applyOperations() {} };
+  const context = createEditorContext(editor, () => ({}));
+  const original = context.createSnapshot({
+    message: '', selectedIds: ['top-1'], targetTypes: ['class'], includeDescendantTargets: true
+  });
+  const result = restoreConfirmedReorganizationScope({
+    editorContext: context,
+    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false },
+    savedStructure: { targetIds: ['class-1', 'class-2', 'class-3'], targetTypes: ['class'], sourceFingerprint: original.fingerprint },
+    targetTypes: ['class'], referenceHierarchy: false
+  });
+
+  assert.equal(result.status, 'restored');
+  assert.deepEqual([...result.scopeSnapshot.editableIds].sort(), ['class-1', 'class-2', 'class-3']);
+  assert.equal(result.structureTargetsDiffer, false);
+});
+
+test('structure approval detects a changed target set and requires the structure to be reconsidered', () => {
+  const classes = [
+    { id: 'top-1', type: 'top', label: '災害' },
+    { id: 'class-1', type: 'class', label: '豪雨' },
+    { id: 'class-2', type: 'class', label: '暴風' }
+  ];
+  const relations = [{ parent: 'top-1', child: 'class-1' }, { parent: 'top-1', child: 'class-2' }];
+  const editor = { getState: () => ({ classes, relations, counts: {} }), applyOperations() {} };
+  const context = createEditorContext(editor, () => ({}));
+  const current = context.createSnapshot({
+    message: '', selectedIds: ['top-1'], targetTypes: ['class'], includeDescendantTargets: true
+  });
+  const result = restoreConfirmedReorganizationScope({
+    editorContext: context,
+    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false },
+    savedStructure: { targetIds: ['class-1'], targetTypes: ['class'], sourceFingerprint: current.fingerprint },
+    targetTypes: ['class'], referenceHierarchy: false
+  });
+
+  assert.equal(result.status, 'restored');
+  assert.equal(result.structureTargetsDiffer, true);
+  assert.deepEqual([...result.scopeSnapshot.editableIds].sort(), ['class-1', 'class-2']);
+});
+
+test('structure approval refuses restoration after the hierarchy fingerprint changes', () => {
+  const classes = [{ id: 'top-1', type: 'top', label: '災害' }, { id: 'class-1', type: 'class', label: '豪雨' }];
+  const relations = [{ parent: 'top-1', child: 'class-1' }];
+  const editor = { getState: () => ({ classes, relations, counts: {} }), applyOperations() {} };
+  const context = createEditorContext(editor, () => ({}));
+  classes.push({ id: 'class-2', type: 'class', label: '暴風' });
+  relations.push({ parent: 'top-1', child: 'class-2' });
+  const result = restoreConfirmedReorganizationScope({
+    editorContext: context,
+    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false },
+    savedStructure: { targetIds: ['class-1'], targetTypes: ['class'], sourceFingerprint: 'old-fingerprint' },
+    targetTypes: ['class'], referenceHierarchy: false
+  });
+
+  assert.deepEqual(result, { status: 'stale', reason: 'fingerprint_changed' });
+});
+
+test('pending structure approval is wired through the saved-scope restoration helper', () => {
+  const entry = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
+  assert.match(entry, /restoreConfirmedReorganizationScope\(\{\s*editorContext, savedScope, savedStructure/u);
+  assert.match(entry, /restoredScopeDiffersFromConfirmedStructure\s*=\s*restored\.structureTargetsDiffer/u);
+  assert.match(entry, /message: restoredScopeDiffersFromConfirmedStructure \? work\.objective : message/u);
+  assert.match(entry, /revisionCount >= 2/u);
+  assert.match(entry, /previousTargetCount: savedStructure\?\.targetIds\?\.length/u);
+  const page = fs.readFileSync(path.join(__dirname, '../edit.html'), 'utf8');
+  assert.match(page, /entry\.js\?v=20261208-reorg-target-resume-v1/u);
+  const capabilities = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
+  assert.match(capabilities, /構造案の確認待ちではありません/u);
+  assert.match(capabilities, /scopeRestorationNotice\.previousTargetCount/u);
 });

@@ -9,8 +9,9 @@ const { createWorkCoordinator } = new Function(`${source}\nreturn { createWorkCo
 
 test('returns proposal results with a warning when checkpoint persistence fails', async () => {
   let updateCount = 0;
+  let createdWork;
   const workRepository = {
-    async create(record) { return { ...record, id: 'work-1' }; },
+    async create(record) { createdWork = { ...record, id: 'work-1' }; return createdWork; },
     async get() { return null; },
     async update() { updateCount += 1; return updateCount === 1; }
   };
@@ -27,12 +28,13 @@ test('returns proposal results with a warning when checkpoint persistence fails'
   const savedResult = await coordinator.startWork({
     conversationId: 'conversation-1',
     message: '移動案を作って',
-    plan: { executionBrief: { objective: '移動案' }, summary: '移動', requestedOperations: [], effectiveOperations: [] },
+    plan: { executionBrief: { objective: '移動案' }, summary: '移動', targetTypes: ['class'], requestedOperations: [], effectiveOperations: [] },
     workContext: { scope: { editableIds: ['class-1'] } }
   });
 
   assert.equal(savedResult.status, 'proposal_review');
   assert.equal(savedResult.workId, 'work-1');
+  assert.deepEqual(createdWork.targetTypes, ['class']);
   assert.equal(savedResult.proposals, result.proposals);
   assert.match(savedResult.persistenceWarning, /作業状態を保存できませんでした/u);
   assert.equal(updateCount, 2);

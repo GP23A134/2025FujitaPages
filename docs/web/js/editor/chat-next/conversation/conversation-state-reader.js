@@ -25,6 +25,7 @@ export function createConversationStateReader({ conversationRepository, workRepo
         policy: activeWork.policy,
         structureMode: activeWork.structureMode,
         reorganizationStyle: activeWork.reorganizationStyle,
+        targetTypes: activeWork.targetTypes,
         status: activeWork.status,
         requestedOperations: activeWork.requestedOperations,
         effectiveOperations: activeWork.effectiveOperations,
