@@ -21,3 +21,5 @@ node --test tests/*.test.cjs
 `chat-next-reorganization-structure-request.test.cjs` は、構造案リクエストの設定、入力縮小へのフォールバック、空の構造案に対する既存の再要求を確認します。
 
 `chat-next-reorganization-page-runner.test.cjs` は、ページ単位処理が承認済み構造案・対象スナップショット・既存の進捗イベントを保って実行されることを確認します。
+
+`chat-next-loop-runner.test.cjs` は、LoopRunner がプロファイルに登録されていない道具を実行せず、定義した上限を超える呼び出しを止めることを確認します。

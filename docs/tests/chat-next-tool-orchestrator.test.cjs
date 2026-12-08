@@ -3,10 +3,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/tool-orchestrator.js'), 'utf8')
-  .replace(/^export async function /gm, 'async function ')
-  .replace(/^export function /gm, 'function ');
-const { createToolOrchestrator } = new Function(`${source}\nreturn { createToolOrchestrator };`)();
 function load(relativePath, names, dependencies = {}) {
   const text = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next', relativePath), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
@@ -15,6 +11,14 @@ function load(relativePath, names, dependencies = {}) {
     .replace(/^export const /gm, 'const ');
   return new Function(...Object.keys(dependencies), `${text}\nreturn { ${names.join(', ')} };`)(...Object.values(dependencies));
 }
+const { createLoopProfile } = load('agent/loop-profile.js', ['createLoopProfile']);
+const { createLoopRunner } = load('agent/loop-runner.js', ['createLoopRunner']);
+const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/tool-orchestrator.js'), 'utf8')
+  .replace(/^import .*;\r?\n/gm, '')
+  .replace(/^export async function /gm, 'async function ')
+  .replace(/^export function /gm, 'function ');
+const { createToolOrchestrator } = new Function('createLoopProfile', 'createLoopRunner',
+  `${source}\nreturn { createToolOrchestrator };`)(createLoopProfile, createLoopRunner);
 const { validateTurnPlan } = load('conversation/turn-plan.js', ['validateTurnPlan']);
 const { TARGET_BATCH_SIZE } = load('proposals/proposal-batching.js', ['TARGET_BATCH_SIZE']);
 const { DEFAULT_CHAT_FEATURE_FLAGS } = load('app/feature-flags.js', ['DEFAULT_CHAT_FEATURE_FLAGS']);
