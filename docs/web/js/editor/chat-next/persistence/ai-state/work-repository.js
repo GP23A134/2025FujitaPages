@@ -148,7 +148,14 @@ function normalizePagedReorganization(value) {
         const parentId = safeText(item.parentId, 256);
         if (!temporaryId || !label || !parentId) return [];
         return [{ temporaryId, label, parentId, classType: 'middle', description: safeText(item.description, 500) }];
-      }) : []
+      }) : [],
+      rejectedCategories: Array.isArray(value.structurePlan.rejectedCategories)
+        ? value.structurePlan.rejectedCategories.slice(0, 100).flatMap((item) => {
+          const label = safeText(item?.label, 160);
+          const criteria = safeText(item?.criteria, 500);
+          if (!label || !criteria) return [];
+          return [{ label, criteria, reason: safeText(item.reason, 200) || '新設分類先の親クラスが許可範囲外' }];
+        }) : []
     } : null,
     pages
   };

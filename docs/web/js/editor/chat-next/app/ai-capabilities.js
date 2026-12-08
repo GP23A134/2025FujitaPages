@@ -77,7 +77,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[{id,label,type}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。対象の現在の親クラス情報は移動先判断に使わず、categoriesの確定済み構造・ラベル・分類基準に沿って分類します。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。IDは入力内の値をそのまま使います。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[{id,label,type}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。対象の現在の親クラス情報は移動先判断に使わず、categoriesの確定済み構造・ラベル・分類基準に沿って分類します。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にし、除外理由を短く記載します。IDは入力内の値をそのまま使います。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
@@ -399,6 +399,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 ? `@${parentId}` : parentId
               : null,
             criteria
+          })),
+          excludedCategories: (workContext.reorganizationStructurePlan.rejectedCategories || []).map((item) => ({
+            label: item.label, criteria: item.criteria, reason: item.reason
           })),
           excludedOldMiddleIds: pageStructurePlan.excludedOldMiddleIds,
           allowedOperations: plan.effectiveOperations
@@ -813,7 +816,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const references = (fullSnapshot?.referenceIds || []).filter((id) => !targetIdSet.has(id))
         .sort((left, right) => String(left).localeCompare(String(right)));
       const scopeSignature = JSON.stringify({
-        version: 'fixed-structure-paged-reorganization-v6', structureMode,
+        version: 'fixed-structure-paged-reorganization-v7', structureMode,
         sourceFingerprint: fullSnapshot?.fingerprint || '',
         targetIds: orderedTargetIds,
         referenceIds: references,
@@ -828,8 +831,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
       const reviseStructure = work.pendingInteraction?.id === 'reorganization-structure-approval'
         && savedPages?.structureApproval !== 'approved' && !approvesStructure && !cancelsStructure;
-      const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v6' });
-      const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v6'
+      const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v7' });
+      const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v7'
         && savedStructure?.sourceFingerprint === fullSnapshot?.fingerprint
         && savedStructure?.structureSignature === structureSignature
         && Array.isArray(savedStructure.categories)
@@ -838,7 +841,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       let fixedStructurePlan = canReuseStructure ? savedStructure : null;
       const canResume = savedPages?.sourceFingerprint === fullSnapshot?.fingerprint
         && savedPages?.scopeSignature === scopeSignature
-        && savedPages?.version === 'fixed-structure-paged-reorganization-v6'
+        && savedPages?.version === 'fixed-structure-paged-reorganization-v7'
         && canReuseStructure
         && savedPages?.pageSize === pageSize
         && Array.isArray(savedPages.pages)
@@ -850,7 +853,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const pageResultMap = new Map(pages.filter((page) => page.status === 'completed' && page.result)
         .map((page) => [page.id, page.result]));
       let revisionCount = canResume ? Math.min(savedPages.revisionCount || 0, MAX_REORGANIZATION_REVISIONS) : 0;
-      let structureApproval = savedPages?.structureApproval === 'approved' ? 'approved' : 'pending';
+      let structureApproval = canReuseStructure && savedPages?.structureApproval === 'approved' ? 'approved' : 'pending';
       if (!fixedStructurePlan) {
         const classById = new Map(classes.map((item) => [item.id, item]));
         const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
@@ -1004,6 +1007,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const categorySignatures = new Set();
         const temporaryClassIds = new Map();
         const categories = [];
+        const rejectedCategories = [];
         const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
         const destinationByOpaqueId = new Map(eligibleDestinations.map((item) => [item.id, item]));
         let nextTemporaryClassNumber = 1;
@@ -1034,10 +1038,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const validNestedParent = typeof item.parentKey === 'string'
               && /^[A-Za-z0-9_-]{1,40}$/u.test(item.parentKey)
               && temporaryClassIds.has(item.parentKey);
+            const invalidParent = !parentClassId || (!validExistingParent && !validNestedParent)
+              || (item.parentKey && item.parentId !== null);
+            if (invalidParent) {
+              rejectedCategories.push({
+                label: item.label.trim(), criteria: item.criteria.trim(),
+                reason: '新設分類先の親クラスが許可範囲外'
+              });
+              continue;
+            }
             const categorySignature = JSON.stringify([item.kind, item.label.normalize('NFKC').trim().toLocaleLowerCase(), parentClassId]);
             if (item.classId !== null || !validKey || !item.tempId || item.tempId.startsWith('@')
-              || temporaryClassIds.has(item.key) || !parentClassId || (!validExistingParent && !validNestedParent)
-              || (item.parentKey && item.parentId !== null)) {
+              || temporaryClassIds.has(item.key)) {
               return { status: 'failed', message: `新設分類先「${item.label}」の親クラスが許可範囲外です。`, metrics: totalMetrics };
             }
             if (categorySignatures.has(categorySignature)) return { status: 'failed', message: `新設分類先「${item.label}」が重複しています。`, metrics: totalMetrics };
@@ -1061,7 +1073,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }
           categories.push(category);
         }
-        if (!categories.length) {
+        if (!categories.length && !rejectedCategories.length) {
           return {
             status: 'awaiting_user',
             message: '中間クラスを含む構造案を作成できませんでした。再編したい分類先や分類の軸を入力してください。',
@@ -1077,12 +1089,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           temporaryId: item.tempId, label: item.label, parentId: item.parentId, classType: 'middle', description: item.criteria
         }));
         fixedStructurePlan = {
-          version: 'fixed-reorganization-structure-v6', structureSignature,
+          version: 'fixed-reorganization-structure-v7', structureSignature,
           sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
           excludedOldMiddleIds: [...excludedOldMiddleIds].sort(),
-          categories, additions
+          categories, additions, rejectedCategories
         };
+        if (!categories.length && rejectedCategories.length) structureApproval = 'approved';
       }
+      fixedStructurePlan.rejectedCategories ||= [];
       const structureParentIds = [
         ...fixedStructurePlan.additions.map((item) => item.parentId),
         ...fixedStructurePlan.categories.filter((item) => item.kind === 'existing_middle')
@@ -1098,7 +1112,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             (result.targetReviews || []).some((review) => review.targetId === id))),
           dataVersion: work.scope?.dataVersion || '',
           pagedReorganization: {
-            version: 'fixed-structure-paged-reorganization-v6', scopeSignature,
+            version: 'fixed-structure-paged-reorganization-v7', scopeSignature,
             sourceFingerprint: fullSnapshot?.fingerprint || '', pageSize, revisionCount,
             structurePlan: fixedStructurePlan, structureApproval,
             pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
@@ -1138,7 +1152,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               criteria: category.criteria
             };
           });
-          const question = '再編後の中間クラス案を確認してください。';
+          const rejectedLabels = (fixedStructurePlan.rejectedCategories || []).map((item) => item.label).filter(Boolean);
+          const rejectedNote = rejectedLabels.length
+            ? `\n\n親クラスが許可範囲外のため、${rejectedLabels.join('、')}を構造案から除外します。該当する対象は移動先判定で保留します。`
+            : '';
+          const question = `再編後の中間クラス案を確認してください。${rejectedNote}`;
           await persistPageState('reorganization_structure_awaiting_approval');
           return {
             status: 'awaiting_user',
@@ -1284,7 +1302,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return {
             status: 'failed', message: `再編ページ${failedPage.id}の評価に失敗したため、全体案を作成できません。${failedPage.error}`,
             targetReviews: partialReviews,
-            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
+            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v7', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
             metrics: totalMetrics
           };
         }
@@ -1330,7 +1348,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (pageFailure) return {
           status: 'failed', message: `構造見直し中に影響ページの評価が失敗しました。${pageFailure.error?.message || ''}`,
           targetReviews: [...pageResultMap.values()].flatMap((result) => result.targetReviews || []),
-          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } }, metrics: totalMetrics
+          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v7', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } }, metrics: totalMetrics
         };
         revisionCount += 1;
         pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
@@ -1437,9 +1455,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
       }
       const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。${holdReasonSummary ? `\n保留理由の上位：${holdReasonSummary}` : ''}`;
+      const rejectedCategoryNotice = fixedStructurePlan.rejectedCategories.length
+        ? `\n構造案から除外した分類先：${fixedStructurePlan.rejectedCategories.map((item) => item.label).join('、')}。該当する対象は保留にしています。`
+        : '';
       const mergedMessage = noActionableProposalAfterMissingReviews
-        ? `AIから${missingCompletionCount}件の対象判定が返らず、移動案を作成できませんでした。判定の返却数と照合結果を確認してから再実行してください。\n\n${targetReviewSummary}`
-        : [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
+        ? `AIから${missingCompletionCount}件の対象判定が返らず、移動案を作成できませんでした。判定の返却数と照合結果を確認してから再実行してください。\n\n${targetReviewSummary}${rejectedCategoryNotice}`
+        : [combined.message, `${targetReviewSummary}${rejectedCategoryNotice}`].filter(Boolean).join('\n\n');
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
       }
@@ -1469,7 +1490,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           completedIds: noActionableProposalAfterMissingReviews
             ? orderedTargetIds.filter((targetId) => !retryTargetIds.has(targetId)) : orderedTargetIds,
           remainingIds: noActionableProposalAfterMissingReviews ? [...retryTargetIds] : [],
-          dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
+          dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v7', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
         metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
       };
     }
