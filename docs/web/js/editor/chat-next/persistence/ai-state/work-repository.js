@@ -184,6 +184,11 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      partialReorganization: record.checkpoint.partialReorganization
+        && Array.isArray(record.checkpoint.partialReorganization.remainingIds) ? {
+          remainingIds: safeIds(record.checkpoint.partialReorganization.remainingIds),
+          sourceFingerprint: safeText(record.checkpoint.partialReorganization.sourceFingerprint, 500000)
+        } : null,
       fixedMoveDestinations: record.checkpoint.fixedMoveDestinations
         && record.checkpoint.fixedMoveDestinations.version === 'fixed-existing-move-destinations-v1'
         ? {

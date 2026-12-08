@@ -97,7 +97,9 @@ test('work repository restores paged reorganization results and iteration checkp
   await works.create({
     conversationId: 'conversation-1', status: 'running',
     scope: { editableIds: ['target-1'], dataVersion: 'v1' },
-    checkpoint: { stage: 'reorganization_page_completed', pagedReorganization: {
+    checkpoint: { stage: 'reorganization_page_completed', partialReorganization: {
+      remainingIds: ['target-2', 'target-3'], sourceFingerprint: 'before-apply-fingerprint'
+    }, pagedReorganization: {
       version: 'paged-reorganization-v1', scopeSignature: 'scope-signature',
       sourceFingerprint: 'fingerprint', pageSize: 40, revisionCount: 1,
       pages: [{ id: 'page-1', targetIds: ['target-1'], status: 'completed', result: {
@@ -116,6 +118,8 @@ test('work repository restores paged reorganization results and iteration checkp
   assert.equal(restored.checkpoint.pagedReorganization.scopeSignature, 'scope-signature');
   assert.equal(restored.checkpoint.pagedReorganization.sourceFingerprint, 'fingerprint');
   assert.equal(restored.checkpoint.pagedReorganization.revisionCount, 1);
+  assert.deepEqual(restored.checkpoint.partialReorganization.remainingIds, ['target-2', 'target-3']);
+  assert.equal(restored.checkpoint.partialReorganization.sourceFingerprint, 'before-apply-fingerprint');
   assert.deepEqual(restored.checkpoint.pagedReorganization.pages[0].result.targetReviews.map((item) => item.targetId), ['target-1']);
   assert.equal(restored.checkpoint.pagedReorganization.pages[0].result.proposals[0].proposal.id, 'proposal-1');
   assert.equal(restored.checkpoint.pagedReorganization.pages[0].result.pageSummary.categories[0].count, 1);

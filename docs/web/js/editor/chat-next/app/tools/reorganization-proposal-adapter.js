@@ -24,6 +24,7 @@ function summarize(result, targetCount) {
   counts.unprocessed = Math.max(0, targetCount - counts.move - counts.unchanged - counts.hold);
   const status = result?.status === 'stale' ? 'stale'
     : result?.status === 'proposal_review' && counts.unprocessed === 0 ? 'completed'
+      : result?.status === 'proposal_review' && result?.partialReorganization ? 'partial'
       : result?.status === 'awaiting_user' || result?.status === 'needs_clarification' ? 'confirmation_required'
         : 'page_failed';
   return Object.freeze({
@@ -66,7 +67,7 @@ export function createReorganizationProposalAdapter({ buildProposal, enabled = f
     const result = await buildProposal(input);
     const toolSummary = summarize(result, targetCount);
     if (typeof onToolSummary === 'function') onToolSummary(toolSummary);
-    if (result?.status === 'proposal_review' && toolSummary.counts.unprocessed > 0) {
+    if (result?.status === 'proposal_review' && toolSummary.counts.unprocessed > 0 && !result.partialReorganization) {
       return {
         status: 'failed',
         message: '再編対象の一部を判定できなかったため、変更案として確定しませんでした。対象を分けて再実行してください。',

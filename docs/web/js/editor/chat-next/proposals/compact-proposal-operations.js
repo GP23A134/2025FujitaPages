@@ -28,7 +28,7 @@ function compactOperationType(tuple, classTypeById) {
   return null;
 }
 
-export function expandCompactProposalOperations(response, snapshot, allowedOperations = []) {
+export function expandCompactProposalOperations(response, snapshot, allowedOperations = [], { requireTargetCoverage = false } = {}) {
   if (!response || typeof response !== 'object' || !Array.isArray(response.proposals)) return response;
   const existingClassTypes = new Map((snapshot?.context?.classes || []).map((item) => [item.id, item.type]));
   const editableOpaqueIds = (snapshot?.context?.classes || [])
@@ -159,14 +159,16 @@ export function expandCompactProposalOperations(response, snapshot, allowedOpera
   });
   forcedHolds.forEach((reason, targetId) => reviews.push({ targetId, disposition: 'hold', reason }));
   const reviewedIds = new Set(reviews.map((review) => review.targetId));
-  editableOpaqueIds.forEach((targetId) => {
-    if (reviewedIds.has(targetId)) return;
-    reviews.push({
-      targetId,
-      disposition: 'hold',
-      reason: 'AIの判定が返されなかったため、安全のため保留しました。'
+  if (!requireTargetCoverage) {
+    editableOpaqueIds.forEach((targetId) => {
+      if (reviewedIds.has(targetId)) return;
+      reviews.push({
+        targetId,
+        disposition: 'hold',
+        reason: 'AIの判定が返されなかったため、安全のため保留しました。'
+      });
     });
-  });
+  }
   return {
     ...response,
     message: discardedUnauthorizedCount

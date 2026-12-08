@@ -38,6 +38,9 @@ test('proposal replies render the old inline review queue inside the chat messag
   const entry = read('web/js/editor/chat-next/entry.js');
   const view = read('web/js/editor/chat-next/ui/proposal-review/proposal-response-view.js');
   assert.match(entry, /appendProposalMessage\(result,\s*elapsed\)/u);
+  assert.match(entry, /版キー：\$\{CHAT_RELEASE_KEY\}/u);
+  assert.match(entry, /result\.metrics\?\.apiCalls\s*>\s*0/u);
+  assert.match(entry, /result\?\.status === 'awaiting_user' && result\.pendingInteraction\?\.id === 'reorganization-high-hold-rate' && result\.targetReviews\?\.length/u);
   assert.match(view, /ai-proposal-queue ai-proposal-queue-compact/u);
   assert.match(view, /ai-proposal-list-item/u);
   assert.match(view, /proposal\.summary/u);

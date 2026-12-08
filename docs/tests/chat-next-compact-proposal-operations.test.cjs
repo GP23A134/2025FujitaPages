@@ -55,7 +55,16 @@ test('marks malformed compact tuples and operations outside the allowed set for 
   const malformed = expandCompactProposalOperations({ proposals: [{ operations: [['x', 'C1']] }], targetReviews }, snapshot, []);
   const forbidden = expandCompactProposalOperations({ proposals: [{ operations: [['m', 'C1', 'C2']] }], targetReviews }, snapshot, []);
   assert.equal(malformed.proposals[0].operations[0].type, 'invalid_compact_operation');
-  assert.equal(forbidden.proposals[0].operations[0].type, 'invalid_compact_operation');
+  assert.deepEqual(forbidden.proposals, []);
+  assert.deepEqual(forbidden.targetReviews, [{
+    targetId: 'C1', disposition: 'hold', reason: '計画で許可されていない操作が含まれていたため、この対象は保留しました。'
+  }]);
+});
+
+test('does not convert missing target decisions into holds when full coverage is required', () => {
+  const targetReviews = { unchangedIds: [], holds: [] };
+  const result = expandCompactProposalOperations({ proposals: [], targetReviews }, snapshot, [], { requireTargetCoverage: true });
+  assert.deepEqual(result.targetReviews, []);
 });
 
 test('uses compact arrays in the strict proposal response schema', () => {

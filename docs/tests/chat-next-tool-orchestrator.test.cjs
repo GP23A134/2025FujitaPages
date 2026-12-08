@@ -234,7 +234,7 @@ test('selected change tool executes proposal preparation and returns it without 
   assert.equal(proposalCalls, 1);
 });
 
-test('the same generic change tool starts an uncapped reorganization without preflight confirmation', async () => {
+test('the generic change tool routes an uncapped reorganization to the work engine', async () => {
   let started;
   let awaitUserCalls = 0;
   const plan = {

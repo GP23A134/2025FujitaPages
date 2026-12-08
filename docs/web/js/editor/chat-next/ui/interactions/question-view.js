@@ -31,6 +31,9 @@ function createQuestionDockView(dock, messages) {
   };
 
   return Object.freeze({
+    cancel() {
+      if (resolveCurrent) finish([], []);
+    },
     ask(questions) {
       if (resolveCurrent) throw new Error('別の確認質問が表示されています。');
       const currentQuestions = (questions || []).map((question, index) => typeof question === 'string'

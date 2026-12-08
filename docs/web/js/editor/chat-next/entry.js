@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-combined-reorganization-preview-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorganization-cost-safeguards-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261204-staged-review-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -11,6 +11,7 @@ import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-contro
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
+import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -445,6 +446,12 @@ async function appendProposalMessage(result, elapsed = '') {
     duration.textContent = `(${elapsed})`;
     body.append(duration);
   }
+  if (result.metrics?.apiCalls > 0) {
+    const release = document.createElement('small');
+    release.className = 'ai-message-version';
+    release.textContent = `版キー：${CHAT_RELEASE_KEY}`;
+    body.append(release);
+  }
   messages.scrollTop = messages.scrollHeight;
   return article;
 }
@@ -458,7 +465,11 @@ function showResult(result) {
   }) || 'この相談はまだ扱えません。対応可能な操作を指定してください。');
   if (result?.status === 'scope_blocked') return includeConversationReply('変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。');
   if (result?.status === 'completed') return includeConversationReply(result.message || '評価の結果、変更案はありません。');
-  if (result?.status === 'awaiting_user') return includeConversationReply(result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。');
+  if (result?.status === 'awaiting_user') return includeConversationReply(
+    result.pendingInteraction?.id === 'reorganization-high-hold-rate'
+      ? result.message || result.pendingInteraction.question
+      : result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。'
+  );
   if (result?.status === 'proposal_review') return formatProposalResponse(result);
   if (result?.status === 'stale') return includeConversationReply(result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。');
   if (result?.status === 'invalid_turn_plan') return `AIの計画を検証できませんでした。${(result.errors || []).join(' ')}`;
@@ -608,7 +619,9 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     const elapsed = formatElapsedDuration(Date.now() - requestStartedAt);
     processingStatusText = '回答文を表示中';
     renderProcessingStatus({ announce: true });
-    if (result?.status === 'proposal_review' || (result?.status === 'completed' && result.targetReviews?.length)) {
+    if (result?.status === 'proposal_review'
+      || (result?.status === 'completed' && result.targetReviews?.length)
+      || (result?.status === 'awaiting_user' && result.pendingInteraction?.id === 'reorganization-high-hold-rate' && result.targetReviews?.length)) {
       await appendProposalMessage(result, elapsed);
     }
     else if (result?.status === 'awaiting_user'
@@ -637,6 +650,14 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         options: wantsHierarchyReference
           ? [{ id: 'enable-hierarchy-reference', label: '上位・中間クラスを参照して続ける（変更対象は広げません）' }]
           : (result.pendingInteraction.options || []).map((label, index) => ({ id: `pending-option-${index + 1}`, label }))
+      }];
+    }
+    if (result?.status === 'proposal_review'
+      && result.pendingInteraction?.id === 'reorganization-high-hold-rate') {
+      followupQuestions = [{
+        id: result.pendingInteraction.id,
+        text: result.pendingInteraction.question,
+        options: (result.pendingInteraction.options || []).map((label, index) => ({ id: `pending-option-${index + 1}`, label }))
       }];
     }
     if (result?.status === 'proposal_review' && Array.isArray(result.proposals) && result.proposals.length) {
@@ -927,19 +948,82 @@ async function start() {
       proposalResponseView?.markApplied(currentProposal?.proposal?.id);
       if (!conversation?.id) return;
       const works = await runtimeReference.repositories.work.list({ conversationId: conversation.id });
-      const work = works.find((item) => ['proposal_review', 'running'].includes(item.status));
+      const work = works.find((item) => ['proposal_review', 'running'].includes(item.status)
+        || (item.status === 'completed' && item.checkpoint?.partialReorganization));
       if (!work) return;
+      const partial = work.checkpoint?.partialReorganization;
+      if (partial) {
+        followupQuestions = null;
+        questionView?.cancel?.();
+      }
+      const savedProposals = (work.checkpoint?.proposals || []).map((item) => item.proposal?.id === currentProposal?.proposal?.id
+        ? serializeProposalCheckpoint({ ...currentProposal, status: 'applied' }) : item);
+      const allApplied = savedProposals.length > 0 && savedProposals.every((item) => item.status === 'applied');
       await runtimeReference.repositories.work.update({ id: work.id, patch: {
-        status: 'completed',
+        status: allApplied ? 'completed' : 'proposal_review',
+        ...(partial ? { pendingInteraction: null } : {}),
         checkpoint: {
           ...(work.checkpoint || {}),
-          stage: 'completed',
-          cursor: work.checkpoint?.remainingIds?.length ? work.checkpoint.cursor : work.checkpoint?.cursor || 0,
-          remainingIds: [],
-          proposals: (work.checkpoint?.proposals || []).map((item) => item.proposal?.id === currentProposal?.proposal?.id
-            ? serializeProposalCheckpoint({ ...currentProposal, status: 'applied' }) : item)
+          stage: allApplied ? (partial ? 'partial_reorganization_applied' : 'completed') : 'proposal_review',
+          cursor: work.checkpoint?.cursor || 0,
+          remainingIds: partial?.remainingIds || work.checkpoint?.remainingIds || [],
+          proposals: savedProposals
         }
       } });
+      if (allApplied && partial?.remainingIds?.length) {
+        const remainingIds = partial.remainingIds;
+        const latestSnapshot = editorContext.createSnapshot({
+          message: work.objective,
+          selectedIds: remainingIds,
+          targetTypes: ['class'],
+          referenceHierarchy: work.scope?.referenceHierarchy === true,
+          additionalReferenceIds: work.scope?.referenceIds || []
+        });
+        const remainingCount = latestSnapshot.editableIds.length;
+        if (remainingCount) {
+          const referenceSnapshot = latestSnapshot.context.referenceHierarchy ? latestSnapshot : null;
+          const nextMessage = `前の再編で保留・未処理になった残り${remainingCount}件を、新しい作業として再編します。`;
+          const nextResult = await runtimeReference.app.handleTurn({
+            conversationId: conversation.id,
+            message: nextMessage,
+            skipToolOrchestration: true,
+            toolSelectedPlan: {
+              structureMode: 'design', targetTypes: ['class'],
+              changeOperations: work.effectiveOperations || work.requestedOperations || [],
+              questions: [], unsupportedParts: []
+            },
+            uiSnapshot: {
+              selectedIds: latestSnapshot.selectedIds,
+              referenceParents: latestSnapshot.context.referenceHierarchy,
+              referenceIntermediate: latestSnapshot.context.referenceHierarchy,
+              scopeContext: latestSnapshot.context,
+              scopeSnapshot: latestSnapshot,
+              expandedScopeSnapshot: referenceSnapshot
+            },
+            onProgress: async ({ type, plan, toolName }) => showProcessingStage(type, plan, toolName)
+          });
+          const nextText = nextResult.message || showResult(nextResult);
+          await appendAssistantMessage(nextText);
+          await runtimeReference.repositories.conversation.appendMessage({
+            conversationId: conversation.id, role: 'assistant', text: nextText, workId: nextResult.workId || null
+          });
+          if (nextResult.status === 'awaiting_user' && nextResult.pendingInteraction?.question) {
+            const questions = [{
+              id: nextResult.pendingInteraction.id || 'pending-answer',
+              text: nextResult.pendingInteraction.question,
+              options: (nextResult.pendingInteraction.options || []).map((label, index) => ({ id: `pending-option-${index + 1}`, label }))
+            }];
+            void questionView.ask(questions).then((answers) => {
+              if (!answers?.length) return;
+              const answerText = answers.map((answer) => `${questions.find((item) => item.id === answer.questionId)?.text || '確認事項'}\n回答: ${answer.text}`).join('\n\n');
+              void sendMessage(answerText, { showUserMessage: false });
+            }).catch((error) => errorReporter.report(error, 'AIチャット 確認質問'));
+          }
+          return `確定分を適用しました。残り${remainingCount}件を適用後の階層から取り直し、新しい再編作業を作成しました。`;
+        }
+        return '確定分を適用しました。残りの対象はすでに存在しないため、新しい作業は作成しませんでした。';
+      }
+      return '';
     }
   });
   proposalResponseView = createProposalResponseView({

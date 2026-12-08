@@ -61,6 +61,20 @@ test('diagnostics accept reorganization summaries but still omit class data and 
   assert.equal(JSON.stringify(reporter.getLatestDiagnostic()).includes('C-777'), false);
 });
 
+test('diagnostics preserve the aggregate partial status without target details', () => {
+  const reporter = createErrorReporter({ consoleImpl: { error() {}, warn() {} } });
+  reporter.setToolSummary({
+    tool: 'plan_reorganization', status: 'partial',
+    counts: { targets: 201, move: 1, unchanged: 0, hold: 199, unprocessed: 1 },
+    targetLabel: 'private label', targetId: 'C-private'
+  });
+  reporter.report(new Error('failed'), 'AIチャット 送信');
+  assert.deepEqual(reporter.getLatestDiagnostic().toolSummary, {
+    tool: 'plan_reorganization', status: 'partial',
+    counts: { targets: 201, move: 1, unchanged: 0, hold: 199, unprocessed: 1 }
+  });
+});
+
 test('orchestrator diagnostics retain tool distribution but exclude arguments and class data', () => {
   const reporter = createErrorReporter({ consoleImpl: { error() {}, warn() {} } });
   reporter.setToolSummary({

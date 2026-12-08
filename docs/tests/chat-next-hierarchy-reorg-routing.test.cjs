@@ -115,14 +115,14 @@ test('enabled tool orchestration dispatches to the injected handler without runn
   const handle = createHandleTurn({
     featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
     planTurn: async () => { plannerCalls += 1; throw new Error('legacy planner should not run'); },
-    getConversationState: async () => { throw new Error('legacy state reader should not run'); },
+    getConversationState: async () => ({ id: 'conversation-flag-on', activeWorkId: null, activeWork: null, pendingInteraction: null }),
     toolOrchestrator: { handleTurn: async (input) => { receivedInput = input; return { status: 'tool-path' }; } }
   });
   const request = { conversationId: 'conversation-flag-on', message: '整理して', uiSnapshot: { selectedIds: ['local-id'] } };
   const result = await handle(request);
   assert.equal(result.status, 'tool-path');
   assert.equal(plannerCalls, 0);
-  assert.deepEqual(Object.keys(receivedInput).sort(), ['conversationId', 'message', 'onProgress', 'prepareClassChanges', 'signal', 'uiSnapshot'].sort());
+  assert.deepEqual(Object.keys(receivedInput).sort(), ['conversationId', 'conversationState', 'message', 'onProgress', 'prepareClassChanges', 'signal', 'uiSnapshot'].sort());
   assert.equal(typeof receivedInput.prepareClassChanges, 'function');
 });
 
@@ -156,7 +156,7 @@ test('reorganization planning enables middle class additions when classification
   assert.match(plannerPrompt, /新しい分類を一つ追加するだけならexistingの追加操作/u);
 });
 
-test('starts a rebuild without preflight confirmation and keeps its design plan', async () => {
+test('routes a rebuild to the work engine and keeps its design plan', async () => {
   const plan = {
     turnDisposition: 'start_work', status: 'ready', taskType: 'change',
     structureMode: 'existing', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'],
@@ -187,7 +187,7 @@ test('starts a rebuild without preflight confirmation and keeps its design plan'
   assert.equal(awaitUserCalls, 0);
 });
 
-test('starts an uncapped reorganization scope without a page-count confirmation', async () => {
+test('keeps reorganization target counts uncapped at the routing layer', async () => {
   const plan = {
     ...mutationPlan(['move_target_class']), structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
     changeOperations: ['move_target_class'], status: 'ready'
@@ -208,6 +208,42 @@ test('starts an uncapped reorganization scope without a page-count confirmation'
   assert.equal(result.status, 'proposal_review');
   assert.equal(received.workContext.scope.editableIds.length, 101);
   assert.equal(awaitUserCalls, 0);
+});
+
+test('routes preflight replies to the saved reorganization work instead of the orchestrator', async () => {
+  let receivedAnswer;
+  const work = { id: 'reorg-work', status: 'awaiting_user', structureMode: 'design',
+    scope: { editableIds: ['class-1'] }, requestedOperations: ['move_target_class'], effectiveOperations: ['move_target_class'] };
+  const handle = createHandleTurn({
+    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
+    planTurn: async () => ({ ...mutationPlan([]), turnDisposition: 'respond', taskType: 'read_only' }),
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: work.id, activeWork: work,
+      pendingInteraction: { id: 'reorganization-cost-confirmation', question: '続行しますか？', options: ['続行する', '再編を中止する'] } }),
+    toolOrchestrator: { handleTurn: async () => { throw new Error('pending answer must skip orchestration'); } },
+    pendingAnswerHandler: { answer: async (input) => { receivedAnswer = input; return { status: 'continued' }; } }
+  });
+  const result = await handle({ conversationId: 'conversation-1', message: '続行する' });
+  assert.equal(result.status, 'continued');
+  assert.equal(receivedAnswer.pendingInteraction.id, 'reorganization-cost-confirmation');
+  assert.equal(receivedAnswer.message, '続行する');
+});
+
+test('routes high-hold continuation choices to the saved reorganization work', async () => {
+  let receivedAnswer;
+  const work = { id: 'reorg-work', status: 'proposal_review', structureMode: 'design',
+    scope: { editableIds: ['class-1'] }, requestedOperations: ['move_target_class'], effectiveOperations: ['move_target_class'] };
+  const handle = createHandleTurn({
+    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
+    planTurn: async () => ({ ...mutationPlan([]), turnDisposition: 'respond', taskType: 'read_only' }),
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: work.id, activeWork: work,
+      pendingInteraction: { id: 'reorganization-high-hold-rate', question: '残りを続けますか？', options: ['残りも続ける', '再編を中止する'] } }),
+    toolOrchestrator: { handleTurn: async () => { throw new Error('pending answer must skip orchestration'); } },
+    pendingAnswerHandler: { answer: async (input) => { receivedAnswer = input; return { status: 'continued' }; } }
+  });
+  const result = await handle({ conversationId: 'conversation-1', message: '残りも続ける' });
+  assert.equal(result.status, 'continued');
+  assert.equal(receivedAnswer.pendingInteraction.id, 'reorganization-high-hold-rate');
+  assert.equal(receivedAnswer.message, '残りも続ける');
 });
 
 test('reorganization infers editable subclass targets from the selected parent branch', async () => {

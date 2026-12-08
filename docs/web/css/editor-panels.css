@@ -425,6 +425,7 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-message.is-user { align-self: flex-end; max-width: 88%; padding: 0.55rem 0.7rem; border: 1px solid #dbeafe; border-radius: 12px; background: #eff6ff; }
 .ai-message strong { color: #0f3d63; font-size: 0.9rem; }
 .ai-message-time { display: inline-block; margin-left: 0.45rem; color: #64748b; font-size: 0.78rem; font-weight: 400; }
+.ai-message-version { display: block; color: #64748b; font-size: 0.72rem; font-weight: 400; }
 .ai-split-state { display: flex; flex-wrap: wrap; gap: 0.25rem 0.7rem; margin-top: 0.25rem; color: #64748b; font-size: 0.74rem; }
 .ai-split-state span { color: #9a6700; }
 .ai-message-body { display: grid; gap: 0.55rem; margin-top: 0.3rem; font-size: 1rem; line-height: 1.65; overflow-wrap: anywhere; }

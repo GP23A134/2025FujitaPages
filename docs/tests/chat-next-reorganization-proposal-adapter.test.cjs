@@ -88,6 +88,21 @@ test('reorganization adapter refuses an incomplete result instead of exposing it
   assert.equal(result.toolSummary.counts.unprocessed, 1);
 });
 
+test('reorganization adapter preserves a validated partial preview and reports remaining targets', async () => {
+  const expectedProposal = { type: 'proposal', proposal: { id: 'partial-proposal' } };
+  const adapter = createReorganizationProposalAdapter({
+    enabled: true,
+    buildProposal: async () => ({ status: 'proposal_review', proposals: [expectedProposal], targetReviews: [
+      { targetId: 'target-a', disposition: 'move' }, { targetId: 'target-b', disposition: 'unprocessed' }
+    ], partialReorganization: { remainingIds: ['target-b'], sourceFingerprint: 'fingerprint-1' } })
+  });
+  const result = await adapter.build(input);
+  assert.equal(result.status, 'proposal_review');
+  assert.deepEqual(result.proposals, [expectedProposal]);
+  assert.equal(result.toolSummary.status, 'partial');
+  assert.deepEqual(result.toolSummary.counts, { targets: 2, move: 1, unchanged: 0, hold: 0, unprocessed: 1 });
+});
+
 test('disabled adapter and non-reorganization requests keep the old engine path', async () => {
   const expected = { status: 'proposal_review' };
   let received;

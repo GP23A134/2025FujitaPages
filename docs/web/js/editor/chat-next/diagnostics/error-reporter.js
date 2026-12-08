@@ -18,7 +18,7 @@ function getErrorMessage(error) {
 function sanitizeToolSummary(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)
     || !['classify_and_propose_moves', 'plan_reorganization', 'tool_orchestrator'].includes(summary.tool)
-    || !['completed', 'confirmation_required', 'page_failed', 'request_too_large', 'budget_exceeded', 'stale'].includes(summary.status)) return null;
+    || !['completed', 'partial', 'confirmation_required', 'page_failed', 'request_too_large', 'budget_exceeded', 'stale'].includes(summary.status)) return null;
   const safe = { tool: summary.tool, status: summary.status };
   if (summary.tool === 'tool_orchestrator' && Array.isArray(summary.calls)) {
     safe.calls = summary.calls.slice(0, SAFE_TOOL_NAMES.length).flatMap((item) =>

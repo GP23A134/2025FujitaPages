@@ -15,6 +15,7 @@ test('shrinks structure request content while preserving complete editable count
   const destinations = Array.from({ length: 40 }, (_, index) => ({ id: `d-${index}`, label: `Destination ${index} ${'x'.repeat(100)}`, type: 'middle', parentId: 'top-1' }));
   const candidates = createReorganizationStructureInputCandidates({
     objective: '整理', latestInstruction: '再編', targetTypes: ['leaf'],
+    sourceTopClasses: ['top-1'], eligibleParents: [{ id: 'top-1', label: 'Top', type: 'top', access: 'reference_only' }],
     summarizeTargets: ({ maxExamples, maxGroups }) => ({ editableCount: 1059, maxExamples, maxGroups, groups: Array.from({ length: maxGroups }, (_, i) => ({ examples: Array(maxExamples).fill(`target-${i}`) })) }),
     oldMiddleClasses: Array.from({ length: 20 }, (_, index) => ({ id: `old-${index}`, label: `Old ${index} ${'x'.repeat(100)}`, parentId: 'top-1' })),
     eligibleDestinations: destinations
@@ -33,7 +34,7 @@ test('shrinks structure request content while preserving complete editable count
 
 test('returns no structure input when even the smallest profile exceeds the request limit', () => {
   const candidates = createReorganizationStructureInputCandidates({
-    objective: 'x', latestInstruction: 'y', targetTypes: [], summarizeTargets: () => ({ editableCount: 1 }),
+    objective: 'x', latestInstruction: 'y', targetTypes: [], sourceTopClasses: [], eligibleParents: [], summarizeTargets: () => ({ editableCount: 1 }),
     oldMiddleClasses: [], eligibleDestinations: [{ id: 'd1', label: 'D', type: 'top' }]
   });
   assert.equal(selectReorganizationStructureInput(candidates, { maxBytes: 1 }), null);
