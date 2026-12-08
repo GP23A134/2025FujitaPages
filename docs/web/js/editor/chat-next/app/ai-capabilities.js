@@ -12,7 +12,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-com
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-required-nested-structure-v2';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
-import { createCombinedReorganizationPreview } from '../proposals/combined-reorganization-preview.js?v=20261208-combined-reorganization-preview-v1';
+import { createCombinedReorganizationPreviews } from '../proposals/combined-reorganization-preview.js?v=20261208-grouped-reorganization-previews-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -1350,11 +1350,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const pageQueue = [...pages].filter((page) => !pageResultMap.has(page.id));
       const prepareReviewableProposals = (combined) => {
         const connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
-        const combinedPreview = createCombinedReorganizationPreview(
+        const combinedPreviews = createCombinedReorganizationPreviews(
           connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
         );
-        const staged = combinedPreview
-          ? { proposals: [combinedPreview], alternativeGroups: [] }
+        const staged = combinedPreviews
+          ? { proposals: combinedPreviews, alternativeGroups: [] }
           : stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
         const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
         const structureGroups = staged.alternativeGroups
@@ -1482,11 +1482,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       const proposalItems = combined.proposals;
       const connected = connectAlternativeGroups(proposalItems, combined.alternativeGroups);
-      const combinedPreview = createCombinedReorganizationPreview(
+      const combinedPreviews = createCombinedReorganizationPreviews(
         connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
       );
-      const staged = combinedPreview
-        ? { proposals: [combinedPreview], alternativeGroups: [] }
+      const staged = combinedPreviews
+        ? { proposals: combinedPreviews, alternativeGroups: [] }
         : stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
       const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
       const structureGroups = staged.alternativeGroups
