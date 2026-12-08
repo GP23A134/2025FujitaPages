@@ -336,6 +336,7 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
   }
 
   const targetReviews = [];
+  let missingTargetCount = 0;
   if (requireTargetCoverage) {
     const expectedTargetIds = new Set(changeIds);
     const unsafeTargetIds = new Set();
@@ -375,12 +376,13 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
         unsafeTargetIds.add(targetId);
         return;
       }
+      if (!review) missingTargetCount += 1;
       review ||= {
         targetId,
-        disposition: proposedMoveIds.has(targetId) ? 'move' : 'hold',
+        disposition: proposedMoveIds.has(targetId) ? 'move' : 'unprocessed',
         reason: proposedMoveIds.has(targetId)
           ? '有効な移動提案に基づいて判定しました。'
-          : 'AIの対象判定が不足していたため、安全のため保留しました。'
+          : 'AIから対象判定が返らなかったため未処理です。'
       };
       const hasMove = proposedMoveIds.has(targetId);
       if ((review.disposition === 'move') !== hasMove) {
@@ -425,6 +427,8 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
     proposals: validated,
     alternativeGroups,
     targetReviews,
+    missingTargetCount,
+    reevaluateTargetCount: targetReviews.filter((review) => ['hold', 'unprocessed'].includes(review.disposition)).length,
     blocked: errors,
     scopeRequests: [...scopeRequests.values()]
   };

@@ -9,13 +9,17 @@ function isValidEmptyResult(result) {
 }
 
 function validationErrors(result) {
-  return (Array.isArray(result?.blocked) ? result.blocked : [])
+  const errors = (Array.isArray(result?.blocked) ? result.blocked : [])
     .map((item) => typeof item?.reason === 'string' ? item.reason : '')
     .filter(Boolean)
-    .slice(0, 8);
+    .slice(0, 7);
+  if (Number.isSafeInteger(result?.reevaluateTargetCount) && result.reevaluateTargetCount > 0) {
+    errors.push(`保留または未処理の対象${result.reevaluateTargetCount}件を確定済みの分類先に沿って再判定してください。確定できない場合だけ、対象IDと理由を明記して保留にしてください。`);
+  }
+  return errors.slice(0, 8);
 }
 
-export async function generateProposalWithSingleRepair({ generate, validate }) {
+export async function generateProposalWithSingleRepair({ generate, validate, reevaluateHolds = false }) {
   if (typeof generate !== 'function' || typeof validate !== 'function') {
     throw new TypeError('提案生成と検証の関数が必要です。');
   }
@@ -26,8 +30,10 @@ export async function generateProposalWithSingleRepair({ generate, validate }) {
 
   const firstResponse = await generate();
   const firstResult = await check(firstResponse);
-  if (isValidEmptyResult(firstResult) || firstResult?.scopeRequests?.length
-    || (hasUsableProposals(firstResult) && !firstResult?.blocked?.length)) {
+  const needsHoldReevaluation = reevaluateHolds && firstResult?.reevaluateTargetCount > 0;
+  if (firstResult?.scopeRequests?.length
+    || (!needsHoldReevaluation && (isValidEmptyResult(firstResult)
+      || (!firstResult?.blocked?.length && hasUsableProposals(firstResult))))) {
     return { response: firstResponse, validation: firstResult, attempts: 1 };
   }
 
