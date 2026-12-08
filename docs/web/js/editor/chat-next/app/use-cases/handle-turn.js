@@ -236,11 +236,19 @@ export function createHandleTurn({
       ? mixedRoutedPlan
       : null;
     if (targetTypesPlan) {
-      if (targetTypesPlan.structureMode === 'design'
-        && targetTypesPlan.reorganizationStyle === 'rebuild_subclasses'
-        && uiSnapshot?.scopeSnapshot?.selectedIds?.length) {
+      const hierarchyRank = { top: 0, middle: 1, class: 2 };
+      const selectedTypes = new Set((uiSnapshot?.scopeSnapshot?.selectedClasses || []).map((item) => item.type));
+      const targetTypes = targetTypesPlan.targetTypes;
+      const hasSelectedAncestorForTarget = [...selectedTypes].some((selectedType) =>
+        Number.isInteger(hierarchyRank[selectedType])
+        && targetTypes.some((targetType) => hierarchyRank[targetType] > hierarchyRank[selectedType])
+      );
+      const shouldExpandSelectedHierarchy = (targetTypesPlan.structureMode === 'design'
+        && targetTypesPlan.reorganizationStyle === 'rebuild_subclasses')
+        || hasSelectedAncestorForTarget;
+      if (shouldExpandSelectedHierarchy && uiSnapshot?.scopeSnapshot?.selectedIds?.length) {
         const expandedSnapshot = await expandReorganizationScope({
-          uiSnapshot, targetTypes: targetTypesPlan.targetTypes, plan: targetTypesPlan, message
+          uiSnapshot, targetTypes, plan: targetTypesPlan, message
         });
         if (expandedSnapshot?.scopeSnapshot?.editableIds?.length) uiSnapshot = expandedSnapshot;
       }
