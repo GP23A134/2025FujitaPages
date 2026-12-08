@@ -135,6 +135,7 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
 
   const proposals = [];
   const groupBySource = new Map();
+  const emittedAdditionIds = new Set();
   for (const [key, bucket] of buckets) {
     const destinationId = key.startsWith('destination:') ? key.slice('destination:'.length) : null;
     const additionChain = [];
@@ -148,12 +149,14 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
       parentId = addition.parentId || '';
     }
     additionChain.reverse();
+    const additionsForProposal = additionChain.filter((addition) => !emittedAdditionIds.has(addition.temporaryId));
+    additionsForProposal.forEach((addition) => emittedAdditionIds.add(addition.temporaryId));
     const maxMoves = 100 - additionChain.length;
     if (maxMoves < 1) throw new Error('再編の入れ子が深すぎて、親子構造と移動を一つの変更案にまとめられません。');
     const destination = destinationId ? editor.getState().classes.find((item) => item.id === destinationId) : null;
     for (let offset = 0; offset < bucket.operations.length; offset += maxMoves) {
       const part = [
-        ...(offset === 0 ? additionChain : []),
+        ...(offset === 0 ? additionsForProposal : []),
         ...bucket.operations.slice(offset, offset + maxMoves)
       ];
       const partNumber = Math.floor(offset / maxMoves) + 1;

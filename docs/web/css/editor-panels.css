@@ -442,10 +442,18 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-tree { display: grid; gap: 0.55rem; max-height: 24rem; overflow-y: auto; margin: 0; padding: 0 0.15rem 0 0; list-style: none; scrollbar-color: #cbd5e1 transparent; }
 .ai-structure-plan-node { display: grid; min-width: 0; }
 .ai-structure-plan-node-content { display: grid; gap: 0.4rem; min-width: 0; padding: 0.65rem 0.75rem; border: 1px solid #cfe2e4; border-left: 3px solid #0f766e; border-radius: 10px; background: #f4faf9; }
+.ai-structure-plan-criteria-text { margin: 0 0 0 1.5rem; padding: 0.28rem 0.45rem; border-left: 1px dotted #94a3b8; color: #64748b; background: rgba(255, 255, 255, 0.58); font-size: 0.75rem; line-height: 1.4; overflow-wrap: anywhere; }
+.ai-structure-plan-node.is-context > .ai-structure-plan-node-content { gap: 0; padding: 0.3rem 0.65rem; border-color: #e2e8f0; border-left-width: 2px; border-left-color: #94a3b8; border-radius: 7px; background: #f8fafc; }
+.ai-structure-plan-node.is-context .ai-structure-plan-name { color: #64748b; font-size: 0.78rem; font-weight: 600; }
+.ai-structure-plan-node.is-context .ai-structure-plan-kind { padding: 0; color: #94a3b8; background: transparent; font-size: 0.6rem; }
 .ai-structure-plan-node.is-selected > .ai-structure-plan-node-content { border-color: #60a5fa; border-left-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1); }
 .ai-structure-plan-children { display: grid; gap: 0.45rem; margin: 0.4rem 0 0 0.85rem; padding: 0.45rem 0 0.1rem 0.85rem; border-left: 2px solid #9ac8c7; list-style: none; }
+.ai-structure-plan-children[hidden] { display: none; }
 .ai-structure-plan-children > .ai-structure-plan-node > .ai-structure-plan-node-content { border-left-color: #3b82a0; background: #f6f8fc; }
 .ai-structure-plan-item-header { display: flex; min-width: 0; align-items: center; gap: 0.5rem; }
+.ai-structure-plan-toggle { display: grid; width: 1rem; height: 1rem; flex: 0 0 auto; place-items: center; padding: 0; border: 0; color: #64748b; background: transparent; font: inherit; font-size: 0.8rem; line-height: 1; cursor: pointer; }
+.ai-structure-plan-toggle:hover { color: #0f766e; }
+.ai-structure-plan-toggle:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; border-radius: 3px; }
 .ai-structure-plan-select { width: 1rem; height: 1rem; flex: 0 0 auto; margin: 0; accent-color: #2563eb; cursor: pointer; }
 .ai-structure-plan-name { min-width: 0; flex: 1 1 auto; color: #1e293b; font-size: 0.9rem; overflow-wrap: anywhere; }
 .ai-structure-plan-kind { flex: 0 0 auto; padding: 0.17rem 0.45rem; border-radius: 999px; color: #475569; background: #f1f5f9; font-size: 0.65rem; font-weight: 700; }

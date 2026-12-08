@@ -1,9 +1,10 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-move-addition-approval-v4';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-measurement-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-move-addition-approval-v4';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-measurement-v1';
+import { getClassAdditionPermissionOperations, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-move-request-policy-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -305,21 +306,21 @@ function appendReorganizationStructureCard(result) {
   eyebrow.textContent = '構造案';
   const heading = document.createElement('h3');
   heading.className = 'ai-structure-plan-heading';
-  heading.textContent = '再編後の中間クラス';
+  heading.textContent = '再編後のクラス構造';
   headingWrap.append(eyebrow, heading);
   const count = document.createElement('span');
   count.className = 'ai-structure-plan-count';
-  count.textContent = `${items.length}件`;
+  count.textContent = `${items.filter((item) => !item.readOnly).length}件`;
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
   intro.textContent = '修正したい中間クラスを選択し、入力欄に意見を書いてください。選択しない場合は構造案全体への指示として扱います。';
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
-  list.setAttribute('aria-label', '中間クラスの構造');
+  list.setAttribute('aria-label', '上位クラスと中間クラスの構造');
   const buildTreeNode = (item) => {
     const card = document.createElement('li');
-    card.className = 'ai-structure-plan-node';
+    card.className = `ai-structure-plan-node${item.readOnly ? ' is-context' : ''}`;
     const itemHeader = document.createElement('div');
     itemHeader.className = 'ai-structure-plan-item-header';
     const name = document.createElement('strong');
@@ -328,39 +329,59 @@ function appendReorganizationStructureCard(result) {
     const kind = document.createElement('span');
     kind.className = `ai-structure-plan-kind${item.kind === '新設' ? ' is-new' : ''}`;
     kind.textContent = item.kind || '分類先';
-    const select = document.createElement('input');
-    select.type = 'checkbox';
-    select.className = 'ai-structure-plan-select';
-    select.setAttribute('aria-label', `${item.label || '名称未設定'}を修正対象にする`);
-    select.addEventListener('change', () => {
-      card.classList.toggle('is-selected', select.checked);
-      if (select.checked) pendingStructureNodeSelection.set(item.key, {
-        key: item.key, id: item.selectionId, label: item.label || '', kind: item.kind || '', criteria: item.criteria || ''
-      });
-      else pendingStructureNodeSelection.delete(item.key);
-    });
     const children = childrenByKey.get(item.key) || [];
+    let childList = null;
+    let toggle = null;
+    if (children.length) {
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'ai-structure-plan-toggle';
+      toggle.textContent = '−';
+      toggle.setAttribute('aria-label', `${item.label || '名称未設定'}の下位クラスを折りたたむ`);
+      toggle.setAttribute('aria-expanded', 'true');
+    }
+    let select = null;
+    if (!item.readOnly) {
+      select = document.createElement('input');
+      select.type = 'checkbox';
+      select.className = 'ai-structure-plan-select';
+      select.setAttribute('aria-label', `${item.label || '名称未設定'}を修正対象にする`);
+      select.addEventListener('change', () => {
+        card.classList.toggle('is-selected', select.checked);
+        if (select.checked) pendingStructureNodeSelection.set(item.key, {
+          key: item.key, id: item.selectionId, label: item.label || '', kind: item.kind || '', criteria: item.criteria || ''
+        });
+        else pendingStructureNodeSelection.delete(item.key);
+      });
+    }
     const childCount = document.createElement('span');
     childCount.className = 'ai-structure-plan-child-count';
     childCount.textContent = children.length ? `下位 ${children.length}件` : '';
-    itemHeader.append(select, name, kind, childCount);
-    const details = document.createElement('div');
-    details.className = 'ai-structure-plan-details';
-    const criteria = document.createElement('p');
-    const criteriaLabel = document.createElement('span');
-    criteriaLabel.className = 'ai-structure-plan-detail-label';
-    criteriaLabel.textContent = '分類基準';
-    const criteriaValue = document.createElement('span');
-    criteriaValue.textContent = item.criteria || '記載なし';
-    criteria.append(criteriaLabel, criteriaValue);
-    details.append(criteria);
+    if (toggle) itemHeader.append(toggle);
+    if (select) itemHeader.append(select);
+    itemHeader.append(name, kind, childCount);
     const content = document.createElement('div');
     content.className = 'ai-structure-plan-node-content';
-    content.append(itemHeader, details);
+    content.append(itemHeader);
+    if (!item.readOnly && item.criteria) {
+      const criteria = document.createElement('p');
+      criteria.className = 'ai-structure-plan-criteria-text';
+      criteria.textContent = item.criteria;
+      content.append(criteria);
+    }
     card.append(content);
     if (children.length) {
-      const childList = document.createElement('ul');
+      childList = document.createElement('ul');
       childList.className = 'ai-structure-plan-children';
+      childList.id = `structure-children-${encodeURIComponent(item.key)}`;
+      toggle.setAttribute('aria-controls', childList.id);
+      toggle.addEventListener('click', () => {
+        const expanded = toggle.getAttribute('aria-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(!expanded));
+        toggle.textContent = expanded ? '+' : '−';
+        toggle.setAttribute('aria-label', `${item.label || '名称未設定'}の下位クラスを${expanded ? '展開' : '折りたたむ'}`);
+        childList.hidden = expanded;
+      });
       children.forEach((child) => childList.append(buildTreeNode(child)));
       card.append(childList);
     }
@@ -760,16 +781,15 @@ async function start() {
         return { status: 'responded', message: '継続できる変更作業が見つかりません。対象を選択して依頼し直してください。' };
       }
       if (pendingInteraction?.id === 'move-structure-addition-approval') {
-        const approved = /(?:必要なら上位・中間クラスの追加を許可|必要なら(?:上位|中間)クラスを追加|必要な(?:上位|中間)クラスを追加|追加を許可|追加も許可|新設を許可)/u.test(message);
-        const declined = /(?:既存クラスだけ|追加しない|追加なし|許可しない)/u.test(message);
-        if (!approved && !declined) {
+        const approval = resolveClassAdditionApproval(message);
+        if (!approval) {
           return {
             status: 'awaiting_user', workId: conversationState.activeWorkId,
             pendingInteraction,
             message: pendingInteraction.question
           };
         }
-        const permittedAdditions = approved ? ['add_top_class', 'add_middle_class'] : [];
+        const permittedAdditions = getClassAdditionPermissionOperations(approval);
         const requestedOperations = [...new Set([...(work.requestedOperations || []), ...permittedAdditions])];
         const effectiveOperations = [...new Set([...(work.effectiveOperations || []), ...permittedAdditions])];
         const structureMode = 'existing';

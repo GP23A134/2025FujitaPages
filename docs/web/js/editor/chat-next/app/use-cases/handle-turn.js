@@ -1,6 +1,7 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
+import { normalizeMoveRequestPlan } from './move-request-policy.js?v=20261208-move-request-policy-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -90,21 +91,6 @@ function createToolSelectedPlan(message, selection) {
     questions,
     unsupportedParts
   };
-}
-
-function isMoveOnlyRequest(message) {
-  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
-  const requestsMove = /(?:移動先|移動案|移動して|移して|移す|振り分け)/u.test(text);
-  const requestsStructureChange = /(?:再編|組み換え|作り直|追加|新設|分割|作成|構造.{0,8}(?:見直|変更|作成))/u.test(text);
-  return requestsMove && !requestsStructureChange;
-}
-
-function explicitlyAllowsClassAddition(message) {
-  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
-  if (/(?:追加|新設|作成)(?:は|を|も)?(?:しない|しなくて|不要|いらない|なし|含めない|含めず|許可しない)/u.test(text)) return false;
-  return /(?:必要なら|必要に応じて).{0,16}(?:中間|上位)?クラス.{0,8}(?:追加|新設|作成)/u.test(text)
-    || /(?:(?:中間|上位)?クラス)?(?:追加|新設|作成).{0,16}(?:許可|してもいい|してよい|構わない|可能|認め)/u.test(text)
-    || /(?:追加|新設|作成)(?:を|も)?許可/u.test(text);
 }
 
 function explicitlyRequestsOperation(message, operation) {
@@ -238,43 +224,8 @@ export function createHandleTurn({
     } : routedPlan;
     const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
     const moveOperations = new Set(Object.values(selectedMoveOperationByType));
-    const moveOnlyRequest = isMoveOnlyRequest(message);
-    const requestedMoveOperations = mixedRoutedPlan?.changeOperations?.filter((operation) => moveOperations.has(operation)) || [];
-    const requestsStructurePlan = mixedRoutedPlan?.structureMode === 'design'
-      || mixedRoutedPlan?.reorganizationStyle === 'rebuild_subclasses'
-      || mixedRoutedPlan?.changeOperations?.includes('add_top_class')
-      || mixedRoutedPlan?.changeOperations?.includes('add_middle_class');
-    if (moveOnlyRequest
-      && mixedRoutedPlan?.status === 'ready'
-      && mixedRoutedPlan.turnDisposition === 'start_work'
-      && requestedMoveOperations.length > 0) {
-      if (requestsStructurePlan && !explicitlyAllowsClassAddition(message)) {
-        mixedRoutedPlan = {
-          ...mixedRoutedPlan,
-          status: 'needs_clarification',
-          taskType: 'change',
-          structureMode: 'existing',
-          reorganizationStyle: 'targeted_adjustment',
-          changeOperations: requestedMoveOperations,
-          questions: [{
-            id: 'move-structure-addition-approval',
-            text: '既存クラスへの移動先だけでは整理できない場合、必要な上位クラスや中間クラスを追加する変更案を作成してよいですか？',
-            options: [
-              { id: 'allow-class-addition', label: '必要なら上位・中間クラスの追加を許可する' },
-              { id: 'existing-classes-only', label: '既存クラスだけで進める' }
-            ]
-          }]
-        };
-      } else if (!requestsStructurePlan) {
-        mixedRoutedPlan = {
-          ...mixedRoutedPlan,
-          taskType: 'change',
-          structureMode: 'existing',
-          reorganizationStyle: 'targeted_adjustment',
-          changeOperations: requestedMoveOperations
-        };
-      }
-    }
+    const movePolicyPlan = normalizeMoveRequestPlan(message, mixedRoutedPlan);
+    mixedRoutedPlan = movePolicyPlan;
     const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
       && mixedRoutedPlan.targetTypes.length > 0
       && mixedRoutedPlan.targetTypes.length <= 3

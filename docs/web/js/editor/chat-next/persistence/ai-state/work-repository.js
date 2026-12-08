@@ -311,9 +311,27 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
       return Array.isArray(parsed) ? parsed.map(normalizeWork).filter(Boolean) : [];
     } catch { return []; }
   }
-  async function writeAll(records, preserveId = null) {
+  async function writeAll(records, preserveId = null, writeMetrics = null) {
+    const normalizeStartedAt = globalThis.performance?.now?.() ?? Date.now();
     const pending = records.map(normalizeWork).filter(Boolean);
-    if (await storage.set(key, JSON.stringify(pending))) return true;
+    if (writeMetrics) writeMetrics.writeNormalizeMs = (globalThis.performance?.now?.() ?? Date.now()) - normalizeStartedAt;
+    const writePending = async () => {
+      const serializeStartedAt = globalThis.performance?.now?.() ?? Date.now();
+      const serialized = JSON.stringify(pending);
+      if (writeMetrics) {
+        writeMetrics.serializationMs += (globalThis.performance?.now?.() ?? Date.now()) - serializeStartedAt;
+        writeMetrics.serializedCharacters = serialized.length;
+        writeMetrics.recordCount = pending.length;
+      }
+      const storageStartedAt = globalThis.performance?.now?.() ?? Date.now();
+      const saved = await storage.set(key, serialized);
+      if (writeMetrics) {
+        writeMetrics.storageWriteMs += (globalThis.performance?.now?.() ?? Date.now()) - storageStartedAt;
+        writeMetrics.writeAttempts += 1;
+      }
+      return saved;
+    };
+    if (await writePending()) return true;
 
     // Keep the active work record and evict older records if the backing store
     // rejects a write because its available quota is exhausted.
@@ -324,7 +342,7 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
       const discarded = discardable.shift();
       const index = pending.findIndex((record) => record.id === discarded.id);
       if (index >= 0) pending.splice(index, 1);
-      if (await storage.set(key, JSON.stringify(pending))) return true;
+      if (await writePending()) return true;
     }
     return false;
   }
@@ -344,11 +362,40 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
         .sort((left, right) => right.updatedAt - left.updatedAt);
     },
     async update({ id, patch }) {
+      const checkpoint = patch?.checkpoint;
+      const pageState = checkpoint?.pagedReorganization;
+      const measureReorganization = Boolean(pageState && /^reorganization_/u.test(checkpoint.stage || ''));
+      const readStartedAt = globalThis.performance?.now?.() ?? Date.now();
       const records = await readAll();
+      const readMs = (globalThis.performance?.now?.() ?? Date.now()) - readStartedAt;
       const index = records.findIndex((record) => record.id === id);
       if (index < 0) return false;
       records[index] = normalizeWork({ ...records[index], ...patch, id, updatedAt: now() });
-      return writeAll(records, id);
+      const writeMetrics = measureReorganization ? {
+        readMs, serializationMs: 0, storageWriteMs: 0, writeAttempts: 0,
+        serializedCharacters: 0, recordCount: 0
+      } : null;
+      const saved = await writeAll(records, id, writeMetrics);
+      if (writeMetrics) {
+        const memory = globalThis.performance?.memory;
+        console.info('[AIチャット 再編保存計測]', {
+          stage: checkpoint.stage,
+          completedPages: Array.isArray(pageState.pages) ? pageState.pages.filter((page) => page.status === 'completed').length : 0,
+          totalPages: Array.isArray(pageState.pages) ? pageState.pages.length : 0,
+          targetCount: (checkpoint.completedIds?.length || 0) + (checkpoint.remainingIds?.length || 0),
+          readAndNormalizeMs: Math.round(writeMetrics.readMs),
+          writeNormalizeMs: Math.round(writeMetrics.writeNormalizeMs),
+          jsonStringifyMs: Math.round(writeMetrics.serializationMs),
+          indexedDbWriteMs: Math.round(writeMetrics.storageWriteMs),
+          jsonCharacters: writeMetrics.serializedCharacters,
+          recordCount: writeMetrics.recordCount,
+          writeAttempts: writeMetrics.writeAttempts,
+          heapUsedBytes: Number.isFinite(memory?.usedJSHeapSize) ? memory.usedJSHeapSize : null,
+          heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null,
+          saved
+        });
+      }
+      return saved;
     }
   });
 }

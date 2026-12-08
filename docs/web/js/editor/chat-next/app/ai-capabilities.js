@@ -6,7 +6,7 @@ import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARG
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
-import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-nested-middle-structure-v1';
+import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261208-reorg-shared-additions-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
@@ -90,7 +90,7 @@ const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス�
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
 - 移動操作は["m",対象ID,destinationId]です。destinationIdをcategoriesからそのまま使います。新設クラスのdestinationIdは"@"+tempIdです。
 - 新設中間クラスの追加操作は["a","middle",仮ID,名称,親ID]です。既存親は入力の既存ID、新設親は"@"+仮IDを指定します。追加とその配下への移動は同じproposalに入れ、追加を親から子の順に並べます。
-- allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。add_middle_classがある場合だけ中間クラス追加操作を出せます。
+- allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。add_top_classがある場合だけ上位クラス追加操作を、add_middle_classがある場合だけ中間クラス追加操作を出せます。
 - 移動先はcategoriesにある分類先だけです。各proposalは移動先を一つにし、異なる移動先を同じproposalに混ぜません。各proposalの操作数は100件以内です。
 
 対象判定
@@ -1105,6 +1105,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const structureMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
         let structureError = null;
         let emptyStructureRetries = 0;
+        let invalidDestinationRetries = 0;
+        const invalidExistingDestinations = (parsedPlan) => (parsedPlan?.categories || []).filter((item) => {
+          if (item?.k !== 'existing_middle') return false;
+          const candidate = eligibleDestinations.find((destination) => destination.id === item.c);
+          const localId = fullSnapshot.localIdByOpaqueId.get(item.c);
+          const parentLocalId = candidate?.parentId
+            ? fullSnapshot.localIdByOpaqueId.get(candidate.parentId) : null;
+          return !candidate || candidate.type !== 'middle' || !localId || !parentLocalId
+            || sourceTopIds.has(topAncestorForId(localId))
+            || item.i !== null || item.p !== null || item.q !== null;
+        });
         while (selectedInput) {
           if (selectedInput.profileIndex > 0) {
             await onProgress?.({ type: 'structure_input_shrink' });
@@ -1143,6 +1154,43 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 ]
               };
               continue;
+            }
+            const invalidDestinations = invalidExistingDestinations(parsedPlan);
+            if (invalidDestinations.length && invalidDestinationRetries < 1) {
+              invalidDestinationRetries += 1;
+              const invalidLabels = invalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
+              const repairInput = [
+                ...selectedInput.input,
+                { role: 'assistant', content: JSON.stringify(parsedPlan) },
+                { role: 'user', content: `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使い、選択対象と同じ上位クラス配下の既存中間クラスは使わないでください。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。` }
+              ];
+              const repairResponse = await client.request({
+                apiKey: config.apiKey, model: config.model, input: repairInput,
+                textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA },
+                maxOutputTokens: structureMaxOutputTokens, maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal,
+                onRequest: ({ requestBytes, attempt }) => {
+                  structureMetrics.apiCalls += 1;
+                  if (attempt > 0) structureMetrics.retries += 1;
+                  structureMetrics.requestBytes += requestBytes;
+                  structureMetrics.largestRequestBytes = Math.max(structureMetrics.largestRequestBytes, requestBytes);
+                },
+                onRequestUsage: ({ usage }) => {
+                  if (Number.isSafeInteger(usage?.total_tokens)
+                    || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) structureMetrics.usageReportedCalls += 1;
+                  structureMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
+                  structureMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
+                  structureMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens)
+                    ? usage.total_tokens
+                    : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
+                      + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
+                }
+              });
+              const repairedPlan = JSON.parse(requireText(repairResponse));
+              if (Array.isArray(repairedPlan?.categories) && repairedPlan.categories.length > 0) {
+                rawPlan = repairedPlan;
+                structureError = null;
+                break;
+              }
             }
             rawPlan = parsedPlan;
             structureError = null;
@@ -1223,10 +1271,24 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const destinationParentId = existing?.parentId ? fullSnapshot.localIdByOpaqueId.get(existing.parentId) : null;
             if (item.tempId !== null || item.key !== null || item.parentId !== null || item.parentKey !== null || !classId || !destinationParentId
               || !existing || existing.type !== 'middle' || sourceTopIds.has(topAncestorForId(classId))) {
-              return { status: 'failed', message: `既存分類先「${item.label}」は別の上位クラス配下の候補ではありません。`, metrics: totalMetrics };
+              let reason = '既存分類先が許可された参照候補に含まれていません';
+              if (classId && sourceTopIds.has(topAncestorForId(classId))) {
+                reason = '選択対象と同じ上位クラス配下のため再利用できません';
+              } else if (existing && existing.type !== 'middle') {
+                reason = '既存分類先が中間クラスではありません';
+              } else if (!destinationParentId) {
+                reason = '既存分類先の親クラスを確認できません';
+              }
+              rejectedCategories.push({ label: item.label.trim(), criteria: item.criteria.trim(), reason });
+              continue;
             }
             const categorySignature = JSON.stringify([item.kind, classId]);
-            if (categorySignatures.has(categorySignature)) return { status: 'failed', message: `既存分類先「${item.label}」が重複しています。`, metrics: totalMetrics };
+            if (categorySignatures.has(categorySignature)) {
+              rejectedCategories.push({
+                label: item.label.trim(), criteria: item.criteria.trim(), reason: '同じ既存分類先が重複して提案されました'
+              });
+              continue;
+            }
             categorySignatures.add(categorySignature);
             category = { id: item.id, kind: item.kind, classId, tempId: null,
               label: existing.label, parentId: destinationParentId, criteria: item.criteria.trim() };
@@ -1266,6 +1328,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ].filter((id) => id && classes.some((item) => item.id === id));
       let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage) => {
+        const buildStartedAt = globalThis.performance?.now?.() ?? Date.now();
         const checkpoint = {
           stage,
           cursor: [...pageResultMap.values()].reduce((sum, result) => sum + (result.targetReviews || []).length, 0),
@@ -1281,8 +1344,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
           }
         };
+        const checkpointBuildMs = (globalThis.performance?.now?.() ?? Date.now()) - buildStartedAt;
         checkpointWrite = checkpointWrite.then(() => onCheckpoint?.(checkpoint));
         await checkpointWrite;
+        const memory = globalThis.performance?.memory;
+        console.info('[AIチャット 再編チェックポイント組立計測]', {
+          stage,
+          completedPages: pages.filter((page) => page.status === 'completed').length,
+          totalPages: pages.length,
+          completedTargets: checkpoint.completedIds.length,
+          remainingTargets: checkpoint.remainingIds.length,
+          checkpointBuildMs: Math.round(checkpointBuildMs),
+          heapUsedBytes: Number.isFinite(memory?.usedJSHeapSize) ? memory.usedJSHeapSize : null,
+          heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null
+        });
       };
       await persistPageState('reorganization_structure_completed');
       if (structureApproval !== 'approved') {
@@ -1302,7 +1377,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             [category.id, structureNodeKey(category)],
             ...(category.kind === 'new_middle' ? [[category.tempId, structureNodeKey(category)]] : [[category.classId, structureNodeKey(category)]])
           ]));
-          const structureItems = fixedStructurePlan.categories.map((category) => {
+          const upperClasses = new Map();
+          fixedStructurePlan.categories.forEach((category) => {
+            const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
+            const parentClass = classes.find((item) => item.id === parentId && item.type === 'top');
+            if (parentClass) upperClasses.set(parentClass.id, parentClass);
+          });
+          const upperStructureItems = [...upperClasses.values()].map((item) => {
+            const key = `upper:${fullSnapshot.opaqueIdByLocalId.get(item.id) || item.id}`;
+            categoryKeyByParentId.set(item.id, key);
+            return { key, selectionId: null, parentKey: null, label: item.label, kind: '上位クラス', criteria: '', readOnly: true };
+          });
+          const structureItems = [...upperStructureItems, ...fixedStructurePlan.categories.map((category) => {
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
             return {
               key: structureNodeKey(category),
@@ -1314,10 +1400,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               kind: category.kind === 'new_middle' ? '新設' : '既存',
               criteria: category.criteria
             };
-          });
+          })];
           const rejectedLabels = (fixedStructurePlan.rejectedCategories || []).map((item) => item.label).filter(Boolean);
+          const rejectedGroups = new Map();
+          (fixedStructurePlan.rejectedCategories || []).forEach((item) => {
+            const reason = item.reason || '候補条件を確認できませんでした';
+            if (!rejectedGroups.has(reason)) rejectedGroups.set(reason, []);
+            if (item.label && !rejectedGroups.get(reason).includes(item.label)) rejectedGroups.get(reason).push(item.label);
+          });
           const rejectedNote = rejectedLabels.length
-            ? `\n\n親クラスが許可範囲外のため、${rejectedLabels.join('、')}を構造案から除外します。該当する対象は移動先判定で保留します。`
+            ? `\n\n候補条件を満たさない分類先は構造案から除外します。${[...rejectedGroups]
+              .map(([reason, labels]) => `${labels.join('、')}：${reason}`).join('。')}。該当する対象は移動先判定で保留します。`
             : '';
           const scopeNotice = work.checkpoint?.scopeRestorationNotice
             ? `対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案を作り直しました。\n\n`
