@@ -17,3 +17,7 @@ node --test tests/*.test.cjs
 `chat-next-reorganization-proposal-staging.test.cjs` は、再編提案で結合プレビューを先に試すこと、結合できない場合の既存ステージングへのフォールバック、構造依存ゲートと移動案グルーピングの共通処理を確認します。
 
 `chat-next-paged-reorganization-checkpoint.test.cjs` は、ページ結果から従来のチェックポイント形式が組み立てられ、保存用ページの複製で元データが変更されないことを確認します。
+
+`chat-next-reorganization-structure-request.test.cjs` は、構造案リクエストの設定、入力縮小へのフォールバック、空の構造案に対する既存の再要求を確認します。
+
+`chat-next-reorganization-page-runner.test.cjs` は、ページ単位処理が承認済み構造案・対象スナップショット・既存の進捗イベントを保って実行されることを確認します。

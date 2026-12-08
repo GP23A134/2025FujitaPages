@@ -1,0 +1,91 @@
+export function createReorganizationPageRunner({
+  editorContext,
+  fullSnapshot,
+  work,
+  workContext,
+  plan,
+  message,
+  signal,
+  onProgress,
+  structurePlan,
+  structureParentIds,
+  classes,
+  buildProposalInUnit,
+  addMetrics,
+  totalMetrics,
+  summarizePage,
+  getPages,
+  setPages,
+  pageResultMap,
+  persistPageState
+}) {
+  const runPage = async (page, feedback = null) => {
+    if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
+    if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
+      return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
+    }
+    // Use the approved destinations as the page's only move allowlist.
+    const referenceHierarchy = false;
+    const pageSnapshot = editorContext.createSnapshot({
+      message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,
+      targetTypes: fullSnapshot.targetTypes, additionalReferenceIds: structureParentIds
+    });
+    if (pageSnapshot.fingerprint !== fullSnapshot.fingerprint) {
+      return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
+    }
+    await onProgress?.({ type: 'reorganization_page' });
+    try {
+      const pagePlan = structurePlan.additions.length
+        ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, 'add_middle_class'])] }
+        : plan;
+      const result = await buildProposalInUnit({
+        work, plan: pagePlan, message, signal, onProgress, includeTargetReviewSummary: false, deferDesignStaging: true,
+        workContext: {
+          ...workContext,
+          reorganizationStructurePlan: structurePlan,
+          ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
+          scopeSnapshot: pageSnapshot,
+          expandedScopeSnapshot: referenceHierarchy ? pageSnapshot : null
+        }
+      });
+      addMetrics(result.metrics);
+      await onProgress?.({
+        type: 'reorganization_page_complete',
+        text: `再編ページ${page.id}が完了しました（${page.targetIds.length}件、累計AI呼び出し${totalMetrics.apiCalls}回、使用トークン${totalMetrics.usageReportedCalls ? totalMetrics.totalTokens : '不明'}）。`
+      });
+      if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
+        return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ評価中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
+      }
+      if (result.status !== 'proposal_review' && result.status !== 'completed') return { terminal: result };
+      result.pageSummary = summarizePage(result, classes);
+      return { result };
+    } catch (error) {
+      addMetrics(error?.proposalMetrics);
+      if (error?.code === 'stale_scope') return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message } };
+      if (error?.code === 'request_too_large' && page.targetIds.length > 1) {
+        const midpoint = Math.ceil(page.targetIds.length / 2);
+        const children = [
+          { id: `${page.id}.1`, targetIds: page.targetIds.slice(0, midpoint), status: 'pending', result: null },
+          { id: `${page.id}.2`, targetIds: page.targetIds.slice(midpoint), status: 'pending', result: null }
+        ];
+        setPages(getPages().flatMap((current) => current.id === page.id ? children : [current]));
+        pageResultMap.delete(page.id);
+        await persistPageState('reorganization_pages_resized');
+        for (const child of children) {
+          const outcome = await runPage(child, feedback);
+          if (outcome.terminal) return outcome;
+          if (outcome.failed) return outcome;
+          if (outcome.result) {
+            child.status = 'completed';
+            child.result = outcome.result;
+            pageResultMap.set(child.id, outcome.result);
+            await persistPageState('reorganization_page_completed');
+          }
+        }
+        return { split: true };
+      }
+      return { failed: true, page, error };
+    }
+  };
+  return runPage;
+}

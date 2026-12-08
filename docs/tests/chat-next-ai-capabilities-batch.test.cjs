@@ -43,6 +43,10 @@ const reorganizationProposalStaging = load('proposals/reorganization-proposal-st
 const { buildPagedReorganizationCheckpoint } = load('work/paged-reorganization-checkpoint.js', [
   'buildPagedReorganizationCheckpoint'
 ]);
+const { requestReorganizationStructurePlan } = load('proposals/request-reorganization-structure-plan.js', [
+  'requestReorganizationStructurePlan'
+], { selectReorganizationStructureInput });
+const { createReorganizationPageRunner } = load('work/run-reorganization-page.js', ['createReorganizationPageRunner']);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
@@ -95,6 +99,8 @@ test('large move selections run in bounded units, retain all target reviews, and
     expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreviews,
     ...reorganizationProposalStaging,
     buildPagedReorganizationCheckpoint,
+    requestReorganizationStructurePlan,
+    createReorganizationPageRunner,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
@@ -180,6 +186,8 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreviews,
     ...reorganizationProposalStaging,
     buildPagedReorganizationCheckpoint,
+    requestReorganizationStructurePlan,
+    createReorganizationPageRunner,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
@@ -304,6 +312,8 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreviews,
     ...reorganizationProposalStaging,
     buildPagedReorganizationCheckpoint,
+    requestReorganizationStructurePlan,
+    createReorganizationPageRunner,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
@@ -416,6 +426,8 @@ test('continues through every target even when the first 200 have a high hold ra
     createCombinedReorganizationPreviews, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     ...reorganizationProposalStaging,
     buildPagedReorganizationCheckpoint,
+    requestReorganizationStructurePlan,
+    createReorganizationPageRunner,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair, createReorganizationPages,
     mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,

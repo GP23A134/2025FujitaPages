@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/work/run-reorganization-page.js'), 'utf8')
+  .replace(/^export function /gm, 'function ');
+const { createReorganizationPageRunner } = new Function(`${source}\nreturn { createReorganizationPageRunner };`)();
+
+test('runs a page with the approved structure and preserves the existing result path', async () => {
+  const calls = [];
+  const progress = [];
+  const structurePlan = { additions: [{ temporaryId: 'new-1' }] };
+  const pageSnapshot = { fingerprint: 'f1', selectedIds: ['a'] };
+  const result = { status: 'proposal_review', metrics: { apiCalls: 1 } };
+  const pageResultMap = new Map();
+  const runPage = createReorganizationPageRunner({
+    editorContext: {
+      getFingerprint: () => 'f1',
+      createSnapshot: (options) => { calls.push(['snapshot', options]); return pageSnapshot; }
+    },
+    fullSnapshot: { fingerprint: 'f1', targetTypes: ['class'] },
+    work: { id: 'work-1', scope: { dataVersion: 'v1' } },
+    workContext: { retained: true },
+    plan: { effectiveOperations: ['move_target_class'] }, message: '再編する', signal: undefined,
+    onProgress: async (item) => progress.push(item), structurePlan,
+    structureParentIds: ['parent-1'], classes: [],
+    buildProposalInUnit: async (input) => { calls.push(['build', input]); return result; },
+    addMetrics: () => {}, totalMetrics: { apiCalls: 3, usageReportedCalls: 0, totalTokens: 0 },
+    summarizePage: (value) => ({ reviewed: value.status }),
+    getPages: () => [], setPages: () => {}, pageResultMap,
+    persistPageState: async () => {}
+  });
+
+  const outcome = await runPage({ id: 'page-1', targetIds: ['a'] });
+  assert.equal(outcome.result, result);
+  assert.deepEqual(result.pageSummary, { reviewed: 'proposal_review' });
+  assert.deepEqual(calls[0], ['snapshot', {
+    message: '', selectedIds: ['a'], referenceHierarchy: false, includeDescendants: false,
+    targetTypes: ['class'], additionalReferenceIds: ['parent-1']
+  }]);
+  assert.deepEqual(calls[1][1].plan.effectiveOperations, ['move_target_class', 'add_middle_class']);
+  assert.equal(calls[1][1].workContext.retained, true);
+  assert.equal(calls[1][1].workContext.reorganizationStructurePlan, structurePlan);
+  assert.deepEqual(progress.map((item) => item.type), ['reorganization_page', 'reorganization_page_complete']);
+});

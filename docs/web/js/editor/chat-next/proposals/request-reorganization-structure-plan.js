@@ -1,0 +1,114 @@
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
+
+function createRequestMetrics() {
+  return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
+}
+
+function requestCallbacks(metrics) {
+  return {
+    onRequest: ({ requestBytes, attempt }) => {
+      metrics.apiCalls += 1;
+      if (attempt > 0) metrics.retries += 1;
+      metrics.requestBytes += requestBytes;
+      metrics.largestRequestBytes = Math.max(metrics.largestRequestBytes, requestBytes);
+    },
+    onRequestUsage: ({ usage }) => {
+      if (Number.isSafeInteger(usage?.total_tokens)
+        || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) metrics.usageReportedCalls += 1;
+      metrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
+      metrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
+      metrics.totalTokens += Number.isSafeInteger(usage?.total_tokens)
+        ? usage.total_tokens
+        : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
+          + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
+    }
+  };
+}
+
+export async function requestReorganizationStructurePlan({
+  client,
+  config,
+  candidates,
+  responseSchema,
+  maxRequestBytes,
+  signal,
+  onProgress,
+  requireText,
+  findInvalidDestinations
+}) {
+  const maxOutputTokens = Number.isSafeInteger(config.maxOutputTokens)
+    ? Math.min(config.maxOutputTokens, 8000) : 8000;
+  const measureRequestBytes = (input) => {
+    const body = JSON.stringify({
+      model: config.model, input,
+      text: { format: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema } },
+      max_output_tokens: maxOutputTokens
+    });
+    return new TextEncoder().encode(body).byteLength;
+  };
+  let selectedInput = selectReorganizationStructureInput(candidates, {
+    maxBytes: maxRequestBytes, measureBytes: measureRequestBytes
+  });
+  const metrics = createRequestMetrics();
+  if (!selectedInput) return { selectedInput: null, metrics, error: null, rawPlan: null };
+
+  let rawPlan;
+  let error = null;
+  let emptyStructureRetries = 0;
+  let invalidDestinationRetries = 0;
+  while (selectedInput) {
+    if (selectedInput.profileIndex > 0) await onProgress?.({ type: 'structure_input_shrink' });
+    try {
+      const response = await client.request({
+        apiKey: config.apiKey, model: config.model, input: selectedInput.input,
+        textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
+        maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
+      });
+      const parsedPlan = JSON.parse(requireText(response));
+      if ((!Array.isArray(parsedPlan?.categories) || parsedPlan.categories.length === 0)
+        && emptyStructureRetries < 1) {
+        emptyStructureRetries += 1;
+        selectedInput = {
+          ...selectedInput,
+          input: [
+            ...selectedInput.input,
+            { role: 'user', content: '前回の応答ではcategoriesが空でした。対象全体を分類できる中間クラスを少なくとも1件含め、親から子の順に構造案を返してください。' }
+          ]
+        };
+        continue;
+      }
+      const invalidDestinations = findInvalidDestinations(parsedPlan);
+      if (invalidDestinations.length && invalidDestinationRetries < 1) {
+        invalidDestinationRetries += 1;
+        const invalidLabels = invalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
+        const repairInput = [
+          ...selectedInput.input,
+          { role: 'assistant', content: JSON.stringify(parsedPlan) },
+          { role: 'user', content: `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使い、選択対象と同じ上位クラス配下の既存中間クラスは使わないでください。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。` }
+        ];
+        const repairResponse = await client.request({
+          apiKey: config.apiKey, model: config.model, input: repairInput,
+          textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
+          maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
+        });
+        const repairedPlan = JSON.parse(requireText(repairResponse));
+        if (Array.isArray(repairedPlan?.categories) && repairedPlan.categories.length > 0) {
+          rawPlan = repairedPlan;
+          error = null;
+          break;
+        }
+      }
+      rawPlan = parsedPlan;
+      error = null;
+      break;
+    } catch (requestError) {
+      error = requestError;
+      if (signal?.aborted || requestError?.name === 'AbortError' || requestError?.code !== 'request_too_large') break;
+      selectedInput = selectReorganizationStructureInput(candidates.filter((item) => item.profileIndex > selectedInput.profileIndex), {
+        maxBytes: maxRequestBytes, measureBytes: measureRequestBytes
+      });
+      if (!selectedInput) break;
+    }
+  }
+  return { selectedInput, metrics, error, rawPlan };
+}

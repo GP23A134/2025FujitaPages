@@ -10,10 +10,12 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-plan-request-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-reorganization-proposal-staging-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-paged-reorganization-checkpoint-v1';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-reorganization-page-runner-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -1084,127 +1086,25 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure,
           revisionScope, selectedStructureNodes
         });
-        const measureRequestBytes = (input) => {
-          const structureMaxOutputTokens = Number.isSafeInteger(config.maxOutputTokens)
-            ? Math.min(config.maxOutputTokens, 8000) : 8000;
-          const body = JSON.stringify({
-            model: config.model, input,
-            text: { format: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA } },
-            max_output_tokens: structureMaxOutputTokens
-          });
-          return new TextEncoder().encode(body).byteLength;
-        };
-        let selectedInput = selectReorganizationStructureInput(candidates, {
-          maxBytes: MAX_PROPOSAL_REQUEST_BYTES, measureBytes: measureRequestBytes
+        const structureRequest = await requestReorganizationStructurePlan({
+          client, config, candidates, responseSchema: REORGANIZATION_PLAN_SCHEMA,
+          maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal, onProgress,
+          requireText,
+          findInvalidDestinations: (parsedPlan) => (parsedPlan?.categories || []).filter((item) => {
+            if (item?.k !== 'existing_middle') return false;
+            const candidate = eligibleDestinations.find((destination) => destination.id === item.c);
+            const localId = fullSnapshot.localIdByOpaqueId.get(item.c);
+            const parentLocalId = candidate?.parentId
+              ? fullSnapshot.localIdByOpaqueId.get(candidate.parentId) : null;
+            return !candidate || candidate.type !== 'middle' || !localId || !parentLocalId
+              || sourceTopIds.has(topAncestorForId(localId))
+              || item.i !== null || item.p !== null || item.q !== null;
+          })
         });
-        if (!selectedInput) {
+        if (!structureRequest.selectedInput) {
           return { status: 'failed', message: '全体構造案の入力を自動縮小してもサイズ上限を超えます。選択範囲を分けて再依頼してください。', metrics: totalMetrics };
         }
-        let rawPlan;
-        const structureMaxOutputTokens = Number.isSafeInteger(config.maxOutputTokens)
-          ? Math.min(config.maxOutputTokens, 8000) : 8000;
-        const structureMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
-        let structureError = null;
-        let emptyStructureRetries = 0;
-        let invalidDestinationRetries = 0;
-        const invalidExistingDestinations = (parsedPlan) => (parsedPlan?.categories || []).filter((item) => {
-          if (item?.k !== 'existing_middle') return false;
-          const candidate = eligibleDestinations.find((destination) => destination.id === item.c);
-          const localId = fullSnapshot.localIdByOpaqueId.get(item.c);
-          const parentLocalId = candidate?.parentId
-            ? fullSnapshot.localIdByOpaqueId.get(candidate.parentId) : null;
-          return !candidate || candidate.type !== 'middle' || !localId || !parentLocalId
-            || sourceTopIds.has(topAncestorForId(localId))
-            || item.i !== null || item.p !== null || item.q !== null;
-        });
-        while (selectedInput) {
-          if (selectedInput.profileIndex > 0) {
-            await onProgress?.({ type: 'structure_input_shrink' });
-          }
-          try {
-            const response = await client.request({
-              apiKey: config.apiKey, model: config.model, input: selectedInput.input,
-              textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA },
-              maxOutputTokens: structureMaxOutputTokens, maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal,
-              onRequest: ({ requestBytes, attempt }) => {
-                structureMetrics.apiCalls += 1;
-                if (attempt > 0) structureMetrics.retries += 1;
-                structureMetrics.requestBytes += requestBytes;
-                structureMetrics.largestRequestBytes = Math.max(structureMetrics.largestRequestBytes, requestBytes);
-              },
-              onRequestUsage: ({ usage }) => {
-                if (Number.isSafeInteger(usage?.total_tokens)
-                  || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) structureMetrics.usageReportedCalls += 1;
-                structureMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
-                structureMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
-                structureMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens)
-                  ? usage.total_tokens
-                  : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
-                    + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
-              }
-            });
-            const parsedPlan = JSON.parse(requireText(response));
-            if ((!Array.isArray(parsedPlan?.categories) || parsedPlan.categories.length === 0)
-              && emptyStructureRetries < 1) {
-              emptyStructureRetries += 1;
-              selectedInput = {
-                ...selectedInput,
-                input: [
-                  ...selectedInput.input,
-                  { role: 'user', content: '前回の応答ではcategoriesが空でした。対象全体を分類できる中間クラスを少なくとも1件含め、親から子の順に構造案を返してください。' }
-                ]
-              };
-              continue;
-            }
-            const invalidDestinations = invalidExistingDestinations(parsedPlan);
-            if (invalidDestinations.length && invalidDestinationRetries < 1) {
-              invalidDestinationRetries += 1;
-              const invalidLabels = invalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
-              const repairInput = [
-                ...selectedInput.input,
-                { role: 'assistant', content: JSON.stringify(parsedPlan) },
-                { role: 'user', content: `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使い、選択対象と同じ上位クラス配下の既存中間クラスは使わないでください。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。` }
-              ];
-              const repairResponse = await client.request({
-                apiKey: config.apiKey, model: config.model, input: repairInput,
-                textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: REORGANIZATION_PLAN_SCHEMA },
-                maxOutputTokens: structureMaxOutputTokens, maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal,
-                onRequest: ({ requestBytes, attempt }) => {
-                  structureMetrics.apiCalls += 1;
-                  if (attempt > 0) structureMetrics.retries += 1;
-                  structureMetrics.requestBytes += requestBytes;
-                  structureMetrics.largestRequestBytes = Math.max(structureMetrics.largestRequestBytes, requestBytes);
-                },
-                onRequestUsage: ({ usage }) => {
-                  if (Number.isSafeInteger(usage?.total_tokens)
-                    || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) structureMetrics.usageReportedCalls += 1;
-                  structureMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
-                  structureMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
-                  structureMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens)
-                    ? usage.total_tokens
-                    : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
-                      + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
-                }
-              });
-              const repairedPlan = JSON.parse(requireText(repairResponse));
-              if (Array.isArray(repairedPlan?.categories) && repairedPlan.categories.length > 0) {
-                rawPlan = repairedPlan;
-                structureError = null;
-                break;
-              }
-            }
-            rawPlan = parsedPlan;
-            structureError = null;
-            break;
-          } catch (error) {
-            structureError = error;
-            if (signal?.aborted || error?.name === 'AbortError' || error?.code !== 'request_too_large') break;
-            selectedInput = selectReorganizationStructureInput(candidates.filter((item) => item.profileIndex > selectedInput.profileIndex), {
-              maxBytes: MAX_PROPOSAL_REQUEST_BYTES, measureBytes: measureRequestBytes
-            });
-            if (!selectedInput) break;
-          }
-        }
+        const { rawPlan, metrics: structureMetrics, error: structureError } = structureRequest;
         if (structureError) {
           addMetrics(structureMetrics);
           if (signal?.aborted || structureError?.name === 'AbortError') return { status: 'interrupted', message: '全体構造案の作成を中断しました。', metrics: totalMetrics };
@@ -1423,76 +1323,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           };
         }
       }
-      const runPage = async (page, feedback = null) => {
-        if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
-        if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
-          return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
-        }
-        // The accepted structure plan is the complete destination allowlist for
-        // every page. Re-sending the full reference hierarchy to each page
-        // wastes tokens and can trigger repeated hierarchy searches.
-        const referenceHierarchy = false;
-        const pageSnapshot = editorContext.createSnapshot({
-          message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,
-          targetTypes: fullSnapshot.targetTypes, additionalReferenceIds: structureParentIds
-        });
-        if (pageSnapshot.fingerprint !== fullSnapshot.fingerprint) {
-          return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
-        }
-        await onProgress?.({ type: 'reorganization_page' });
-        try {
-          const pagePlan = fixedStructurePlan.additions.length
-            ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, 'add_middle_class'])] }
-            : plan;
-          const result = await buildProposalInUnit({
-            work, plan: pagePlan, message, signal, onProgress, includeTargetReviewSummary: false, deferDesignStaging: true,
-            workContext: {
-              ...workContext,
-              reorganizationStructurePlan: fixedStructurePlan,
-              ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
-              scopeSnapshot: pageSnapshot,
-              expandedScopeSnapshot: referenceHierarchy ? pageSnapshot : null
-            }
-          });
-          addMetrics(result.metrics);
-          await onProgress?.({
-            type: 'reorganization_page_complete',
-            text: `再編ページ${page.id}が完了しました（${page.targetIds.length}件、累計AI呼び出し${totalMetrics.apiCalls}回、使用トークン${totalMetrics.usageReportedCalls ? totalMetrics.totalTokens : '不明'}）。`
-          });
-          if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
-            return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ評価中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
-          }
-          if (result.status !== 'proposal_review' && result.status !== 'completed') return { terminal: result };
-          result.pageSummary = summarizeReorganizationPage(result, classes);
-          return { result };
-        } catch (error) {
-          addMetrics(error?.proposalMetrics);
-          if (error?.code === 'stale_scope') return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message } };
-          if (error?.code === 'request_too_large' && page.targetIds.length > 1) {
-            const midpoint = Math.ceil(page.targetIds.length / 2);
-            const children = [
-              { id: `${page.id}.1`, targetIds: page.targetIds.slice(0, midpoint), status: 'pending', result: null },
-              { id: `${page.id}.2`, targetIds: page.targetIds.slice(midpoint), status: 'pending', result: null }
-            ];
-            pages = pages.flatMap((current) => current.id === page.id ? children : [current]);
-            pageResultMap.delete(page.id);
-            await persistPageState('reorganization_pages_resized');
-            for (const child of children) {
-              const outcome = await runPage(child, feedback);
-              if (outcome.terminal) return outcome;
-              if (outcome.failed) return outcome;
-              if (outcome.result) {
-                child.status = 'completed';
-                child.result = outcome.result;
-                pageResultMap.set(child.id, outcome.result);
-                await persistPageState('reorganization_page_completed');
-              }
-            }
-            return { split: true };
-          }
-          return { failed: true, page, error };
-        }
-      };
+      const runPage = createReorganizationPageRunner({
+        editorContext, fullSnapshot, work, workContext, plan, message, signal, onProgress,
+        structurePlan: fixedStructurePlan, structureParentIds, classes, buildProposalInUnit,
+        addMetrics, totalMetrics, summarizePage: summarizeReorganizationPage,
+        getPages: () => pages, setPages: (nextPages) => { pages = nextPages; },
+        pageResultMap, persistPageState
+      });
       const pageQueue = [...pages].filter((page) => !pageResultMap.has(page.id));
       const prepareReviewableProposals = (combined) => {
         const connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
