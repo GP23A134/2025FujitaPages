@@ -1,13 +1,13 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261207-branch-evaluation-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261208-reorganization-hold-reevaluation-v1';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261208-reorg-missing-judgments-v2';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
-import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorganization-hold-reevaluation-v1';
+import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261207-nested-middle-structure-v1';
-import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-required-target-coverage-v1';
+import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-required-nested-structure-v2';
@@ -432,18 +432,53 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }) }
     ];
     const reportedResearchMilestones = new Set();
-    const requestProposal = async ({ previousResponse, errors = [] } = {}) => {
+    let validationSnapshot = snapshot;
+    let evaluationPass = 0;
+    const requestProposal = async ({ previousResponse, errors = [], retryTargetIds = null, retryTargetReviews = [] } = {}) => {
+      evaluationPass += 1;
+      validationSnapshot = snapshot;
+      if (isFixedReorganizationPage && Array.isArray(retryTargetIds)) {
+        const retryIds = new Set(retryTargetIds);
+        const retryOpaqueIds = new Set([...retryIds]
+          .map((id) => snapshot.opaqueIdByLocalId.get(id)).filter(Boolean));
+        validationSnapshot = {
+          ...snapshot,
+          editableIds: snapshot.editableIds.filter((id) => retryIds.has(id)),
+          context: {
+            ...snapshot.context,
+            classes: (snapshot.context?.classes || []).map((item) => item.access === 'editable' && !retryOpaqueIds.has(item.id)
+              ? { ...item, access: 'reference_only' } : item)
+          }
+        };
+      }
       if (previousResponse) await onProgress?.({ type: 'proposal_repair', plan });
-      const repairInput = previousResponse ? [
-        ...(previousResponse.input || proposalInput),
-        { role: 'assistant', content: extractText(previousResponse.response) || JSON.stringify(previousResponse.response) },
-        { role: 'user', content: JSON.stringify({
-          instruction: isFixedReorganizationPage
-            ? '直前の変更案を再判定してください。前回のholdsと未判定の対象を確定済みcategoriesに沿って再評価し、移動・現状維持・保留を一度ずつ返してください。excludedOldMiddleIdsの対象は保留のまま維持します。確定できない対象だけ、理由を付けて保留にしてください。検証エラーに該当する操作だけ直し、他の有効な操作は維持してください。分類先は確定済みcategoriesだけを使い、文章は最小限にしてください。'
-            : '直前の変更案は検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を保ち、検証エラーを修正してください。判断可能な操作は維持してください。通常移動では、根拠のある候補があるクラスを不確実性付きでも提案し、候補がないクラスだけ理由付きholdにしてください。個別クラスの不確実性で他の提案を取り下げず、質問は作業全体を左右する未確定条件に限ってください。安全な操作が一つも作れない場合に限り空の提案を返し、その理由をmessageに記載してください。',
-          validationErrors: errors
-        }) }
-      ] : proposalInput;
+      let repairInput = proposalInput;
+      if (previousResponse && isFixedReorganizationPage && Array.isArray(retryTargetIds)) {
+        const basePayload = JSON.parse(proposalInput[1].content);
+        const retryOpaqueIds = new Set(retryTargetIds.map((id) => snapshot.opaqueIdByLocalId.get(id)).filter(Boolean));
+        repairInput = [proposalInput[0], {
+          role: 'user',
+          content: JSON.stringify({
+            ...basePayload,
+            targets: (basePayload.targets || []).filter((item) => retryOpaqueIds.has(item.id)),
+            previousTargetReviews: retryTargetReviews.map((review) => ({
+              id: snapshot.opaqueIdByLocalId.get(review.targetId),
+              disposition: review.disposition,
+              reason: String(review.reason || '').slice(0, 300)
+            })).filter((item) => item.id),
+            reevaluationInstruction: 'この入力に含まれるtargetsだけを再判定してください。previousTargetReviewsは再判定対象の前回結果です。入力にない対象の判定を返さないでください。移動・現状維持・保留を対象IDごとに一度だけ返し、確定済みcategoriesだけを移動先に使ってください。excludedOldMiddleIdsは保留のまま維持します。初回に確定済みの対象は再判定しません。'
+          })
+        }];
+      } else if (previousResponse) {
+        repairInput = [
+          ...(previousResponse.input || proposalInput),
+          { role: 'assistant', content: extractText(previousResponse.response) || JSON.stringify(previousResponse.response) },
+          { role: 'user', content: JSON.stringify({
+            instruction: '直前の変更案は検証に通りませんでした。利用者に質問せず、同じ依頼・許可範囲・取得済み情報を保ち、検証エラーを修正してください。判断可能な操作を維持してください。',
+            validationErrors: errors
+          }) }
+        ];
+      }
       return runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
         input: repairInput,
@@ -513,7 +548,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const raw = JSON.parse(requireText(response.response));
           const rawProposals = Array.isArray(raw.proposals) ? raw.proposals : [];
           console.info('[AI変更案] AI判定の返却数', {
-            targetCount: snapshot.editableIds.length,
+            evaluationPass,
+            targetCount: validationSnapshot.editableIds.length,
             proposalCount: rawProposals.length,
             moveOperationCount: rawProposals.reduce((count, proposal) => count
               + (Array.isArray(proposal?.operations)
@@ -522,15 +558,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             unchangedCount: Array.isArray(raw.targetReviews?.unchangedIds) ? raw.targetReviews.unchangedIds.length : 0,
             explicitHoldCount: Array.isArray(raw.targetReviews?.holds) ? raw.targetReviews.holds.length : 0
           });
-          const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
-            && !raw.proposals?.some((proposal) => proposal.questions?.length);
-          const expanded = expandCompactProposalOperations(raw, snapshot, plan.effectiveOperations, { requireTargetCoverage });
-          const localized = localizeReferences(expanded, snapshot);
+          const currentSnapshot = validationSnapshot;
+          const requireTargetCoverage = isFixedReorganizationPage
+            || (plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
+              && !raw.proposals?.some((proposal) => proposal.questions?.length));
+          const expanded = expandCompactProposalOperations(raw, currentSnapshot, plan.effectiveOperations, { requireTargetCoverage });
+          const localized = localizeReferences(expanded, currentSnapshot);
           const completedStructure = completeFixedReorganizationProposals(localized, workContext.reorganizationStructurePlan);
           const validated = validateProposalResponse(completedStructure, {
             editor: editorContext.editor,
-            referenceIds: snapshot.referenceIds,
-            changeIds: snapshot.editableIds,
+            referenceIds: currentSnapshot.referenceIds,
+            changeIds: currentSnapshot.editableIds,
             allowedOperations: plan.effectiveOperations,
             structureMode,
             targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
@@ -547,10 +585,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const currentParentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
             const currentClassById = new Map(editorContext.editor.getState().classes.map((classItem) => [classItem.id, classItem]));
             const reviewedTargetIds = new Set(validated.targetReviews.map((review) => review.targetId));
-            for (const targetId of snapshot.editableIds) {
+            for (const targetId of currentSnapshot.editableIds) {
               if (reviewedTargetIds.has(targetId)) continue;
-              const opaqueId = snapshot.opaqueIdByLocalId.get(targetId);
-              const target = snapshot.context.classes.find((item) => item.id === opaqueId);
+              const opaqueId = currentSnapshot.opaqueIdByLocalId.get(targetId);
+              const target = currentSnapshot.context.classes.find((item) => item.id === opaqueId);
               validated.targetReviews.push({
                 targetId,
                 targetLabel: target?.label || targetId,
@@ -613,8 +651,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 throw new Error('旧中間クラス配下の対象を現状維持にはできません。');
               }
             }
-            validated.reevaluateTargetCount = validated.targetReviews.filter((review) =>
-              !excluded.has(review.targetId) && ['hold', 'unprocessed'].includes(review.disposition)).length;
+            const reevaluateTargetReviews = validated.targetReviews.filter((review) =>
+              !excluded.has(review.targetId) && ['hold', 'unprocessed'].includes(review.disposition));
+            validated.reevaluateTargetIds = reevaluateTargetReviews.map((review) => review.targetId);
+            validated.reevaluateTargetCount = reevaluateTargetReviews.length;
           }
           return validated;
         }
@@ -1432,9 +1472,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       };
       const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
       combined.targetReviews.forEach((review) => { if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1; });
-      const unprocessedCount = combined.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
-      const missingCompletionCount = combined.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
-      const hasUnprocessedTargets = missingCompletionCount > 0;
+      const remainingTargetIds = new Set(combined.targetReviews
+        .filter((review) => review.disposition === 'unprocessed')
+        .map((review) => review.targetId));
+      const unprocessedCount = remainingTargetIds.size;
+      const hasUnprocessedTargets = unprocessedCount > 0;
       const holdReasonCounts = new Map();
       combined.targetReviews.filter((review) => review.disposition === 'hold' && String(review.reason || '').trim())
         .forEach((review) => {
@@ -1446,26 +1488,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .slice(0, 3)
         .map(([reason, count]) => `「${reason}」${count}件`)
         .join('、');
-      const retryTargetIds = new Set();
-      if (hasUnprocessedTargets) {
-        const incompleteTargetIds = new Set(combined.targetReviews
-          .filter((review) => review.disposition === 'unprocessed')
-          .map((review) => review.targetId));
-        for (const page of pages) {
-          const pageResult = pageResultMap.get(page.id);
-          if (!pageResult?.targetReviews?.some((review) => incompleteTargetIds.has(review.targetId))) continue;
-          page.targetIds.forEach((targetId) => retryTargetIds.add(targetId));
-          pageResultMap.delete(page.id);
-          page.status = 'pending';
-          page.result = null;
-        }
-      }
       const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。${holdReasonSummary ? `\n保留理由の上位：${holdReasonSummary}` : ''}`;
       const rejectedCategoryNotice = fixedStructurePlan.rejectedCategories.length
         ? `\n構造案から除外した分類先：${fixedStructurePlan.rejectedCategories.map((item) => item.label).join('、')}。該当する対象は再判定し、判断できない場合は保留にしています。`
         : '';
-      const incompleteNotice = missingCompletionCount
-        ? `\n再判定後も判定が返らなかった${missingCompletionCount}件は、保留ではなく未処理として残しました。`
+      const incompleteNotice = unprocessedCount
+        ? `\n再判定後も判定が返らなかった${unprocessedCount}件は、保留ではなく未処理として残しました。`
         : '';
       const mergedMessage = hasUnprocessedTargets && !finalProposals.length
         ? `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}`
@@ -1494,10 +1522,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         structurePlan,
         checkpoint: { stage: hasUnprocessedTargets ? 'reorganization_target_review_incomplete'
           : finalProposals.length ? 'proposal_review' : 'completed_no_changes',
-          cursor: hasUnprocessedTargets ? orderedTargetIds.length - retryTargetIds.size : orderedTargetIds.length,
-          completedIds: hasUnprocessedTargets
-            ? orderedTargetIds.filter((targetId) => !retryTargetIds.has(targetId)) : orderedTargetIds,
-          remainingIds: hasUnprocessedTargets ? [...retryTargetIds] : [],
+          cursor: orderedTargetIds.length - unprocessedCount,
+          completedIds: orderedTargetIds.filter((targetId) => !remainingTargetIds.has(targetId)),
+          remainingIds: orderedTargetIds.filter((targetId) => remainingTargetIds.has(targetId)),
           dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v8', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
         metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
       };

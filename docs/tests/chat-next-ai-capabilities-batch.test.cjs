@@ -155,9 +155,10 @@ test('design reorganization keeps valid moves and holds missing decisions after 
       error.code = 'request_too_large';
       throw error;
     }
-    const [targetId] = targets[0];
-    const destinationId = request.categories[0][1];
-    const shouldMove = request.targets[0][1].startsWith('対象A');
+    const targetId = Array.isArray(targets[0]) ? targets[0][0] : targets[0].id;
+    const targetLabel = Array.isArray(targets[0]) ? targets[0][1] : targets[0].label;
+    const destinationId = request.categories[0].destinationId || request.categories[0][1];
+    const shouldMove = targetLabel.startsWith('対象A');
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: shouldMove ? [{ id: `move-${targetId}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
@@ -219,15 +220,116 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(aiCalls, 3);
+  assert.equal(aiCalls, 4);
   assert.equal(result.status, 'proposal_review');
   assert.equal(structurePlanCalls, 2);
   assert.ok(structureInputSizes[1] < structureInputSizes[0]);
   assert.deepEqual(result.targetReviews.map((review) => review.targetId).sort(), targets);
   assert.equal(result.proposals.length, 1, '一部の対象判定が欠けても有効な移動案を残す');
-  assert.equal(result.targetReviews.find((review) => review.targetId === 'class-b')?.disposition, 'hold');
+  assert.equal(result.targetReviews.find((review) => review.targetId === 'class-b')?.disposition, 'unprocessed');
   assert.equal(verifyPageCoverage(targets, result.checkpoint.pagedReorganization.pages.map((page) => page.result)).valid, true);
   assert.ok(checkpoints.some((checkpoint) => checkpoint.stage === 'reorganization_pages_resized'));
+});
+
+test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass moves', async () => {
+  const classes = [
+    { id: 'top-source', type: 'top', label: '元の分類' },
+    { id: 'middle-old', type: 'middle', label: '旧分類', parentId: 'top-source' },
+    { id: 'top-destination', type: 'top', label: '受け皿分類' },
+    { id: 'middle-destination', type: 'middle', label: '受け皿', parentId: 'top-destination' },
+    { id: 'class-a', type: 'class', label: '対象A' },
+    { id: 'class-b', type: 'class', label: '対象B' }
+  ];
+  const relations = [
+    { child: 'middle-old', parent: 'top-source' },
+    { child: 'middle-destination', parent: 'top-destination' },
+    { child: 'class-a', parent: 'middle-old' },
+    { child: 'class-b', parent: 'middle-old' }
+  ];
+  const fingerprint = JSON.stringify({ classes, relations });
+  const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
+  const snapshot = (ids, referenceHierarchy = true) => {
+    const localIds = [...new Set([...ids, 'middle-old', 'middle-destination', 'top-source', 'top-destination'])];
+    const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
+    const parentByChild = new Map(relations.map(({ child, parent }) => [child, parent]));
+    return {
+      editableIds: ids, referenceIds: localIds.filter((id) => !ids.includes(id)), targetTypes: ['class'],
+      opaqueIdByLocalId, localIdByOpaqueId: new Map([...opaqueIdByLocalId].map(([local, opaque]) => [opaque, local])),
+      fingerprint, dataVersion: 'v1', context: { referenceHierarchy, classes: localIds.map((id) => ({
+        id: opaqueIdByLocalId.get(id), type: classes.find((item) => item.id === id).type,
+        label: classes.find((item) => item.id === id).label, access: ids.includes(id) ? 'editable' : 'reference_only',
+        ...(parentByChild.has(id) ? { parentId: opaqueIdByLocalId.get(parentByChild.get(id)) } : {})
+      })) }
+    };
+  };
+  const targets = ['class-a', 'class-b'];
+  const requestTargetIds = [];
+  let pageCalls = 0;
+  let structureCalls = 0;
+  const runScopedAgentLoop = async ({ input }) => {
+    const request = JSON.parse(input.at(-1).content);
+    const ids = request.targets.map((item) => Array.isArray(item) ? item[0] : item.id);
+    requestTargetIds.push(ids);
+    pageCalls += 1;
+    const targetId = ids[0];
+    const destinationId = request.categories[0].destinationId;
+    const shouldMove = pageCalls === 1 || pageCalls === 2;
+    return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+      message: '確定済みの受け皿へ移動します。',
+      structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
+      proposals: shouldMove ? [{ id: `move-${pageCalls}`, title: '移動案', summary: '受け皿へ移動', reason: '分類整理',
+        uncertainties: [], questions: [], operations: [['m', targetId, destinationId]] }] : [],
+      alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
+    }) }] }] } };
+  };
+  const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
+    DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
+    validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreview,
+    createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
+    createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
+    getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
+    createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
+  });
+  const client = { request: async ({ input }) => {
+    structureCalls += 1;
+    const request = JSON.parse(input[1].content);
+    const destination = request.eligibleDestinations.find((item) => item.label === '受け皿');
+    return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+      message: '受け皿を共通分類先にします。', rationale: '構造案を固定します。',
+      categories: [{ k: 'existing_middle', c: destination.id, i: null, n: destination.label, p: null, q: null, r: '対象を集約する分類先' }]
+    }) }] }] };
+  } };
+  const editorContext = { editor, createSnapshot: ({ selectedIds }) => snapshot(selectedIds), getFingerprint: () => fingerprint };
+  const capabilities = makeCapabilities({ client, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }), editorContext });
+  const plan = { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+    targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} };
+  const scope = { editableIds: targets, dataVersion: 'v1' };
+  const workContext = { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope };
+  const checkpoints = [];
+  const initial = await capabilities.buildProposal({
+    work: { id: 'retry-work', objective: '中間クラスを再編', policy: '構造設計', structureMode: 'design', scope },
+    plan, message: '再編案', workContext,
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+  });
+  const result = await capabilities.buildProposal({
+    work: { id: 'retry-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope,
+      checkpoint: { ...(initial.checkpoint || {}), ...checkpoints.at(-1) }, pendingInteraction: initial.pendingInteraction },
+    plan, message: 'この構造案で続ける', workContext,
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+  });
+
+  assert.equal(structureCalls, 1);
+  assert.equal(pageCalls, 2);
+  const opaqueIds = snapshot(targets).opaqueIdByLocalId;
+  assert.deepEqual(requestTargetIds[0], targets.map((id) => opaqueIds.get(id)));
+  assert.deepEqual(requestTargetIds[1], [opaqueIds.get('class-b')], '再判定入力に初回確定済みのIDを含めない');
+  assert.deepEqual(result.targetReviews.map((review) => [review.targetId, review.disposition]), [
+    ['class-a', 'move'], ['class-b', 'move']
+  ]);
+  assert.deepEqual(result.proposals.flatMap((item) => item.proposal.operations)
+    .filter((operation) => operation.type === 'moveClass').map((operation) => operation.classId).sort(), ['class-a', 'class-b']);
 });
 
 test('continues through every target even when the first 200 have a high hold rate', async () => {
@@ -264,9 +366,9 @@ test('continues through every target even when the first 200 have a high hold ra
     pageCalls += 1;
     const request = JSON.parse(input.at(-1).content);
     assert.ok(Array.isArray(request.targets), JSON.stringify(request));
-    const ids = request.targets.map(([id]) => id);
+    const ids = request.targets.map((item) => Array.isArray(item) ? item[0] : item.id);
     pageCallTargetIds.push(ids);
-    const destinationId = request.categories[0][1];
+    const destinationId = request.categories[0].destinationId || request.categories[0][1];
     const movedId = emittedOneMove ? null : ids[0];
     if (movedId) emittedOneMove = true;
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
@@ -324,7 +426,7 @@ test('continues through every target even when the first 200 have a high hold ra
   const result = confirmed;
 
   assert.equal(structureCalls, 1);
-  assert.equal(pageCalls, 3);
+  assert.equal(pageCalls, 6, '各ページでAIが返した保留を一度だけ再判定する');
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined);

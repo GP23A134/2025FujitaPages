@@ -67,3 +67,70 @@ test('stops after the single repair if the second proposal is still invalid', as
   assert.equal(calls, 2);
   assert.deepEqual(generated.validation.proposals, []);
 });
+
+test('reevaluates only unresolved target IDs and preserves the first-pass valid moves', async () => {
+  const calls = [];
+  const firstMove = { proposal: { id: 'move-a', title: 'A', operations: [] }, operations: [
+    { type: 'moveClass', classId: 'a', destinationId: 'middle' }
+  ] };
+  const secondMove = { proposal: { id: 'move-b', title: 'B', operations: [] }, operations: [
+    { type: 'moveClass', classId: 'b', destinationId: 'middle' }
+  ] };
+  const generated = await generateProposalWithSingleRepair({
+    reevaluateHolds: true,
+    generate: async (input) => {
+      calls.push(input || null);
+      return { id: `response-${calls.length}` };
+    },
+    validate: (response) => response.id === 'response-1' ? {
+      proposals: [firstMove], alternativeGroups: [], blocked: [], scopeRequests: [],
+      targetReviews: [
+        { targetId: 'a', disposition: 'move', destinationId: 'middle' },
+        { targetId: 'b', disposition: 'hold', reason: '初回は判断保留' },
+        { targetId: 'c', disposition: 'unchanged' }
+      ],
+      reevaluateTargetIds: ['b'], reevaluateTargetCount: 1
+    } : {
+      proposals: [secondMove], alternativeGroups: [], blocked: [], scopeRequests: [],
+      targetReviews: [{ targetId: 'b', disposition: 'move', destinationId: 'middle' }]
+    }
+  });
+
+  assert.deepEqual(calls[1].retryTargetIds, ['b']);
+  assert.deepEqual(calls[1].retryTargetReviews.map((review) => review.targetId), ['b']);
+  assert.deepEqual(generated.validation.proposals.map((item) => item.proposal.id), ['move-a', 'move-b']);
+  assert.deepEqual(generated.validation.targetReviews.map((review) => [review.targetId, review.disposition]), [
+    ['a', 'move'], ['b', 'move'], ['c', 'unchanged']
+  ]);
+});
+
+test('rejects retry judgments for a confirmed target and leaves the retry target unprocessed', async () => {
+  const generated = await generateProposalWithSingleRepair({
+    reevaluateHolds: true,
+    generate: async (input) => input ? { id: 'retry' } : { id: 'first' },
+    validate: (response) => response.id === 'first' ? {
+      proposals: [{ proposal: { id: 'move-a' }, operations: [{ type: 'moveClass', classId: 'a', destinationId: 'middle' }] }],
+      alternativeGroups: [], blocked: [], scopeRequests: [],
+      targetReviews: [
+        { targetId: 'a', disposition: 'move', destinationId: 'middle' },
+        { targetId: 'b', disposition: 'hold', reason: '初回は判断保留' }
+      ], reevaluateTargetIds: ['b'], reevaluateTargetCount: 1
+    } : {
+      proposals: [{ proposal: { id: 'retry-moves-both' }, operations: [
+        { type: 'moveClass', classId: 'a', destinationId: 'other' },
+        { type: 'moveClass', classId: 'b', destinationId: 'middle' }
+      ] }],
+      alternativeGroups: [], blocked: [], scopeRequests: [],
+      targetReviews: [
+        { targetId: 'a', disposition: 'move', destinationId: 'other' },
+        { targetId: 'b', disposition: 'move', destinationId: 'middle' }
+      ]
+    }
+  });
+
+  assert.deepEqual(generated.validation.proposals.map((item) => item.proposal.id), ['move-a']);
+  assert.deepEqual(generated.validation.targetReviews.map((review) => [review.targetId, review.disposition]), [
+    ['a', 'move'], ['b', 'unprocessed']
+  ]);
+  assert.ok(generated.validation.blocked.some((item) => /確定済みまたは重複した対象/u.test(item.reason)));
+});
