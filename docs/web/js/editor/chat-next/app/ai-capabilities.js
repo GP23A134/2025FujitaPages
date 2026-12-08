@@ -12,6 +12,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-com
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-nested-middle-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
+import { createCombinedReorganizationPreview } from '../proposals/combined-reorganization-preview.js?v=20261208-combined-reorganization-preview-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -545,7 +546,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                   visited.add(currentId);
                   currentId = currentParentByChild.get(currentId);
                 }
-                if (category.kind === 'existing_middle') {
+                if (structureMode === 'design' && category.kind === 'existing_middle') {
                   const sourceTopId = topAncestorOf(review.targetId);
                   const destinationTopId = topAncestorOf(category.classId);
                   if (!destinationTopId || (sourceTopId && sourceTopId === destinationTopId)) {
@@ -1255,7 +1256,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       const proposalItems = combined.proposals;
       const connected = connectAlternativeGroups(proposalItems, combined.alternativeGroups);
-      const staged = stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
+      const combinedPreview = createCombinedReorganizationPreview(
+        connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
+      );
+      const staged = combinedPreview
+        ? { proposals: [combinedPreview], alternativeGroups: [] }
+        : stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
       const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
       const structureGroups = staged.alternativeGroups
         .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
@@ -1274,9 +1280,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           targetIds: orderedTargetIds,
           referenceIds: [...fullSnapshot.referenceIds],
           allowedOperations: [...plan.effectiveOperations],
-          structureProposalIds: finalProposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id),
-          structureOperationIds: finalProposals.filter((item) => item.stage === 'structure')
-            .flatMap((item) => item.proposal.operations.map((_, index) => `${item.proposal.id}:operation-${index}`)),
+          structureProposalIds: finalProposals.filter((item) => item.stage === 'structure'
+            || (item.stage === 'combined' && item.proposal.operations.some((operation) => operation.type === 'addClass')))
+            .map((item) => item.proposal.id),
+          structureOperationIds: finalProposals.filter((item) => item.stage === 'structure' || item.stage === 'combined')
+            .flatMap((item) => item.proposal.operations
+              .map((operation, index) => ({ operation, index }))
+              .filter(({ operation }) => item.stage === 'structure' || operation.type === 'addClass')
+              .map(({ index }) => `${item.proposal.id}:operation-${index}`)),
           structureAlternativeGroups: staged.alternativeGroups
             .map((group) => group.proposalIds.filter((id) => finalProposals.some((item) => item.stage === 'structure' && item.proposal.id === id)))
             .filter((ids) => ids.length > 1),

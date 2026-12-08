@@ -33,6 +33,9 @@ const { createReorganizationStructureInputCandidates, selectReorganizationStruct
 const { completeFixedReorganizationProposals } = load('proposals/fixed-reorganization-proposals.js', [
   'completeFixedReorganizationProposals'
 ]);
+const { createCombinedReorganizationPreview } = load('proposals/combined-reorganization-preview.js', [
+  'createCombinedReorganizationPreview'
+]);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
@@ -82,7 +85,7 @@ test('large move selections run in bounded units, retain all target reviews, and
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, completeFixedReorganizationProposals,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreview,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
@@ -112,26 +115,27 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   const classes = [
     { id: 'top-1', type: 'top', label: '分類領域' },
     { id: 'middle-1', type: 'middle', label: '旧分類', parentId: 'top-1' },
-    { id: 'middle-2', type: 'middle', label: '既存の受け皿', parentId: 'top-1' },
+    { id: 'top-2', type: 'top', label: '別分類領域' },
+    { id: 'middle-2', type: 'middle', label: '既存の受け皿', parentId: 'top-2' },
     { id: 'class-a', type: 'class', label: '対象A'.padEnd(240, 'A') },
     { id: 'class-b', type: 'class', label: '対象B' }
   ];
   const relations = [
     { child: 'middle-1', parent: 'top-1' },
-    { child: 'middle-2', parent: 'top-1' },
+    { child: 'middle-2', parent: 'top-2' },
     { child: 'class-a', parent: 'middle-1' },
     { child: 'class-b', parent: 'middle-1' }
   ];
   const fingerprint = JSON.stringify({ classes: classes.map(({ id, type, label }) => ({ id, type, label })), relations });
   const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
-  const snapshot = (ids) => {
-    const localIds = [...new Set([...ids, 'middle-1', 'middle-2', 'top-1'])];
+  const snapshot = (ids, referenceHierarchy = true) => {
+    const localIds = [...new Set([...ids, 'middle-1', 'middle-2', 'top-1', 'top-2'])];
     const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
     const parentByChild = new Map(relations.map(({ child, parent }) => [child, parent]));
     return {
       editableIds: ids, referenceIds: localIds.filter((id) => !ids.includes(id)), targetTypes: ['class'],
       opaqueIdByLocalId, localIdByOpaqueId: new Map([...opaqueIdByLocalId].map(([local, opaque]) => [opaque, local])),
-      fingerprint, dataVersion: 'v1', context: { referenceHierarchy: false, classes: localIds.map((id) => ({
+      fingerprint, dataVersion: 'v1', context: { referenceHierarchy, classes: localIds.map((id) => ({
         id: opaqueIdByLocalId.get(id), type: classes.find((item) => item.id === id).type,
         label: classes.find((item) => item.id === id).label, access: ids.includes(id) ? 'editable' : 'reference_only',
         ...(parentByChild.has(id) ? { parentId: opaqueIdByLocalId.get(parentByChild.get(id)) } : {})
@@ -143,16 +147,16 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   const structureInputSizes = [];
   const runScopedAgentLoop = async ({ input }) => {
     aiCalls += 1;
-    const payloadText = input[1].content;
+    const payloadText = input.at(-1)?.content;
     const request = JSON.parse(payloadText);
-    const targets = request.scope.editableClasses;
+    const targets = request.targets;
     if (targets.length > 1) {
       const error = new Error('request too large');
       error.code = 'request_too_large';
       throw error;
     }
     const [targetId] = targets[0];
-    const destinationId = request.fixedReorganizationStructure.categories[0][1];
+    const destinationId = request.categories[0][1];
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: [{ id: `move-${targetId}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
@@ -162,7 +166,8 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, completeFixedReorganizationProposals, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreview,
+    createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
@@ -184,18 +189,28 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
       assert.ok(destination, '構造案入力には旧分類を除いた既存の中間クラスが含まれる');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
         message: '既存の受け皿を共通分類先にします。', rationale: '分類領域が一致するため',
-        categories: [{ id: 'category-1', kind: 'existing_middle', classId: destination.id,
-          tempId: null, label: destination.label, parentId: null, criteria: '分類領域に属する対象' }]
+        categories: [{ k: 'existing_middle', c: destination.id, i: null,
+          n: destination.label, p: null, q: null, r: '分類領域に属する対象' }]
       }) }] }] };
     }
   };
   const capabilities = makeCapabilities({ client, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }), editorContext });
   const targets = ['class-a', 'class-b'];
   const checkpoints = [];
-  const result = await capabilities.buildProposal({
+  const initial = await capabilities.buildProposal({
     work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' } },
     plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
     message: '再編案', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+  });
+
+  assert.equal(initial.status, 'awaiting_user');
+  assert.equal(initial.pendingInteraction?.id, 'reorganization-structure-approval');
+  const result = await capabilities.buildProposal({
+    work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' },
+      checkpoint: checkpoints.at(-1), pendingInteraction: initial.pendingInteraction },
+    plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
+    message: 'この構造案で続ける', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
