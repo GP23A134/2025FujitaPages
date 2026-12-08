@@ -38,6 +38,7 @@ const errorReporter = createErrorReporter({
 let composer;
 let conversation;
 let pendingStructureNodeSelection = new Map();
+let configuredPromptExamples = DEFAULT_PROMPT_EXAMPLES;
 let busy = false;
 let activeController = null;
 let activeRequestText = '';
@@ -85,6 +86,16 @@ let previewHost;
 let proposalResponseView;
 let questionView;
 let usageSummary;
+
+const STRUCTURE_REVIEW_PROMPT_EXAMPLES = Object.freeze([
+  { id: 'structure-review-continue', category: '構造案の確認', title: 'この構造案で続ける', prompt: 'この構造案で続ける', showWhen: { always: true } },
+  { id: 'structure-review-cancel', category: '構造案の確認', title: '再編を中止する', prompt: '再編を中止する', showWhen: { always: true } }
+]);
+
+function setStructureReviewPromptExamples(enabled) {
+  if (typeof composer?.setExamples !== 'function') return;
+  composer.setExamples(enabled ? STRUCTURE_REVIEW_PROMPT_EXAMPLES : configuredPromptExamples);
+}
 
 function serializeProposalCheckpoint(item) {
   return {
@@ -264,6 +275,7 @@ async function appendAssistantMessage(text, elapsed = '') {
 function appendReorganizationStructureCard(result) {
   const items = result?.pendingInteraction?.structureItems || [];
   pendingStructureNodeSelection.clear();
+  setStructureReviewPromptExamples(true);
   const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
   const childrenByKey = new Map();
   const roots = [];
@@ -563,6 +575,12 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         }
       });
     if (result?.status !== 'failed') pendingStructureNodeSelection.clear();
+    if (result?.status === 'awaiting_user'
+      && result.pendingInteraction?.id === 'reorganization-structure-approval') {
+      setStructureReviewPromptExamples(true);
+    } else if (result?.status !== 'failed') {
+      setStructureReviewPromptExamples(false);
+    }
     if (result?.status === 'awaiting_user') {
       waitingStatusText = result.pendingInteraction?.id === 'reorganization-structure-approval'
         ? '構造案の確認待ち：入力欄から修正内容、続行、または中止を指示してください。'
@@ -683,6 +701,7 @@ async function start() {
       if (Array.isArray(configuredExamples)) examples = configuredExamples;
     }
   } catch { /* Use the built-in examples when configuration cannot be loaded. */ }
+  configuredPromptExamples = examples;
   let savedPreferences = {};
   try { savedPreferences = JSON.parse(localStorage.getItem('classEditorChatNextApiPreferences-v1') || '{}'); } catch { /* Use the configured model when browser storage is unavailable. */ }
   modelSelect.replaceChildren(...modelConfig.models.map((model) => {

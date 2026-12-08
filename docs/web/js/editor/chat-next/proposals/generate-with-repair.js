@@ -26,7 +26,8 @@ export async function generateProposalWithSingleRepair({ generate, validate }) {
 
   const firstResponse = await generate();
   const firstResult = await check(firstResponse);
-  if (hasUsableProposals(firstResult) || isValidEmptyResult(firstResult) || firstResult?.scopeRequests?.length) {
+  if (isValidEmptyResult(firstResult) || firstResult?.scopeRequests?.length
+    || (hasUsableProposals(firstResult) && !firstResult?.blocked?.length)) {
     return { response: firstResponse, validation: firstResult, attempts: 1 };
   }
 

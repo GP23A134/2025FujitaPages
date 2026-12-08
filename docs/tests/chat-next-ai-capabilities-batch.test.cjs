@@ -30,6 +30,9 @@ const { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZA
 const { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } = load('proposals/reorganization-structure-input.js', [
   'createReorganizationStructureInputCandidates', 'selectReorganizationStructureInput'
 ]);
+const { completeFixedReorganizationProposals } = load('proposals/fixed-reorganization-proposals.js', [
+  'completeFixedReorganizationProposals'
+]);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
@@ -79,7 +82,7 @@ test('large move selections run in bounded units, retain all target reviews, and
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations,
+    expandCompactProposalOperations, completeFixedReorganizationProposals,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
@@ -159,7 +162,7 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,

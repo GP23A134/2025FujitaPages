@@ -25,6 +25,21 @@ test('repairs an invalid proposal once and returns the corrected validation resu
   assert.deepEqual(calls[1].errors, ['操作がありません。']);
 });
 
+test('repairs when valid proposals coexist with blocked proposals', async () => {
+  let calls = 0;
+  const generated = await generateProposalWithSingleRepair({
+    generate: async () => ({ id: `response-${++calls}` }),
+    validate: (response) => response.id === 'response-1'
+      ? { proposals: [{ id: 'valid-part' }], blocked: [{ reason: '追加クラスと移動案が分離しています。' }], scopeRequests: [] }
+      : { proposals: [{ id: 'complete-result' }], blocked: [], scopeRequests: [] }
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(generated.attempts, 2);
+  assert.equal(generated.validation.proposals[0].id, 'complete-result');
+  assert.deepEqual(generated.validation.blocked, []);
+});
+
 test('does not repair a valid proposal or a proposal blocked by scope authorization', async () => {
   let calls = 0;
   const valid = await generateProposalWithSingleRepair({

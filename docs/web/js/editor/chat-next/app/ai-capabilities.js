@@ -11,6 +11,7 @@ import { expandCompactProposalOperations } from '../proposals/compact-proposal-o
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261207-nested-middle-structure-v1';
+import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -150,70 +151,6 @@ function localizeReferences(response, context) {
     console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', { count: omittedReviewCount });
   }
   return value;
-}
-
-function completePlannedReorganizationAdditions(response, structurePlan) {
-  if (!structurePlan || !Array.isArray(response?.proposals) || !Array.isArray(structurePlan.additions)) return response;
-  const planned = new Map(structurePlan.additions
-    .filter((item) => item?.classType === 'middle' && item.temporaryId && item.parentId)
-    .map((item) => [item.temporaryId, item]));
-  if (!planned.size) return response;
-  return {
-    ...response,
-    proposals: response.proposals.map((proposal) => {
-      const operations = (Array.isArray(proposal?.operations) ? proposal.operations : []).map((operation) => {
-        const ref = operation?.newParent;
-        if (ref?.kind !== 'existing_class' || !planned.has(ref.classId)) return operation;
-        return {
-          ...operation,
-          newParent: { kind: 'temporary_class', classId: null, tempId: ref.classId }
-        };
-      });
-      const moves = operations.filter((operation) => operation?.type?.startsWith('move_'));
-      const destinations = new Set(moves.map((operation) => {
-        const ref = operation.newParent;
-        if (ref?.kind === 'temporary_class' && ref.tempId) return `temporary:${ref.tempId}`;
-        if (ref?.kind === 'existing_class' && ref.classId) return `existing:${ref.classId}`;
-        return 'invalid';
-      }));
-      if (!moves.length || destinations.size !== 1 || destinations.has('invalid')) return proposal;
-      const destination = [...destinations][0];
-      const destinationId = destination.startsWith('temporary:') ? destination.slice('temporary:'.length) : '';
-      if (destination.startsWith('temporary:') && !planned.has(destinationId)) return proposal;
-      const chain = [];
-      const seen = new Set();
-      let currentId = destinationId;
-      while (planned.has(currentId) && !seen.has(currentId)) {
-        seen.add(currentId);
-        const addition = planned.get(currentId);
-        chain.push(addition);
-        currentId = addition.parentId;
-      }
-      if ((destinationId && !chain.length) || seen.has(currentId)) return proposal;
-      chain.reverse();
-      const existingById = new Map(operations
-        .filter((operation) => operation?.type === 'add_middle_class' && operation.tempId)
-        .map((operation) => [operation.tempId, operation]));
-      const chainIds = new Set(chain.map((item) => item.temporaryId));
-      const chainOperations = chain.map((addition) => existingById.get(addition.temporaryId) || {
-        type: 'add_middle_class', target: null,
-        newParent: planned.has(addition.parentId)
-          ? { kind: 'temporary_class', classId: null, tempId: addition.parentId }
-          : { kind: 'existing_class', classId: addition.parentId, tempId: null },
-        tempId: addition.temporaryId, label: addition.label
-      });
-      // The model can include planned additions for sibling destinations in one proposal.
-      // Keep only the selected destination's ancestor chain; the other planned classes
-      // are attached to their own move proposal (or omitted if no target uses them).
-      const remaining = operations.filter((operation) => {
-        if (operation?.type === 'add_middle_class' && planned.has(operation.tempId)) {
-          return false;
-        }
-        return true;
-      });
-      return { ...proposal, operations: [...chainOperations, ...remaining] };
-    })
-  };
 }
 
 function createAgentSnapshot(editorContext, scopeSnapshot, expandedScopeSnapshot) {
@@ -535,8 +472,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
             && !raw.proposals?.some((proposal) => proposal.questions?.length);
           const expanded = expandCompactProposalOperations(raw, snapshot, plan.effectiveOperations);
-          const completedStructure = completePlannedReorganizationAdditions(expanded, workContext.reorganizationStructurePlan);
-          const validated = validateProposalResponse(localizeReferences(completedStructure, snapshot), {
+          const localized = localizeReferences(expanded, snapshot);
+          const completedStructure = completeFixedReorganizationProposals(localized, workContext.reorganizationStructurePlan);
+          const validated = validateProposalResponse(completedStructure, {
             editor: editorContext.editor,
             referenceIds: snapshot.referenceIds,
             changeIds: snapshot.editableIds,
