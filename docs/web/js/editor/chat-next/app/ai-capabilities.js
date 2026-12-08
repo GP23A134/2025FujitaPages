@@ -12,7 +12,8 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-com
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
-import { createCombinedReorganizationPreviews } from '../proposals/combined-reorganization-preview.js?v=20261208-grouped-reorganization-previews-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-reorganization-proposal-staging-v1';
+import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-paged-reorganization-checkpoint-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -1329,21 +1330,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage) => {
         const buildStartedAt = globalThis.performance?.now?.() ?? Date.now();
-        const checkpoint = {
-          stage,
-          cursor: [...pageResultMap.values()].reduce((sum, result) => sum + (result.targetReviews || []).length, 0),
-          completedIds: [...pageResultMap.values()].flatMap((result) => (result.targetReviews || []).map((review) => review.targetId)),
-          remainingIds: orderedTargetIds.filter((id) => ![...pageResultMap.values()].some((result) =>
-            (result.targetReviews || []).some((review) => review.targetId === id))),
-          dataVersion: work.scope?.dataVersion || '',
-          pagedReorganization: {
-            version: 'fixed-structure-paged-reorganization-v8', scopeSignature,
-            sourceFingerprint: fullSnapshot?.fingerprint || '', sourceStateSignature: fullSnapshot?.scope?.stateSignature || '',
-            pageSize, revisionCount,
-            structurePlan: fixedStructurePlan, structureApproval,
-            pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
-          }
-        };
+        const checkpoint = buildPagedReorganizationCheckpoint({
+          stage, pageResultMap, orderedTargetIds, dataVersion: work.scope?.dataVersion || '',
+          scopeSignature, sourceFingerprint: fullSnapshot?.fingerprint || '',
+          sourceStateSignature: fullSnapshot?.scope?.stateSignature || '', pageSize, revisionCount,
+          structurePlan: fixedStructurePlan, structureApproval, pages
+        });
         const checkpointBuildMs = (globalThis.performance?.now?.() ?? Date.now()) - buildStartedAt;
         checkpointWrite = checkpointWrite.then(() => onCheckpoint?.(checkpoint));
         await checkpointWrite;
@@ -1504,26 +1496,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const pageQueue = [...pages].filter((page) => !pageResultMap.has(page.id));
       const prepareReviewableProposals = (combined) => {
         const connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
-        const combinedPreviews = createCombinedReorganizationPreviews(
+        return prepareReviewableReorganizationProposals(
           connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
         );
-        const staged = combinedPreviews
-          ? { proposals: combinedPreviews, alternativeGroups: [] }
-          : stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
-        const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
-        const structureGroups = staged.alternativeGroups
-          .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
-          .filter((ids) => ids.length > 1);
-        const groupedIds = new Set(structureGroups.flat());
-        const independentStructureIds = structureIds.filter((id) => !groupedIds.has(id));
-        staged.proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId).forEach((item) => {
-          item.structureGateIds = independentStructureIds;
-          item.structureGateGroups = structureGroups;
-        });
-        return {
-          proposals: groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editorContext.editor),
-          alternativeGroups: staged.alternativeGroups
-        };
       };
       for (let offset = 0; offset < pageQueue.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
         const batch = pageQueue.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
@@ -1635,12 +1610,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         };
       }
       let connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
-      let combinedPreviews = createCombinedReorganizationPreviews(
+      const stageCombined = () => stageReorganizationProposals(
         connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
       );
-      const stageCombined = () => combinedPreviews
-        ? { proposals: combinedPreviews, alternativeGroups: [] }
-        : stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
       let staged;
       try {
         staged = stageCombined();
@@ -1689,9 +1661,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return pauseWithSavedPages('再判定結果が構造案の見直しを求めたため、確認済みの構造案は変更せず停止しました。');
         }
         connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
-        combinedPreviews = createCombinedReorganizationPreviews(
-          connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
-        );
         try {
           staged = stageCombined();
         } catch (repairError) {
@@ -1699,17 +1668,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return pauseWithSavedPages('関係ページを一度だけ再判定しましたが、検証エラーが残りました。');
         }
       }
-      const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
-      const structureGroups = staged.alternativeGroups
-        .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
-        .filter((ids) => ids.length > 1);
-      const groupedIds = new Set(structureGroups.flat());
-      const independentStructureIds = structureIds.filter((id) => !groupedIds.has(id));
-      staged.proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId).forEach((item) => {
-        item.structureGateIds = independentStructureIds;
-        item.structureGateGroups = structureGroups;
-      });
-      const finalProposals = groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editorContext.editor);
+      attachStructureProposalDependencies(staged);
+      const { proposals: finalProposals } = groupReorganizationReviewProposals(staged, editorContext.editor);
       const structurePlan = {
           id: work.id,
           createdAt: Date.now(),

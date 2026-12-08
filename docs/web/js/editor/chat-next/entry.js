@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-target-policy-v2';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261209-authorized-work-boundary-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-ai-parent-repair-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-step4-responsibility-split-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-reorg-target-policy-v2';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
@@ -626,7 +626,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         status: result.status,
         code: result.errorCode || result.status,
         message: result.message || '',
-        details: result.errors || undefined
+        details: result.details || result.errors || undefined
       });
     } else if (result?.status === 'stale') {
       console.warn('[AIチャットの処理停止: 編集データの変更を検出]', {

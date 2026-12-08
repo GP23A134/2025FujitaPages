@@ -1,4 +1,4 @@
-export function createWorkCoordinator({ workRepository, buildProposal, now = () => Date.now() }) {
+export function createWorkCoordinator({ workRepository, buildProposal, authorizeExecution = null, now = () => Date.now() }) {
   if (!workRepository || typeof workRepository.create !== 'function' || typeof workRepository.get !== 'function'
     || typeof workRepository.update !== 'function') throw new TypeError('作業リポジトリが必要です。');
   if (typeof buildProposal !== 'function') throw new TypeError('提案作成機能が必要です。');
@@ -58,6 +58,29 @@ export function createWorkCoordinator({ workRepository, buildProposal, now = () 
   }
 
   async function run(work, input) {
+    if (typeof authorizeExecution === 'function') {
+      let authorization;
+      try {
+        authorization = await authorizeExecution({ work, plan: input.plan, workContext: input.workContext });
+      } catch (error) {
+        authorization = { valid: false, errors: [error?.message || '実行範囲の検証に失敗しました。'] };
+      }
+      const authorized = authorization?.valid === true && authorization.scope?.workId === work.id;
+      if (!authorized) {
+        const message = 'アプリが確定した実行範囲と計画が一致しないため、変更案の作成を停止しました。';
+        const saved = await workRepository.update({ id: work.id, patch: {
+          status: 'failed', errorCode: 'AUTHORIZED_SCOPE_REJECTED', updatedAt: now()
+        } });
+        return {
+          status: 'failed', errorCode: 'AUTHORIZED_SCOPE_REJECTED', message,
+          details: Array.isArray(authorization?.errors) && authorization.errors.length
+            ? authorization.errors
+            : ['実行境界がこの作業IDに対して有効ではありません。'],
+          ...(!saved ? { persistenceWarning: '停止状態を作業記録へ保存できませんでした。' } : {}),
+          workId: work.id
+        };
+      }
+    }
     const started = await workRepository.update({ id: work.id, patch: {
       status: 'running',
       checkpoint: {

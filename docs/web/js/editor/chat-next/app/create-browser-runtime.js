@@ -5,7 +5,8 @@ import { createConversationRepository } from '../persistence/user-history/conver
 import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261208-reorg-measurement-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
-import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261208-preserve-reorg-checkpoint-v1';
+import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261209-authorized-work-boundary-v1';
+import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
 import { createChatApplication } from './bootstrap.js?v=20261208-reorg-target-policy-v2';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
@@ -70,6 +71,7 @@ export function createBrowserChatRuntime({
       : null;
   const workCoordinator = createWorkCoordinator({
     workRepository,
+    authorizeExecution: authorizeWorkExecution,
     buildProposal: async (input) => toolAdaptersPromise
       ? (await toolAdaptersPromise).build(input)
       : buildProposal(input)

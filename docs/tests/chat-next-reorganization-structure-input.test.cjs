@@ -20,13 +20,13 @@ test('shrinks structure request content while preserving complete editable count
     oldMiddleClasses: Array.from({ length: 20 }, (_, index) => ({ id: `old-${index}`, label: `Old ${index} ${'x'.repeat(100)}`, parentId: 'top-1' })),
     eligibleDestinations: destinations
   });
-  const selected = selectReorganizationStructureInput(candidates, {
-    maxBytes: candidates[2].input[1].content.length + 5000,
-    measureBytes: (input) => input[1].content.length
-  });
+  const measureBytes = (input) => new TextEncoder().encode(JSON.stringify(input)).byteLength;
+  const maxBytes = measureBytes(candidates[1].input);
+  const selected = selectReorganizationStructureInput(candidates, { maxBytes, measureBytes });
   assert.ok(selected);
+  assert.ok(measureBytes(candidates[0].input) > maxBytes);
   assert.ok(selected.profileIndex > 0);
-  const payload = JSON.parse(selected.input[1].content);
+  const payload = JSON.parse(selected.input.at(-1).content);
   assert.equal(payload.summary.editableCount, 1059);
   assert.deepEqual(payload.eligibleDestinations.map((item) => item.id), destinations.map((item) => item.id));
   assert.ok(payload.eligibleDestinations.every((item) => item.label.length <= REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].destinationLabelLength));

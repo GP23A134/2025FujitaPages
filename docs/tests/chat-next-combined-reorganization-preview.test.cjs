@@ -17,7 +17,10 @@ const item = (id, operations, editableIds) => ({
 
 test('combines additions and moves into one preview item and orders nested additions before moves', () => {
   const applied = [];
-  const editor = { applyOperations: (...args) => { applied.push(args); return { candidate: true }; } };
+  const editor = {
+    getState: () => ({ classes: [{ id: 'top-1', type: 'top', label: '上位分類' }], relations: [] }),
+    applyOperations: (...args) => { applied.push(args); return { candidate: true }; }
+  };
   const proposals = [
     item('category-a', [add('reorg:parent', '親分類', 'top-1'), add('reorg:a', '分類A', 'reorg:parent'), move('class-a', 'reorg:a')], ['class-a']),
     item('category-b', [add('reorg:parent', '親分類', 'top-1'), add('reorg:b', '分類B', 'reorg:parent'), move('class-b', 'reorg:b')], ['class-b'])
@@ -36,7 +39,7 @@ test('combines additions and moves into one preview item and orders nested addit
 });
 
 test('keeps alternate or conflicting destinations out of the combined preview', () => {
-  const editor = { applyOperations: () => ({}) };
+  const editor = { getState: () => ({ classes: [], relations: [] }), applyOperations: () => ({}) };
   const items = [item('one', [move('class-a', 'middle-a')], ['class-a']), item('two', [move('class-a', 'middle-b')], ['class-a'])];
   assert.equal(createCombinedReorganizationPreview(items, [{ id: 'alt', proposalIds: ['one', 'two'] }], editor, 'work'), null);
   assert.equal(createCombinedReorganizationPreview(items, [], editor, 'work'), null);
@@ -44,6 +47,9 @@ test('keeps alternate or conflicting destinations out of the combined preview', 
 
 test('falls back when the editor rejects the combined candidate', () => {
   const items = [item('one', [add('reorg:a', '分類', 'top-1'), move('class-a', 'reorg:a')], ['class-a'])];
-  const editor = { applyOperations: () => { throw new Error('combined candidate rejected'); } };
+  const editor = {
+    getState: () => ({ classes: [{ id: 'top-1', type: 'top', label: '上位分類' }], relations: [] }),
+    applyOperations: () => { throw new Error('combined candidate rejected'); }
+  };
   assert.equal(createCombinedReorganizationPreview(items, [], editor, 'work'), null);
 });

@@ -33,8 +33,15 @@ const { createReorganizationStructureInputCandidates, selectReorganizationStruct
 const { completeFixedReorganizationProposals } = load('proposals/fixed-reorganization-proposals.js', [
   'completeFixedReorganizationProposals'
 ]);
-const { createCombinedReorganizationPreview } = load('proposals/combined-reorganization-preview.js', [
-  'createCombinedReorganizationPreview'
+const { createCombinedReorganizationPreviews } = load('proposals/combined-reorganization-preview.js', [
+  'createCombinedReorganizationPreviews'
+]);
+const reorganizationProposalStaging = load('proposals/reorganization-proposal-staging.js', [
+  'stageReorganizationProposals', 'attachStructureProposalDependencies',
+  'groupReorganizationReviewProposals', 'prepareReviewableReorganizationProposals'
+], { stageDesignProposals, createCombinedReorganizationPreviews, groupValidatedMovesByParent });
+const { buildPagedReorganizationCheckpoint } = load('work/paged-reorganization-checkpoint.js', [
+  'buildPagedReorganizationCheckpoint'
 ]);
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
@@ -85,7 +92,9 @@ test('large move selections run in bounded units, retain all target reviews, and
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreview,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreviews,
+    ...reorganizationProposalStaging,
+    buildPagedReorganizationCheckpoint,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
@@ -168,7 +177,9 @@ test('design reorganization keeps valid moves and holds missing decisions after 
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreview,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreviews,
+    ...reorganizationProposalStaging,
+    buildPagedReorganizationCheckpoint,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
@@ -180,13 +191,13 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     request: async ({ input, onRequest }) => {
       structurePlanCalls += 1;
       onRequest?.({ requestBytes: 128, attempt: 0 });
-      structureInputSizes.push(input[1].content.length);
+      structureInputSizes.push(input.at(-1).content.length);
       if (structurePlanCalls === 1) {
         const tooLarge = new Error('provider input too large');
         tooLarge.code = 'request_too_large';
         throw tooLarge;
       }
-      const request = JSON.parse(input[1].content);
+      const request = JSON.parse(input.at(-1).content);
       assert.equal(request.latestInstruction, '中間クラスの部分から作り直し',
         '構造案の初回生成では確認応答でなく元の依頼を渡す');
       const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
@@ -208,7 +219,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(initial.status, 'awaiting_user');
+  assert.equal(initial.status, 'awaiting_user', initial.message);
   assert.equal(initial.pendingInteraction?.id, 'reorganization-structure-approval');
   assert.equal(structurePlanCalls, 2, '再編開始時に構造案を作成し、サイズ超過時は縮小して再試行する');
   const result = await capabilities.buildProposal({
@@ -290,7 +301,9 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent, mapBatchesConcurrent,
-    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreview,
+    expandCompactProposalOperations, completeFixedReorganizationProposals, createCombinedReorganizationPreviews,
+    ...reorganizationProposalStaging,
+    buildPagedReorganizationCheckpoint,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
@@ -299,7 +312,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   });
   const client = { request: async ({ input }) => {
     structureCalls += 1;
-    const request = JSON.parse(input[1].content);
+    const request = JSON.parse(input.at(-1).content);
     const destination = request.eligibleDestinations.find((item) => item.label === '受け皿');
     return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '受け皿を共通分類先にします。', rationale: '構造案を固定します。',
@@ -325,7 +338,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(structureCalls, 1);
+  assert.equal(structureCalls, 1, result.message);
   assert.equal(pageCalls, 2);
   const opaqueIds = snapshot(targets).opaqueIdByLocalId;
   assert.deepEqual(requestTargetIds[0], targets.map((id) => opaqueIds.get(id)));
@@ -400,7 +413,9 @@ test('continues through every target even when the first 200 have a high hold ra
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent,
     mapBatchesConcurrent, expandCompactProposalOperations, completeFixedReorganizationProposals,
-    createCombinedReorganizationPreview, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    createCombinedReorganizationPreviews, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    ...reorganizationProposalStaging,
+    buildPagedReorganizationCheckpoint,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair, createReorganizationPages,
     mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
@@ -409,7 +424,7 @@ test('continues through every target even when the first 200 have a high hold ra
   const capabilities = makeCapabilities({
     client: { request: async ({ input }) => {
       structureCalls += 1;
-      const request = JSON.parse(input[1].content);
+      const request = JSON.parse(input.at(-1).content);
       const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
       assert.ok(destination);
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
@@ -432,7 +447,7 @@ test('continues through every target even when the first 200 have a high hold ra
     plan, message: '再編する', workContext,
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
-  assert.equal(structureApproval.status, 'awaiting_user');
+  assert.equal(structureApproval.status, 'awaiting_user', structureApproval.message);
   assert.equal(structureApproval.pendingInteraction?.id, 'reorganization-structure-approval');
   assert.equal(structureCalls, 1, '事前確認なしで構造案を作成する');
   const savedCheckpoint = JSON.parse(JSON.stringify(checkpoints.at(-1)));

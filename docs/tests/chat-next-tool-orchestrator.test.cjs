@@ -19,8 +19,12 @@ const { validateTurnPlan } = load('conversation/turn-plan.js', ['validateTurnPla
 const { TARGET_BATCH_SIZE } = load('proposals/proposal-batching.js', ['TARGET_BATCH_SIZE']);
 const { DEFAULT_CHAT_FEATURE_FLAGS } = load('app/feature-flags.js', ['DEFAULT_CHAT_FEATURE_FLAGS']);
 const { formatUnsupportedParts } = load('conversation/unsupported-part-text.js', ['formatUnsupportedParts']);
+const { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } = load('app/use-cases/move-request-policy.js', [
+  'normalizeMoveRequestPlan', 'normalizeReorganizationTargetPlan'
+]);
 const { createHandleTurn } = load('app/use-cases/handle-turn.js', ['createHandleTurn'], {
-  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE
+  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE,
+  normalizeMoveRequestPlan, normalizeReorganizationTargetPlan
 });
 
 function makeMovePlan() {
