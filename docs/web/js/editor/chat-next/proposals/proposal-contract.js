@@ -75,7 +75,7 @@ function toEditorOperation(operation, byId, temporaryIds, targetRenameEnabled) {
   throw new Error('未対応の提案操作です。');
 }
 
-export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null, structureMode = 'existing', requireTargetCoverage = false }) {
+export function validateProposalResponse(response, { editor, referenceIds, changeIds, allowedOperations = [...TYPES], targetRenameEnabled = false, dataVersion = null, structureMode = 'existing', requireTargetCoverage = false, allowMissingTargetReviews = false }) {
   const errors = [];
   const scopeRequests = new Map();
   if (!record(response) || !only(response, ['message', 'structureAssessment', 'proposals', 'alternativeGroups', 'targetReviews'])) throw new Error('変更案の応答形式が不正です。');
@@ -369,12 +369,19 @@ export function validateProposalResponse(response, { editor, referenceIds, chang
       .map((operation) => operation.target?.kind === 'existing_class' ? operation.target.classId : null)
       .filter(Boolean)));
     expectedTargetIds.forEach((targetId) => {
-      const review = reviewByTargetId.get(targetId);
-      if (!review) {
+      let review = reviewByTargetId.get(targetId);
+      if (!review && !allowMissingTargetReviews) {
         errors.push({ proposalId: null, reason: `選択対象「${targetId}」の判定がありません。` });
         unsafeTargetIds.add(targetId);
         return;
       }
+      review ||= {
+        targetId,
+        disposition: proposedMoveIds.has(targetId) ? 'move' : 'hold',
+        reason: proposedMoveIds.has(targetId)
+          ? '有効な移動提案に基づいて判定しました。'
+          : 'AIの対象判定が不足していたため、安全のため保留しました。'
+      };
       const hasMove = proposedMoveIds.has(targetId);
       if ((review.disposition === 'move') !== hasMove) {
         errors.push({ proposalId: null, reason: `選択対象「${targetId}」の判定と移動操作が一致しません。` });

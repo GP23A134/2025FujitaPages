@@ -483,7 +483,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             structureMode,
             targetRenameEnabled: plan.effectiveOperations.includes('rename_target_class'),
             dataVersion: snapshot.dataVersion,
-            requireTargetCoverage
+            requireTargetCoverage,
+            allowMissingTargetReviews: structureMode === 'design'
           });
           const fixedStructure = workContext.reorganizationStructurePlan;
           if (fixedStructure) {

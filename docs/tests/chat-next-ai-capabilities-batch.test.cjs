@@ -111,7 +111,7 @@ test('large move selections run in bounded units, retain all target reviews, and
   assert.deepEqual(result.proposals.map((item) => item.proposal.operations.length), [100, 42]);
   assert.equal(result.proposals[0].proposal.title, '移動案（既存の親） 1');
 });
-test('design reorganization splits oversized pages, stores checkpoints, and verifies all targets', async () => {
+test('design reorganization keeps valid moves and holds missing decisions after splitting oversized pages', async () => {
   const classes = [
     { id: 'top-1', type: 'top', label: '分類領域' },
     { id: 'middle-1', type: 'middle', label: '旧分類', parentId: 'top-1' },
@@ -157,10 +157,11 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
     }
     const [targetId] = targets[0];
     const destinationId = request.categories[0][1];
+    const shouldMove = request.targets[0][1].startsWith('対象A');
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
-      proposals: [{ id: `move-${targetId}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
-        operations: [['m', targetId, destinationId]] }], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
+      proposals: shouldMove ? [{ id: `move-${targetId}`, title: '移動案', summary: '既存の親へ移動', reason: '分類整理', uncertainties: [], questions: [],
+        operations: [['m', targetId, destinationId]] }] : [], alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
     }) }] }] } };
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
@@ -221,6 +222,8 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   assert.equal(structurePlanCalls, 2);
   assert.ok(structureInputSizes[1] < structureInputSizes[0]);
   assert.deepEqual(result.targetReviews.map((review) => review.targetId).sort(), targets);
+  assert.equal(result.proposals.length, 1, '一部の対象判定が欠けても有効な移動案を残す');
+  assert.equal(result.targetReviews.find((review) => review.targetId === 'class-b')?.disposition, 'hold');
   assert.equal(verifyPageCoverage(targets, result.checkpoint.pagedReorganization.pages.map((page) => page.result)).valid, true);
   assert.ok(checkpoints.some((checkpoint) => checkpoint.stage === 'reorganization_pages_resized'));
 });
