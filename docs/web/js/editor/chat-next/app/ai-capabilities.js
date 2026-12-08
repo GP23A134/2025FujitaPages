@@ -77,11 +77,11 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[ID,名称,階層,現在の親ID]、categories=[種別,既存ID,仮ID,名称,親ID,分類基準]、excludedOldMiddleIds、allowedOperationsです。IDはこの入力内の値をそのまま使います。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[{id,label,type,currentParentId}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedOldMiddleIds、allowedOperationsです。各オブジェクト内でIDとlabelは同じクラスを指します。IDはこの入力内の値をそのまま使います。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
-- 移動操作は["m",対象ID,移動先ID]です。既存クラスのIDは入力の既存IDをそのまま使い、新設クラスへの移動先は必ず"@"+仮IDにします。
+- 移動操作は["m",対象ID,destinationId]です。destinationIdをcategoriesからそのまま使います。新設クラスのdestinationIdは"@"+tempIdです。
 - 新設中間クラスの追加操作は["a","middle",仮ID,名称,親ID]です。既存親は入力の既存ID、新設親は"@"+仮IDを指定します。追加とその配下への移動は同じproposalに入れ、追加を親から子の順に並べます。
 - allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。add_middle_classがある場合だけ中間クラス追加操作を出せます。
 - 移動先はcategoriesにある分類先だけです。各proposalは移動先を一つにし、異なる移動先を同じproposalに混ぜません。各proposalの操作数は100件以内です。
@@ -379,14 +379,30 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const isFixedReorganizationPage = structureMode === 'design'
       && reorganizationStyle === 'rebuild_subclasses'
       && Boolean(workContext.reorganizationStructurePlan);
+    const pageStructurePlan = isFixedReorganizationPage
+      ? presentStructurePlanForSnapshot(workContext.reorganizationStructurePlan, snapshot)
+      : null;
     const proposalInput = isFixedReorganizationPage
       ? [
         { role: 'system', content: REORGANIZATION_PAGE_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({
           objective: work.objective,
-          targets: proposalScopeSummary(snapshot).editableClasses,
-          categories: presentStructurePlanForSnapshot(workContext.reorganizationStructurePlan, snapshot).categories,
-          excludedOldMiddleIds: presentStructurePlanForSnapshot(workContext.reorganizationStructurePlan, snapshot).excludedOldMiddleIds,
+          targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type, parentId]) => ({
+            id, label, type, currentParentId: parentId
+          })),
+          categories: pageStructurePlan.categories.map(([kind, classId, tempId, label, parentId, criteria]) => ({
+            kind,
+            classId,
+            tempId,
+            destinationId: kind === 'new_middle' ? `@${tempId}` : classId,
+            label,
+            parentDestinationId: parentId
+              ? workContext.reorganizationStructurePlan.additions.some((item) => item.temporaryId === parentId)
+                ? `@${parentId}` : parentId
+              : null,
+            criteria
+          })),
+          excludedOldMiddleIds: pageStructurePlan.excludedOldMiddleIds,
           allowedOperations: plan.effectiveOperations
         }) }
       ]
@@ -884,16 +900,19 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const item = scopeClasses.find((entry) => fullSnapshot.localIdByOpaqueId.get(entry.id) === id);
           return item ? { id: item.id, label: item.label, parentId: item.parentId || null } : null;
         }).filter(Boolean);
+        const savedTemporaryKeysById = new Map((savedStructure?.categories || [])
+          .filter((item) => item.kind === 'new_middle' && item.tempId)
+          .map((item) => [item.tempId, item.key
+            || (String(item.tempId).startsWith('reorg-middle-') ? item.tempId.slice('reorg-middle-'.length) : item.tempId)]));
         const previousStructure = reviseStructure
           ? (savedStructure?.categories || []).map((item) => ({
             kind: item.kind,
             classId: item.kind === 'existing_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.classId) || null : null,
-            key: item.kind === 'new_middle' ? item.tempId?.replace(/^reorg-middle-/u, '') || null : null,
+            key: item.kind === 'new_middle' ? savedTemporaryKeysById.get(item.tempId) || null : null,
             label: item.label,
-            parentId: item.kind === 'new_middle' && !String(item.parentId || '').startsWith('reorg-middle-')
+            parentId: item.kind === 'new_middle' && !savedTemporaryKeysById.has(item.parentId)
               ? fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
-            parentKey: item.kind === 'new_middle' && String(item.parentId || '').startsWith('reorg-middle-')
-              ? item.parentId.replace(/^reorg-middle-/u, '') : null,
+            parentKey: item.kind === 'new_middle' ? savedTemporaryKeysById.get(item.parentId) || null : null,
             criteria: item.criteria
           }))
           : null;
@@ -985,17 +1004,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         addMetrics(structureMetrics);
         const categoryIds = new Set();
         const categorySignatures = new Set();
-        const temporaryClassIds = new Set();
+        const temporaryClassIds = new Map();
         const categories = [];
         const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
         const destinationByOpaqueId = new Map(eligibleDestinations.map((item) => [item.id, item]));
+        let nextTemporaryClassNumber = 1;
         for (const [categoryIndex, rawItem] of (rawPlan.categories || []).entries()) {
           const item = {
             id: `category-${categoryIndex + 1}`,
             kind: rawItem?.k,
             classId: rawItem?.c,
             key: rawItem?.i,
-            tempId: rawItem?.k === 'new_middle' ? `reorg-middle-${rawItem?.i || ''}` : null,
+            tempId: rawItem?.k === 'new_middle' ? `N${nextTemporaryClassNumber++}` : null,
             label: rawItem?.n,
             parentId: rawItem?.p,
             parentKey: rawItem?.q,
@@ -1009,23 +1029,23 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           let category;
           if (item.kind === 'new_middle') {
             const parentClassId = item.parentKey
-              ? (temporaryClassIds.has(`reorg-middle-${item.parentKey}`) ? `reorg-middle-${item.parentKey}` : null)
+              ? (temporaryClassIds.get(item.parentKey) || null)
               : fullSnapshot.localIdByOpaqueId.get(item.parentId);
             const validKey = typeof item.key === 'string' && /^[A-Za-z0-9_-]{1,40}$/u.test(item.key);
             const validExistingParent = !item.parentKey && eligibleParentIds.has(item.parentId);
             const validNestedParent = typeof item.parentKey === 'string'
               && /^[A-Za-z0-9_-]{1,40}$/u.test(item.parentKey)
-              && temporaryClassIds.has(`reorg-middle-${item.parentKey}`);
+              && temporaryClassIds.has(item.parentKey);
             const categorySignature = JSON.stringify([item.kind, item.label.normalize('NFKC').trim().toLocaleLowerCase(), parentClassId]);
             if (item.classId !== null || !validKey || !item.tempId || item.tempId.startsWith('@')
-              || temporaryClassIds.has(item.tempId) || !parentClassId || (!validExistingParent && !validNestedParent)
+              || temporaryClassIds.has(item.key) || !parentClassId || (!validExistingParent && !validNestedParent)
               || (item.parentKey && item.parentId !== null)) {
               return { status: 'failed', message: `新設分類先「${item.label}」の親クラスが許可範囲外です。`, metrics: totalMetrics };
             }
             if (categorySignatures.has(categorySignature)) return { status: 'failed', message: `新設分類先「${item.label}」が重複しています。`, metrics: totalMetrics };
             categorySignatures.add(categorySignature);
-            temporaryClassIds.add(item.tempId);
-            category = { id: item.id, kind: item.kind, classId: null, tempId: item.tempId,
+            temporaryClassIds.set(item.key, item.tempId);
+            category = { id: item.id, kind: item.kind, classId: null, key: item.key, tempId: item.tempId,
               label: item.label.trim(), parentId: parentClassId, criteria: item.criteria.trim() };
           } else {
             const existing = destinationByOpaqueId.get(item.classId);
@@ -1039,7 +1059,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             if (categorySignatures.has(categorySignature)) return { status: 'failed', message: `既存分類先「${item.label}」が重複しています。`, metrics: totalMetrics };
             categorySignatures.add(categorySignature);
             category = { id: item.id, kind: item.kind, classId, tempId: null,
-              label: existing.label, parentId: null, criteria: item.criteria.trim() };
+              label: existing.label, parentId: destinationParentId, criteria: item.criteria.trim() };
           }
           categories.push(category);
         }
@@ -1067,7 +1087,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       const structureParentIds = [
         ...fixedStructurePlan.additions.map((item) => item.parentId),
-        ...fixedStructurePlan.categories.filter((item) => item.kind === 'existing_middle').map((item) => item.classId)
+        ...fixedStructurePlan.categories.filter((item) => item.kind === 'existing_middle')
+          .flatMap((item) => [item.classId, item.parentId])
         ].filter((id) => id && classes.some((item) => item.id === id));
       let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage) => {
@@ -1111,7 +1132,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             return {
               key: structureNodeKey(category),
               selectionId: category.kind === 'new_middle'
-                ? category.tempId.replace(/^reorg-middle-/u, '')
+                ? category.tempId
                 : fullSnapshot.opaqueIdByLocalId.get(category.classId) || category.classId,
               parentKey: categoryKeyByParentId.get(parentId) || null,
               label: category.label,
