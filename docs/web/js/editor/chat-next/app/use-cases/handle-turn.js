@@ -372,15 +372,6 @@ export function createHandleTurn({
     }
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
-    console.info('[AIチャット] 依頼判定', {
-      turnDisposition: plan.turnDisposition,
-      taskType: plan.taskType,
-      structureMode: plan.structureMode,
-      reorganizationStyle: plan.reorganizationStyle,
-      requestedOperations: plan.changeOperations,
-      selectedTargetCount: uiSnapshot?.scopeSnapshot?.editableIds?.length || 0
-    });
-
     if (plan.status === 'ready' && ['start_work', 'continue_work'].includes(plan.turnDisposition)
       && plan.reply.trim() && typeof onProgress === 'function') {
       await onProgress({ type: 'work_acknowledgement', text: plan.reply.trim(), plan });

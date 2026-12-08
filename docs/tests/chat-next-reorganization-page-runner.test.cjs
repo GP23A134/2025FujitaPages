@@ -4,8 +4,10 @@ const path = require('node:path');
 const test = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/work/run-reorganization-page.js'), 'utf8')
+  .replace(/^import .*;\r?\n/gm, '')
   .replace(/^export function /gm, 'function ');
-const { createReorganizationPageRunner } = new Function(`${source}\nreturn { createReorganizationPageRunner };`)();
+const noMeasurement = () => ({ startedAt: Date.now(), heapBeforeBytes: null });
+const { createReorganizationPageRunner } = new Function('reportReorganizationMeasurement', 'startReorganizationMeasurement', `${source}\nreturn { createReorganizationPageRunner };`)(() => {}, noMeasurement);
 
 test('runs a page with the approved structure and preserves the existing result path', async () => {
   const calls = [];

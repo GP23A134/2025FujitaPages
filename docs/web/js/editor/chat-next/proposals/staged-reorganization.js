@@ -39,6 +39,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
   }
 
   for (const item of items) {
+    const { candidate: _candidate, ...proposalItem } = item;
     const sourceOperations = item.operations || item.proposal?.operations || [];
     const baseId = item.proposal.id;
     const temporaryIds = new Map(sourceOperations
@@ -83,9 +84,8 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
           summary: `構造変更 ${structureOperations.length}件`,
           operations: structureOperations
         };
-        let candidate;
         try {
-          candidate = editor.applyOperations(structureOperations, item.baseFingerprint,
+          editor.applyOperations(structureOperations, item.baseFingerprint,
             item.editableIds, item.availableIds, item.operationPolicy);
         } catch (error) {
           if (error?.diagnosticContext?.failureKind === 'add_parent_not_allowed') {
@@ -109,11 +109,10 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
           throw error;
         }
         staged.push({
-          ...item,
+          ...proposalItem,
           structurePlanId,
           proposal,
           operations: structureOperations,
-          candidate,
           stage: 'structure',
           status: 'pending',
           structureDependencyId: null
@@ -139,11 +138,10 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
         operations: movementOperations
       };
       staged.push({
-        ...item,
+        ...proposalItem,
         structurePlanId,
         proposal,
         operations: movementOperations,
-        candidate: dependsOnStructure ? null : item.candidate,
         stage: 'movement',
         status: dependsOnStructure ? 'waiting_structure' : item.status,
         structureDependencyId: dependencyId

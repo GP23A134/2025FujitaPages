@@ -28,7 +28,9 @@ const { createWorkRepository } = loadModule('persistence/ai-state/work-repositor
   'createWorkRepository'
 ], {
   createRecordId: ids,
-  CHANGE_OPERATIONS: ['move_target_class']
+  CHANGE_OPERATIONS: ['move_target_class'],
+  isReorganizationDiagnosticsEnabled: () => false,
+  recordReorganizationPerformanceValues: () => {}
 });
 
 function createSessionStorage() {

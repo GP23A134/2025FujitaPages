@@ -1,4 +1,4 @@
-import { reportReorganizationMeasurement, startReorganizationMeasurement } from './reorganization-performance-metrics.js?v=20261209-reorganization-performance-v1';
+import { reportReorganizationMeasurement, startReorganizationMeasurement } from './reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 
 export function createReorganizationPageRunner({
   editorContext,
@@ -36,7 +36,7 @@ export function createReorganizationPageRunner({
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
     }
     await onProgress?.({ type: 'reorganization_page' });
-    const pageMeasurement = startReorganizationMeasurement();
+    const pageMeasurement = startReorganizationMeasurement(work.conversationId);
     const pageNumber = Math.max(1, getPages().findIndex((item) => item.id === page.id) + 1);
     try {
       const pagePlan = structurePlan.additions.length
@@ -63,26 +63,46 @@ export function createReorganizationPageRunner({
       }
       if (result.status !== 'proposal_review' && result.status !== 'completed') return { terminal: result };
       result.pageSummary = summarizePage(result, classes);
-      const aiRequestElapsedMs = Number(result.metrics?.requestElapsedMs) || 0;
-      reportReorganizationMeasurement('page_processing', pageMeasurement, {
-        pageNumber,
-        targetCount: page.targetIds.length,
-        apiCalls: Number(result.metrics?.apiCalls) || 0,
-        aiRequestElapsedMs: Math.round(aiRequestElapsedMs),
-        nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
-          - pageMeasurement.startedAt - aiRequestElapsedMs))
-      });
+      if (pageMeasurement) {
+        const aiRequestElapsedMs = Number(result.metrics?.requestElapsedMs) || 0;
+        const dispositionCounts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
+        for (const review of result.targetReviews || []) {
+          if (Object.hasOwn(dispositionCounts, review.disposition)) dispositionCounts[review.disposition] += 1;
+        }
+        const operations = (result.proposals || []).flatMap((item) => item.operations || item.proposal?.operations || []);
+        reportReorganizationMeasurement('page_processing', pageMeasurement, {
+          pageNumber,
+          targetCount: page.targetIds.length,
+          apiCalls: Number(result.metrics?.apiCalls) || 0,
+          retries: Number(result.metrics?.retries) || 0,
+          requestBytes: Number(result.metrics?.requestBytes) || 0,
+          inputTokens: Number(result.metrics?.inputTokens) || 0,
+          outputTokens: Number(result.metrics?.outputTokens) || 0,
+          totalTokens: Number(result.metrics?.totalTokens) || 0,
+          moveCount: dispositionCounts.move,
+          unchangedCount: dispositionCounts.unchanged,
+          holdCount: dispositionCounts.hold,
+          unprocessedCount: dispositionCounts.unprocessed,
+          addClassOperationCount: operations.filter((operation) => operation.type === 'addClass').length,
+          moveOperationCount: operations.filter((operation) => operation.type === 'moveClass').length,
+          aiRequestElapsedMs: Math.round(aiRequestElapsedMs),
+          nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
+            - pageMeasurement.startedAt - aiRequestElapsedMs))
+        });
+      }
       return { result };
     } catch (error) {
-      const aiRequestElapsedMs = Number(error?.proposalMetrics?.requestElapsedMs) || 0;
-      reportReorganizationMeasurement('page_processing_failed', pageMeasurement, {
-        pageNumber,
-        targetCount: page.targetIds.length,
-        apiCalls: Number(error?.proposalMetrics?.apiCalls) || 0,
-        aiRequestElapsedMs: Math.round(aiRequestElapsedMs),
-        nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
-          - pageMeasurement.startedAt - aiRequestElapsedMs))
-      });
+      if (pageMeasurement) {
+        const aiRequestElapsedMs = Number(error?.proposalMetrics?.requestElapsedMs) || 0;
+        reportReorganizationMeasurement('page_processing_failed', pageMeasurement, {
+          pageNumber,
+          targetCount: page.targetIds.length,
+          apiCalls: Number(error?.proposalMetrics?.apiCalls) || 0,
+          aiRequestElapsedMs: Math.round(aiRequestElapsedMs),
+          nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
+            - pageMeasurement.startedAt - aiRequestElapsedMs))
+        });
+      }
       addMetrics(error?.proposalMetrics);
       if (error?.code === 'stale_scope') return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message } };
       if (error?.code === 'request_too_large' && page.targetIds.length > 1) {

@@ -103,19 +103,19 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
         if (id) groupAvailableIds.add(id);
       }
     }
-    let candidate;
     try {
-      candidate = editor.applyOperations(operations, base.baseFingerprint,
+      editor.applyOperations(operations, base.baseFingerprint,
         groupEditableIds, [...groupAvailableIds], base.operationPolicy);
     } catch {
       return null;
     }
 
+    const { candidate: _candidate, ...proposalBase } = base;
     const destinationLabel = group.root?.label
       || classById.get(moves[0]?.destinationId)?.label
       || '中間クラス';
     previews.push({
-      ...base,
+      ...proposalBase,
       proposal: {
         ...base.proposal,
         id: `hierarchy_reorganization_${structurePlanId || 'combined'}${groupIndex ? `_${groupIndex + 1}` : ''}`,
@@ -128,7 +128,6 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
       operations,
       editableIds: groupEditableIds,
       availableIds: [...groupAvailableIds],
-      candidate,
       stage: 'combined',
       structurePlanId,
       structureDependencyId: null,

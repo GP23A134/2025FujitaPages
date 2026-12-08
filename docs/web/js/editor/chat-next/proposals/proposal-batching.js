@@ -76,8 +76,9 @@ export function groupValidatedMovesByParent(proposalItems, alternativeGroups, ed
         summary: `移動先「${label}」への変更 ${part.length}件`,
         operations: part
       };
-      const candidate = editor.applyOperations(part, base.baseFingerprint, editableIds, availableIds, base.operationPolicy);
-      grouped.push({ ...base, proposal, operations: part, editableIds, availableIds, candidate });
+      editor.applyOperations(part, base.baseFingerprint, editableIds, availableIds, base.operationPolicy);
+      const { candidate: _candidate, ...proposalBase } = base;
+      grouped.push({ ...proposalBase, proposal, operations: part, editableIds, availableIds });
     }
   }
   return [...passthrough, ...grouped];

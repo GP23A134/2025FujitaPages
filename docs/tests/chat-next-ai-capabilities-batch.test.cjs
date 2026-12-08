@@ -10,7 +10,13 @@ function load(relativePath, names, dependencies = {}) {
     .replace(/export async function /g, 'async function ')
     .replace(/export function /g, 'function ')
     .replace(/export const /g, 'const ');
-  return new Function(...Object.keys(dependencies), `${source}\nreturn { ${names.join(', ')} };`)(...Object.values(dependencies));
+  const diagnosticDependencies = {
+    isReorganizationDiagnosticsEnabled: () => false,
+    recordReorganizationPerformanceValues: () => {},
+    reportReorganizationMeasurement: () => {},
+    startReorganizationMeasurement: () => ({ startedAt: Date.now(), heapBeforeBytes: null })
+  };
+  return new Function(...Object.keys({ ...diagnosticDependencies, ...dependencies }), `${source}\nreturn { ${names.join(', ')} };`)(...Object.values({ ...diagnosticDependencies, ...dependencies }));
 }
 
 const { validateProposalResponse, createProposalValidationFailure } = load('proposals/proposal-contract.js', [

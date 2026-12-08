@@ -91,7 +91,8 @@ test('the browser entry enables only the source-controlled small-moves stage', (
   const runtimeSetup = entrySource.slice(entrySource.indexOf('runtime = createBrowserChatRuntime({'), entrySource.indexOf('runtime = createBrowserChatRuntime({') + 900);
   assert.match(runtimeSetup, /featureFlags:\s*CHAT_RUNTIME_FEATURE_FLAGS/u);
   assert.deepEqual(CHAT_RUNTIME_FEATURE_FLAGS, { toolOrchestration: true, toolAdapterStage: 'small_moves' });
-  assert.doesNotMatch(entrySource, /URLSearchParams|localStorage\.getItem\([^)]*(?:toolOrchestration|toolAdapterStage)/u);
+  assert.doesNotMatch(entrySource, /localStorage\.getItem\([^)]*(?:toolOrchestration|toolAdapterStage)/u);
+  assert.match(entrySource, /URLSearchParams\([^)]*\)\.get\('dev'\)\s*===\s*'3'/u);
   assert.match(featureFlagsSource, /Developer-controlled defaults/u);
   assert.match(readmeSource, /公開用コミットを作る前に[\s\S]*?toolOrchestration: false[\s\S]*?toolAdapterStage: 'off'/u);
 });

@@ -1,5 +1,6 @@
 import { CHANGE_OPERATIONS } from '../../conversation/turn-plan.js?v=20261204-full-prompt-review-v1';
 import { createRecordId } from '../ids.js';
+import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues } from '../../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 
 const STORAGE_KEY = 'classEditorChatNextWorkState-v1';
 const STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'unsupported', 'completed', 'cancelled', 'interrupted', 'stale', 'failed']);
@@ -312,18 +313,18 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
     } catch { return []; }
   }
   async function writeAll(records, preserveId = null, writeMetrics = null) {
-    const normalizeStartedAt = globalThis.performance?.now?.() ?? Date.now();
+    const normalizeStartedAt = writeMetrics ? globalThis.performance?.now?.() ?? Date.now() : null;
     const pending = records.map(normalizeWork).filter(Boolean);
     if (writeMetrics) writeMetrics.writeNormalizeMs = (globalThis.performance?.now?.() ?? Date.now()) - normalizeStartedAt;
     const writePending = async () => {
-      const serializeStartedAt = globalThis.performance?.now?.() ?? Date.now();
+      const serializeStartedAt = writeMetrics ? globalThis.performance?.now?.() ?? Date.now() : null;
       const serialized = JSON.stringify(pending);
       if (writeMetrics) {
         writeMetrics.serializationMs += (globalThis.performance?.now?.() ?? Date.now()) - serializeStartedAt;
         writeMetrics.serializedCharacters = serialized.length;
         writeMetrics.recordCount = pending.length;
       }
-      const storageStartedAt = globalThis.performance?.now?.() ?? Date.now();
+      const storageStartedAt = writeMetrics ? globalThis.performance?.now?.() ?? Date.now() : null;
       const saved = await storage.set(key, serialized);
       if (writeMetrics) {
         writeMetrics.storageWriteMs += (globalThis.performance?.now?.() ?? Date.now()) - storageStartedAt;
@@ -364,10 +365,11 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
     async update({ id, patch }) {
       const checkpoint = patch?.checkpoint;
       const pageState = checkpoint?.pagedReorganization;
-      const measureReorganization = Boolean(pageState && /^reorganization_/u.test(checkpoint.stage || ''));
-      const readStartedAt = globalThis.performance?.now?.() ?? Date.now();
+      const measureReorganization = Boolean(isReorganizationDiagnosticsEnabled()
+        && pageState && /^reorganization_/u.test(checkpoint.stage || ''));
+      const readStartedAt = measureReorganization ? globalThis.performance?.now?.() ?? Date.now() : null;
       const records = await readAll();
-      const readMs = (globalThis.performance?.now?.() ?? Date.now()) - readStartedAt;
+      const readMs = measureReorganization ? (globalThis.performance?.now?.() ?? Date.now()) - readStartedAt : 0;
       const index = records.findIndex((record) => record.id === id);
       if (index < 0) return false;
       records[index] = normalizeWork({ ...records[index], ...patch, id, updatedAt: now() });
@@ -378,22 +380,23 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
       const saved = await writeAll(records, id, writeMetrics);
       if (writeMetrics) {
         const memory = globalThis.performance?.memory;
-        console.info('[AIチャット 再編保存計測]', {
-          stage: checkpoint.stage,
+        recordReorganizationPerformanceValues({
+          phase: 'repository_save',
+          elapsedMs: writeMetrics.readMs + writeMetrics.writeNormalizeMs
+            + writeMetrics.serializationMs + writeMetrics.storageWriteMs,
           completedPages: Array.isArray(pageState.pages) ? pageState.pages.filter((page) => page.status === 'completed').length : 0,
           totalPages: Array.isArray(pageState.pages) ? pageState.pages.length : 0,
           targetCount: (checkpoint.completedIds?.length || 0) + (checkpoint.remainingIds?.length || 0),
-          readAndNormalizeMs: Math.round(writeMetrics.readMs),
-          writeNormalizeMs: Math.round(writeMetrics.writeNormalizeMs),
-          jsonStringifyMs: Math.round(writeMetrics.serializationMs),
-          indexedDbWriteMs: Math.round(writeMetrics.storageWriteMs),
+          readAndNormalizeMs: writeMetrics.readMs,
+          writeNormalizeMs: writeMetrics.writeNormalizeMs,
+          jsonStringifyMs: writeMetrics.serializationMs,
+          indexedDbWriteMs: writeMetrics.storageWriteMs,
           jsonCharacters: writeMetrics.serializedCharacters,
           recordCount: writeMetrics.recordCount,
           writeAttempts: writeMetrics.writeAttempts,
           heapUsedBytes: Number.isFinite(memory?.usedJSHeapSize) ? memory.usedJSHeapSize : null,
-          heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null,
-          saved
-        });
+          heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null
+        }, records[index].conversationId);
       }
       return saved;
     }

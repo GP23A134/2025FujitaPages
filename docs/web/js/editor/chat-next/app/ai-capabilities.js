@@ -15,8 +15,8 @@ import { requestReorganizationStructurePlan } from '../proposals/request-reorgan
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-reorganization-proposal-staging-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-paged-reorganization-checkpoint-v1';
-import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-reorganization-performance-v1';
-import { reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-reorganization-performance-v1';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-dev3-reorganization-diagnostics-v2';
+import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 2;
@@ -183,8 +183,6 @@ function localizeReferences(response, context) {
     duplicateIdCount: duplicateTargetReviewIds.length,
     omittedReviewCount
   };
-  if (omittedReviewCount) console.warn('[AI変更案] 対象判定の照合結果', reviewMappingMetrics);
-  else console.info('[AI変更案] 対象判定の照合結果', reviewMappingMetrics);
   return value;
 }
 
@@ -353,6 +351,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
   async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false, structureInstructionsOverride = null }) {
     const unitStartedAt = Date.now();
     const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, requestElapsedMs: 0 };
+    const lastTimedRequestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
     if (workContext.scopeIsStale) return { status: 'stale', checkpoint: { scope: work.scope || null } };
     let snapshot;
     try { snapshot = createAgentSnapshot(editorContext, workContext.scopeSnapshot, workContext.expandedScopeSnapshot); }
@@ -514,16 +513,23 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           requestMetrics.requestBytes += requestBytes;
           requestMetrics.largestRequestBytes = Math.max(requestMetrics.largestRequestBytes, requestBytes);
         },
-        onRequestTiming: ({ requestIndex, elapsedMs, heapBeforeBytes, heapAfterBytes, heapDeltaBytes }) => {
-          requestMetrics.requestElapsedMs += elapsedMs;
-          const pageNumber = workContext.reorganizationPageNumber;
-          if (Number.isInteger(pageNumber)) {
-            console.info('[AIチャット 再編性能計測]', {
+        ...(isReorganizationDiagnosticsEnabled() ? {
+          onRequestTiming: ({ requestIndex, elapsedMs, heapBeforeBytes, heapAfterBytes, heapDeltaBytes }) => {
+            requestMetrics.requestElapsedMs += elapsedMs;
+            const pageNumber = workContext.reorganizationPageNumber;
+            const deltas = {};
+            for (const key of Object.keys(lastTimedRequestMetrics)) {
+              deltas[key] = requestMetrics[key] - lastTimedRequestMetrics[key];
+              lastTimedRequestMetrics[key] = requestMetrics[key];
+            }
+            if (Number.isInteger(pageNumber)) recordReorganizationPerformanceValues({
               phase: 'ai_request', pageNumber, requestNumber: requestIndex,
-              elapsedMs: Math.round(elapsedMs), heapBeforeBytes, heapAfterBytes, heapDeltaBytes
-            });
+              elapsedMs, heapBeforeBytes, heapAfterBytes, heapDeltaBytes,
+              apiCalls: deltas.apiCalls, retries: deltas.retries, requestBytes: deltas.requestBytes,
+              inputTokens: deltas.inputTokens, outputTokens: deltas.outputTokens, totalTokens: deltas.totalTokens
+            }, work.conversationId);
           }
-        },
+        } : {}),
         onRequestUsage: ({ usage }) => {
           if (Number.isSafeInteger(usage?.total_tokens)
             || Number.isSafeInteger(usage?.input_tokens) || Number.isSafeInteger(usage?.output_tokens)) requestMetrics.usageReportedCalls += 1;
@@ -577,17 +583,27 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           await onProgress?.({ type: 'proposal_validation', plan });
           const raw = JSON.parse(requireText(response.response));
           const rawProposals = Array.isArray(raw.proposals) ? raw.proposals : [];
-          console.info('[AI変更案] AI判定の返却数', {
-            evaluationPass,
-            targetCount: validationSnapshot.editableIds.length,
-            proposalCount: rawProposals.length,
-            moveOperationCount: rawProposals.reduce((count, proposal) => count
-              + (Array.isArray(proposal?.operations)
-                ? proposal.operations.filter((operation) => Array.isArray(operation) && operation[0] === 'm').length
-                : 0), 0),
-            unchangedCount: Array.isArray(raw.targetReviews?.unchangedIds) ? raw.targetReviews.unchangedIds.length : 0,
-            explicitHoldCount: Array.isArray(raw.targetReviews?.holds) ? raw.targetReviews.holds.length : 0
-          });
+          if (isReorganizationDiagnosticsEnabled()) {
+            recordReorganizationPerformanceValues({
+              phase: 'ai_response',
+              evaluationPass,
+              targetCount: validationSnapshot.editableIds.length,
+              proposalCount: rawProposals.length,
+              moveOperationCount: rawProposals.reduce((count, proposal) => count
+                + (Array.isArray(proposal?.operations)
+                  ? proposal.operations.filter((operation) => Array.isArray(operation) && operation[0] === 'm').length
+                  : 0), 0),
+              unchangedCount: Array.isArray(raw.targetReviews?.unchangedIds) ? raw.targetReviews.unchangedIds.length : 0,
+              explicitHoldCount: Array.isArray(raw.targetReviews?.holds) ? raw.targetReviews.holds.length : 0,
+              apiCalls: requestMetrics.apiCalls,
+              retries: requestMetrics.retries,
+              requestBytes: requestMetrics.requestBytes,
+              largestRequestBytes: requestMetrics.largestRequestBytes,
+              inputTokens: requestMetrics.inputTokens,
+              outputTokens: requestMetrics.outputTokens,
+              totalTokens: requestMetrics.totalTokens
+            }, work.conversationId);
+          }
           const currentSnapshot = validationSnapshot;
           const requireTargetCoverage = isFixedReorganizationPage
             || (plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
@@ -697,14 +713,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                   !(operation.type?.startsWith('move_')
                     && operation.target?.kind === 'existing_class'
                     && oldMiddleTargetsToHold.has(operation.target.classId)));
-                const candidate = editorContext.editor.applyOperations(
+                editorContext.editor.applyOperations(
                   operations, item.baseFingerprint, item.editableIds, item.availableIds, item.operationPolicy
                 );
                 retainedProposals.push({
                   ...item,
                   proposal: { ...item.proposal, operations: rawOperations },
-                  operations,
-                  candidate
+                  operations
                 });
               }
               validated.proposals = retainedProposals;
@@ -783,13 +798,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       });
     }
     const targetReviewCounts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
-    const holdSourceCounts = { ai_explicit: 0, repair_explicit: 0, missing_completion: 0, safety_generated: 0, unspecified: 0 };
     result.targetReviews?.forEach((review) => {
       if (Object.hasOwn(targetReviewCounts, review.disposition)) targetReviewCounts[review.disposition] += 1;
-      if (review.disposition === 'hold') {
-        const source = Object.hasOwn(holdSourceCounts, review.holdSource) ? review.holdSource : 'unspecified';
-        holdSourceCounts[source] += 1;
-      }
     });
     const targetReviewSummary = (() => {
       if (!result.targetReviews?.length) return '';
@@ -810,7 +820,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       operations: item.operations,
       excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
       operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
-      baseDataHash: snapshot.dataVersion, candidate: item.candidate
+      baseDataHash: snapshot.dataVersion
     }));
     const connected = connectAlternativeGroups(proposalItems, result.alternativeGroups);
     const staged = structureMode === 'design' && !deferDesignStaging
@@ -853,19 +863,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           structureAlternativeGroups: item.structureGateGroups || []
         }))
     } : null;
-    console.info('[AI変更案] 検証結果', {
-      requestType: structureMode,
-      targetCount: snapshot.editableIds.length,
-      reviewedTargetCount: result.targetReviews?.length || 0,
-      targetDispositionCounts: targetReviewCounts,
-      holdSourceCounts,
-      proposalCount: proposals.length,
-      proposalOperationCounts: proposals.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
-      elapsedMs: Date.now() - unitStartedAt,
-      ...requestMetrics,
-      validationExclusionCount: (result.blocked || []).length,
-      failureReasons: (result.blocked || []).map((item) => item.reason).filter(Boolean).slice(0, 12)
-    });
     if (typeof getCurrentDataHash === 'function') {
       const baseDataHash = await getCurrentDataHash();
       proposals.forEach((item) => { item.baseDataHash = baseDataHash; });
@@ -1241,34 +1238,37 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ].filter((id) => id && classes.some((item) => item.id === id));
       let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage) => {
-        const saveMeasurement = startReorganizationMeasurement();
-        const buildStartedAt = globalThis.performance?.now?.() ?? Date.now();
+        const saveMeasurement = startReorganizationMeasurement(work.conversationId);
+        const buildStartedAt = saveMeasurement ? globalThis.performance?.now?.() ?? Date.now() : null;
         const checkpoint = buildPagedReorganizationCheckpoint({
           stage, pageResultMap, orderedTargetIds, dataVersion: work.scope?.dataVersion || '',
           scopeSignature, sourceFingerprint: fullSnapshot?.fingerprint || '',
           sourceStateSignature: fullSnapshot?.scope?.stateSignature || '', pageSize, revisionCount,
           structurePlan: fixedStructurePlan, structureApproval, pages
-        });
-        const checkpointBuildMs = (globalThis.performance?.now?.() ?? Date.now()) - buildStartedAt;
+        }, work.conversationId);
+        const checkpointBuildMs = saveMeasurement
+          ? (globalThis.performance?.now?.() ?? Date.now()) - buildStartedAt : null;
         checkpointWrite = checkpointWrite.then(() => onCheckpoint?.(checkpoint));
         await checkpointWrite;
-        reportReorganizationMeasurement('page_checkpoint_save', saveMeasurement, {
-          completedPages: pages.filter((page) => page.status === 'completed').length,
-          totalPages: pages.length,
-          completedTargets: checkpoint.completedIds.length,
-          remainingTargets: checkpoint.remainingIds.length
-        });
-        const memory = globalThis.performance?.memory;
-        console.info('[AIチャット 再編チェックポイント組立計測]', {
-          stage,
-          completedPages: pages.filter((page) => page.status === 'completed').length,
-          totalPages: pages.length,
-          completedTargets: checkpoint.completedIds.length,
-          remainingTargets: checkpoint.remainingIds.length,
-          checkpointBuildMs: Math.round(checkpointBuildMs),
-          heapUsedBytes: Number.isFinite(memory?.usedJSHeapSize) ? memory.usedJSHeapSize : null,
-          heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null
-        });
+        if (saveMeasurement) {
+          reportReorganizationMeasurement('page_checkpoint_save', saveMeasurement, {
+            completedPages: pages.filter((page) => page.status === 'completed').length,
+            totalPages: pages.length,
+            completedTargets: checkpoint.completedIds.length,
+            remainingTargets: checkpoint.remainingIds.length
+          });
+          const memory = globalThis.performance?.memory;
+          recordReorganizationPerformanceValues({
+            phase: 'checkpoint_build',
+            completedPages: pages.filter((page) => page.status === 'completed').length,
+            totalPages: pages.length,
+            completedTargets: checkpoint.completedIds.length,
+            remainingTargets: checkpoint.remainingIds.length,
+            checkpointBuildMs,
+            heapUsedBytes: Number.isFinite(memory?.usedJSHeapSize) ? memory.usedJSHeapSize : null,
+            heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null
+          }, work.conversationId);
+        }
       };
       await persistPageState('reorganization_structure_completed');
       if (structureApproval !== 'approved') {
@@ -1397,7 +1397,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           };
         }
       }
-      const assemblyMeasurement = startReorganizationMeasurement();
+      const assemblyMeasurement = startReorganizationMeasurement(work.conversationId);
       const assemblyRequestElapsedStartMs = totalMetrics.requestElapsedMs;
       let pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
       let combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
@@ -1611,7 +1611,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           structureGateGroups: item.structureGateGroups || [], resolvedTemporaryIds: item.resolvedTemporaryIds || {},
           excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
           operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
-          baseDataHash: item.baseDataHash || work.scope?.dataVersion || '', candidate: item.candidate
+          baseDataHash: item.baseDataHash || work.scope?.dataVersion || ''
         })),
         alternativeGroups: staged.alternativeGroups,
         targetReviews: combined.targetReviews,
@@ -1690,7 +1690,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const blocked = [];
     const scopeRequests = new Map();
     const messages = [];
-    let completedUnits = 0;
     const batchProgressMetrics = { apiCalls: 0, totalTokens: 0, usageReportedCalls: 0, completedUnits: 0 };
     const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
 
@@ -1790,11 +1789,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           });
         }
         blocked.push({ reason: `対象${outcome.targetIds.length}件を含む処理単位${outcome.unitLabel}に失敗しました: ${outcome.reason}`, targetIds: outcome.targetIds, disposition: 'unprocessed' });
-        console.warn('[AI変更案] 処理単位に失敗しました。', { unit: outcome.unitLabel, targetCount: outcome.targetIds.length, reason: outcome.reason });
         continue;
       }
       if (!outcome) continue;
-      completedUnits += 1;
       const unitResult = outcome.unitResult;
       if (unitResult.message) messages.push(unitResult.message);
       targetReviews.push(...(unitResult.targetReviews || []));
@@ -1829,13 +1826,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return summary;
     }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, elapsedMs: 0, requestElapsedMs: 0, validationExclusionCount: 0 });
     const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
-    const holdSourceCounts = { ai_explicit: 0, repair_explicit: 0, missing_completion: 0, safety_generated: 0, unspecified: 0 };
     targetReviews.forEach((review) => {
       if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1;
-      if (review.disposition === 'hold') {
-        const source = Object.hasOwn(holdSourceCounts, review.holdSource) ? review.holdSource : 'unspecified';
-        holdSourceCounts[source] += 1;
-      }
     });
     const unprocessedCount = targetReviews.filter((review) => review.disposition === 'unprocessed').length;
     const targetReviewSummary = targetReviews.length
@@ -1847,21 +1839,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const combinedMessage = [...new Set(messages)].filter(Boolean)
       .concat(targetReviewSummary ? [targetReviewSummary] : [])
       .concat(validationNotice ? [validationNotice] : []).join('\n\n');
-    console.info('[AI変更案] 分割判定を完了しました。', {
-      requestType: work.structureMode || plan.structureMode || 'existing',
-      targetCount: targetIds.length,
-      completedUnitCount: completedUnits,
-      unitCount: batches.length,
-      reviewedTargetCount: targetReviews.length,
-      targetDispositionCounts: { ...reviewCounts, unprocessed: unprocessedCount },
-      holdSourceCounts,
-      proposalCount: groups.length,
-      proposalOperationCounts: groups.map((item) => ({ proposalId: item.proposal.id, operationCount: item.operations.length })),
-      unprocessedTargetCount: unprocessedCount,
-      ...requestMetrics,
-      elapsedMs: Date.now() - proposalStartedAt,
-      failureReasons
-    });
     if (!groups.length && !blocked.length && !scopeRequestList.length) return {
       status: 'completed', message: combinedMessage || '評価の結果、変更案はありません。', targetReviews,
       checkpoint: { stage: 'completed_no_changes', cursor: targetIds.length, completedIds: targetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' },
@@ -1887,7 +1864,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
         excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
         operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
-        baseDataHash: item.baseDataHash || work.scope?.dataVersion || '', candidate: item.candidate
+        baseDataHash: item.baseDataHash || work.scope?.dataVersion || ''
       })),
       alternativeGroups, blocked, scopeRequests: scopeRequestList
     };
