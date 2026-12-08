@@ -10,7 +10,7 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-required-target-coverage-v1';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-required-nested-structure-v1';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-required-nested-structure-v2';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { createCombinedReorganizationPreview } from '../proposals/combined-reorganization-preview.js?v=20261208-combined-reorganization-preview-v1';
 
@@ -855,7 +855,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }))
           : null;
         const candidates = createReorganizationStructureInputCandidates({
-          objective: work.objective, latestInstruction: message, targetTypes: fullSnapshot.targetTypes,
+          objective: work.objective, latestInstruction: reviseStructure ? message : work.objective, targetTypes: fullSnapshot.targetTypes,
           referenceHierarchy: fullSnapshot.context?.referenceHierarchy === true,
           summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, limits),
           sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure

@@ -186,6 +186,8 @@ test('design reorganization keeps valid moves and holds missing decisions after 
         throw tooLarge;
       }
       const request = JSON.parse(input[1].content);
+      assert.equal(request.latestInstruction, '中間クラスの部分から作り直し',
+        '構造案の初回生成では確認応答でなく元の依頼を渡す');
       const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
       assert.ok(destination, '構造案入力には旧分類を除いた既存の中間クラスが含まれる');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
@@ -199,7 +201,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
   const targets = ['class-a', 'class-b'];
   const checkpoints = [];
   const initial = await capabilities.buildProposal({
-    work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' } },
+    work: { id: 'design-work', objective: '中間クラスの部分から作り直し', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' } },
     plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
     message: '再編案', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
