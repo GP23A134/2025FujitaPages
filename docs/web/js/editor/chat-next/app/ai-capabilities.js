@@ -77,7 +77,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[{id,label,type,currentParentId}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedOldMiddleIds、allowedOperationsです。各オブジェクト内でIDとlabelは同じクラスを指します。IDはこの入力内の値をそのまま使います。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[{id,label,type}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。対象の現在の親クラス情報は移動先判断に使わず、categoriesの確定済み構造・ラベル・分類基準に沿って分類します。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。IDは入力内の値をそのまま使います。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
@@ -387,9 +387,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         { role: 'system', content: REORGANIZATION_PAGE_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({
           objective: work.objective,
-          targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type, parentId]) => ({
-            id, label, type, currentParentId: parentId
-          })),
+          targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type]) => ({ id, label, type })),
           categories: pageStructurePlan.categories.map(([kind, classId, tempId, label, parentId, criteria]) => ({
             kind,
             classId,
