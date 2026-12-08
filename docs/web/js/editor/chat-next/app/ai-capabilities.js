@@ -77,7 +77,22 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスだけを判定してください。入力は目的、targets=[ID,名称,階層,現在の親ID]、categories=[種別,既存ID,仮ID,名称,親ID,分類基準]、旧中間クラスID、許可操作です。categoriesは中間クラスの親子を含む入れ子構造です。移動先はcategories内だけから選びます。targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動はoperationsに["m",対象ID,移動先ID]を出し、現状維持はtargetReviews.unchangedIds、保留はtargetReviews.holdsに[対象ID,短い理由]を出します。旧中間クラス自体は保留にし、その配下の対象を現状維持にしません。新設カテゴリへ移動する場合はそのカテゴリと既存クラスに接続されていない全ての新設親カテゴリについて、categoriesにある仮ID・名称・親IDを使い、親から子の順で["a","middle",仮ID,名称,親ID]を同じ提案に含めます。親が新設カテゴリなら、その親の仮IDを指定します。移動操作は最も具体的な適切な分類先へ向けます。異なる移動先を一つの提案に混ぜません。構造の共通不足がない場合はstructureAssessmentをfalse・空理由・空配列にし、共通不足がある場合だけ再評価対象を示します。回答は指定JSONスキーマに従い、文章は最小限にします。messageは短く、提案のtitle・summary・reasonも短くし、同じ説明を繰り返しません。uncertaintiesとquestionsは本当に必要な場合だけ使い、alternativeGroupsは実際に代替案がある場合だけ返します。`;
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[ID,名称,階層,現在の親ID]、categories=[種別,既存ID,仮ID,名称,親ID,分類基準]、excludedOldMiddleIds、allowedOperationsです。IDはこの入力内の値をそのまま使います。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。
+
+出力形式
+- 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
+- 移動操作は["m",対象ID,移動先ID]です。既存クラスのIDは入力の既存IDをそのまま使い、新設クラスへの移動先は必ず"@"+仮IDにします。
+- 新設中間クラスの追加操作は["a","middle",仮ID,名称,親ID]です。既存親は入力の既存ID、新設親は"@"+仮IDを指定します。追加とその配下への移動は同じproposalに入れ、追加を親から子の順に並べます。
+- allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。add_middle_classがある場合だけ中間クラス追加操作を出せます。
+- 移動先はcategoriesにある分類先だけです。各proposalは移動先を一つにし、異なる移動先を同じproposalに混ぜません。各proposalの操作数は100件以内です。
+
+対象判定
+- targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動対象はoperationsに含めます。現状維持はtargetReviews.unchangedIdsにIDだけ、保留はtargetReviews.holdsに[ID,短い理由]を入れます。移動対象をunchangedIdsやholdsに重ねません。
+- 返すIDはtargetsのIDと完全一致させます。対象判定を返せないIDを推測・改変しません。
+- excludedOldMiddleIdsにある旧中間クラス自体は保留にします。その配下の対象は現状維持にせず、categories内の最も具体的な適切な分類先へ移動します。該当先がなく判断根拠もない場合だけ保留にします。
+- 新設カテゴリへ移す場合は、categoriesに示された新設先と、既存階層に接続されていない新設親をすべて追加操作に含めます。
+- 共通する分類不足が見つかった場合だけstructureAssessment.needsRevisionをtrueにし、影響対象IDを示します。個別対象の不確実性だけで構造見直しを要求しません。
+- message、title、summary、reason、uncertaintiesは簡潔にし、同じ説明を繰り返しません。質問は作業全体の方針が未確定の場合だけ使います。`;
 
 function requireText(response) {
   const text = extractText(response);
@@ -92,6 +107,7 @@ function localizeReferences(response, context) {
   const unknownTargetReviewIds = [];
   const outOfSelectionReviewIds = [];
   const duplicateTargetReviewIds = [];
+  const rawTargetReviewCount = Array.isArray(value.targetReviews) ? value.targetReviews.length : 0;
   const editableIds = new Set(context.editableIds || []);
   const seenTargetIds = new Set();
   const localizeText = (text) => typeof text === 'string'
@@ -148,9 +164,16 @@ function localizeReferences(response, context) {
       context.localIdByOpaqueId.get(opaqueId) || opaqueId);
   }
   const omittedReviewCount = unknownTargetReviewIds.length + outOfSelectionReviewIds.length + duplicateTargetReviewIds.length;
-  if (omittedReviewCount) {
-    console.warn('[AI変更案] 不正または重複した対象判定を除外しました。', { count: omittedReviewCount });
-  }
+  const reviewMappingMetrics = {
+    returnedReviewCount: rawTargetReviewCount,
+    matchedReviewCount: targetReviews.length,
+    unknownIdCount: unknownTargetReviewIds.length,
+    outOfSelectionCount: outOfSelectionReviewIds.length,
+    duplicateIdCount: duplicateTargetReviewIds.length,
+    omittedReviewCount
+  };
+  if (omittedReviewCount) console.warn('[AI変更案] 対象判定の照合結果', reviewMappingMetrics);
+  else console.info('[AI変更案] 対象判定の照合結果', reviewMappingMetrics);
   return value;
 }
 
@@ -470,6 +493,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         validate: async (response) => {
           await onProgress?.({ type: 'proposal_validation', plan });
           const raw = JSON.parse(requireText(response.response));
+          const rawProposals = Array.isArray(raw.proposals) ? raw.proposals : [];
+          console.info('[AI変更案] AI判定の返却数', {
+            targetCount: snapshot.editableIds.length,
+            proposalCount: rawProposals.length,
+            moveOperationCount: rawProposals.reduce((count, proposal) => count
+              + (Array.isArray(proposal?.operations)
+                ? proposal.operations.filter((operation) => Array.isArray(operation) && operation[0] === 'm').length
+                : 0), 0),
+            unchangedCount: Array.isArray(raw.targetReviews?.unchangedIds) ? raw.targetReviews.unchangedIds.length : 0,
+            explicitHoldCount: Array.isArray(raw.targetReviews?.holds) ? raw.targetReviews.holds.length : 0
+          });
           const requireTargetCoverage = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
             && !raw.proposals?.some((proposal) => proposal.questions?.length);
           const expanded = expandCompactProposalOperations(raw, snapshot, plan.effectiveOperations, { requireTargetCoverage });
@@ -1356,14 +1390,34 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
       combined.targetReviews.forEach((review) => { if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1; });
       const unprocessedCount = combined.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
+      const missingCompletionCount = combined.targetReviews.filter((review) => review.holdSource === 'missing_completion').length;
+      const noActionableProposalAfterMissingReviews = finalProposals.length === 0 && missingCompletionCount > 0;
+      const retryTargetIds = new Set();
+      if (noActionableProposalAfterMissingReviews) {
+        const incompleteTargetIds = new Set(combined.targetReviews
+          .filter((review) => review.holdSource === 'missing_completion')
+          .map((review) => review.targetId));
+        for (const page of pages) {
+          const pageResult = pageResultMap.get(page.id);
+          if (!pageResult?.targetReviews?.some((review) => incompleteTargetIds.has(review.targetId))) continue;
+          page.targetIds.forEach((targetId) => retryTargetIds.add(targetId));
+          pageResultMap.delete(page.id);
+          page.status = 'pending';
+          page.result = null;
+        }
+      }
       const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。`;
-    const mergedMessage = [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
+      const mergedMessage = noActionableProposalAfterMissingReviews
+        ? `AIから${missingCompletionCount}件の対象判定が返らず、移動案を作成できませんでした。判定の返却数と照合結果を確認してから再実行してください。\n\n${targetReviewSummary}`
+        : [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
       }
-      await persistPageState('reorganization_pages_completed');
+      await persistPageState(noActionableProposalAfterMissingReviews
+        ? 'reorganization_target_review_incomplete' : 'reorganization_pages_completed');
       return {
-        status: finalProposals.length || combined.blocked.length ? 'proposal_review' : 'completed',
+        status: finalProposals.length || combined.blocked.length ? 'proposal_review'
+          : noActionableProposalAfterMissingReviews ? 'failed' : 'completed',
         message: mergedMessage,
         proposals: finalProposals.map((item) => ({
           type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
@@ -1379,7 +1433,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         blocked: combined.blocked,
         scopeRequests: combined.scopeRequests,
         structurePlan,
-        checkpoint: { stage: finalProposals.length ? 'proposal_review' : 'completed_no_changes', cursor: orderedTargetIds.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
+        checkpoint: { stage: noActionableProposalAfterMissingReviews ? 'reorganization_target_review_incomplete'
+          : finalProposals.length ? 'proposal_review' : 'completed_no_changes',
+          cursor: noActionableProposalAfterMissingReviews ? orderedTargetIds.length - retryTargetIds.size : orderedTargetIds.length,
+          completedIds: noActionableProposalAfterMissingReviews
+            ? orderedTargetIds.filter((targetId) => !retryTargetIds.has(targetId)) : orderedTargetIds,
+          remainingIds: noActionableProposalAfterMissingReviews ? [...retryTargetIds] : [],
+          dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan, structureApproval, pages } },
         metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
       };
     }
