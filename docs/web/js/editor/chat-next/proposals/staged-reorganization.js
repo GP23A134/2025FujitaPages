@@ -9,6 +9,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
   const plannedTemporaryIds = new Map();
   const structureProposalByTemporaryId = new Map();
   const temporaryNameKeys = new Map();
+  const additionsByTemporaryId = new Map();
   const uniqueId = (base) => {
     let id = base;
     let suffix = 2;
@@ -22,11 +23,15 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     const sourceOperations = item.operations || item.proposal?.operations || [];
     for (const operation of sourceOperations) {
       if (operation.type !== 'addClass' || !operation.temporaryId) continue;
+      if (additionsByTemporaryId.has(operation.temporaryId)) {
+        throw new Error('再編案で新設クラスの仮IDが重複しています。IDを分けて再提案してください。');
+      }
       const nameKey = `${operation.classType}:${String(operation.label || '').trim()}`;
       if (temporaryNameKeys.has(nameKey)) {
         throw new Error(`再編案で同じ種類の「${operation.label}」が重複して追加されています。共通の追加先を1つにまとめて再提案してください。`);
       }
       temporaryNameKeys.set(nameKey, true);
+      additionsByTemporaryId.set(operation.temporaryId, { operation, item });
       const localKey = `${item.proposal.id}::${operation.temporaryId}`;
       const plannedId = `${structurePlanId || 'structure'}:${localKey}`;
       plannedTemporaryIds.set(localKey, plannedId);
@@ -36,6 +41,48 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       structureProposalByTemporaryId.set(plannedId, structureProposalId);
       structureProposalByTemporaryId.set(operation.temporaryId, structureProposalId);
     }
+  }
+
+  // Validate the approved structure additions as one parent-before-child
+  // batch. Validating each proposal separately makes a newly added parent in
+  // another proposal look unauthorized even though it is part of this plan.
+  if (additionsByTemporaryId.size) {
+    const pending = [...additionsByTemporaryId.values()];
+    const orderedAdditions = [];
+    const availableTemporaryIds = new Set();
+    while (pending.length) {
+      const readyIndex = pending.findIndex(({ operation, item }) => {
+        if (operation.classType === 'top') return true;
+        const parentId = operation.parentId;
+        if (additionsByTemporaryId.has(parentId)) return availableTemporaryIds.has(parentId);
+        if (!(item.availableIds || []).includes(parentId) && !(item.editableIds || []).includes(parentId)) {
+          throw new Error('選択中または共有許可済みのクラスだけを追加先に指定できます。');
+        }
+        return true;
+      });
+      if (readyIndex < 0) throw new Error('承認済みの新設クラスの親子関係を解決できません。');
+      const [{ operation }] = pending.splice(readyIndex, 1);
+      orderedAdditions.push(operation);
+      availableTemporaryIds.add(operation.temporaryId);
+    }
+    // The structure additions must share the same source snapshot.
+    const sourceItems = [...additionsByTemporaryId.values()].map(({ item }) => item);
+    const baseFingerprints = new Set(sourceItems.map((item) => item.baseFingerprint));
+    if (baseFingerprints.size !== 1 || !baseFingerprints.values().next().value) {
+      throw new Error('新設クラスの検証対象データが一致しません。最新データで再編してください。');
+    }
+    const authorizedIds = new Set(sourceItems.flatMap((item) => [...(item.editableIds || []), ...(item.availableIds || [])]));
+    for (const { operation, item } of additionsByTemporaryId.values()) {
+      if (!(item.operationPolicy?.allowedTypes || []).includes('addClass')
+        || (item.operationPolicy?.addClassTypes && !item.operationPolicy.addClassTypes.includes(operation.classType))) {
+        throw new Error('この依頼では指定した種類のクラス追加が許可されていません。');
+      }
+    }
+    editor.applyOperations(orderedAdditions, baseFingerprints.values().next().value,
+      [...new Set(sourceItems.flatMap((item) => item.editableIds || []))], [...authorizedIds], {
+        allowedTypes: ['addClass'],
+        addClassTypes: [...new Set(orderedAdditions.map((operation) => operation.classType))]
+      });
   }
 
   for (const item of items) {
@@ -85,8 +132,11 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
           operations: structureOperations
         };
         try {
-          editor.applyOperations(structureOperations, item.baseFingerprint,
-            item.editableIds, item.availableIds, item.operationPolicy);
+          const perProposalValidation = structureOperations.filter((operation) => operation.type !== 'addClass');
+          if (perProposalValidation.length) {
+            editor.applyOperations(perProposalValidation, item.baseFingerprint,
+              item.editableIds, item.availableIds, item.operationPolicy);
+          }
         } catch (error) {
           if (error?.diagnosticContext?.failureKind === 'add_parent_not_allowed') {
             const failedAddition = structureOperations.find((operation, index) =>

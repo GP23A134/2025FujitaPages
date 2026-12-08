@@ -4,7 +4,7 @@ import { validateProposalResponse, createProposalValidationFailure } from '../pr
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
-import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261208-ai-parent-repair-v1';
+import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261209-approved-parent-batch-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261208-reorg-shared-additions-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
@@ -13,8 +13,8 @@ import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=202
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-plan-request-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-reorganization-proposal-staging-v1';
-import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-paged-reorganization-checkpoint-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-approved-parent-batch-v1';
+import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 
@@ -88,20 +88,20 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス構造案を利用者が確認して承認した後の移動先判定です。構造案の確認待ちではありません。入力のstructureApprovalはapprovedであり、判定を先送りしたり、確認後に決めるという理由で保留したりしてはいけません。入力はobjective、structureApproval、targets=[{id,label,type,currentParent?}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。currentParentは対象の現在の親クラスの読み取り専用情報で、対象名の意味や現在の分類位置を理解するためだけに使います。移動先にできるのはcategoriesにある分類先だけで、currentParent自体を移動先や移動対象として追加してはいけません。categoriesは利用者が承認した確定済み移動先一覧で、中間クラスの親子関係を含みます。新設中間クラスは元データ上まだ存在しませんが、承認済みの移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、適用時にアプリが親から順に作成して移動を適用します。存在しないことを理由に保留してはいけません。categoriesの確定済み構造・ラベル・分類基準に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス構造案を利用者が確認して承認した後の移動先判定です。構造案の確認待ちではありません。入力のstructureApprovalはapprovedであり、判定を先送りしたり、確認後に決めるという理由で保留したりしてはいけません。入力はobjective、structureApproval、targets=[{id,label,type,currentParent?}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。currentParentは対象の現在の親クラスの読み取り専用情報で、対象名の意味や現在の分類位置を理解するためだけに使います。移動先にできるのはcategoriesにある分類先だけで、currentParent自体を移動先や移動対象として追加してはいけません。categoriesは利用者が承認した確定済み移動先一覧で、中間クラスの親子関係を含みます。新設中間クラスは元データ上まだ存在しませんが、承認済みの移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、アプリが承認済み構造案から必要なクラス追加操作を組み立てて移動案に接続します。追加操作は出力せず、新設先への移動でも構造案にあるdestinationIdを使ってください。存在しないことを理由に保留してはいけません。categoriesの確定済み構造・ラベル・分類基準に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
 - 移動操作は["m",対象ID,destinationId]です。destinationIdをcategoriesからそのまま使います。新設クラスのdestinationIdは"@"+tempIdです。
-- 新設中間クラスの追加操作は["a","middle",仮ID,名称,親ID]です。既存親は入力の既存ID、新設親は"@"+仮IDを指定します。追加とその配下への移動は同じproposalに入れ、追加を親から子の順に並べます。
-- allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。add_top_classがある場合だけ上位クラス追加操作を、add_middle_classがある場合だけ中間クラス追加操作を出せます。
+- クラス追加操作は出力しません。承認済みcategoriesから、必要な追加操作はアプリが構成します。
+- allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。
 - 移動先はcategoriesにある分類先だけです。各proposalは移動先を一つにし、異なる移動先を同じproposalに混ぜません。各proposalの操作数は100件以内です。
 
 対象判定
 - targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動対象はoperationsに含めます。現状維持はtargetReviews.unchangedIdsにIDだけ、保留はtargetReviews.holdsに[ID,理由コード]を入れます。理由コードはno_matching_category、ambiguous_target、excluded_old_middleのいずれかだけです。自然文や独自の理由コードを返さず、移動対象をunchangedIdsやholdsに重ねません。
 - 返すIDはtargetsのIDと完全一致させます。対象判定を返せないIDを推測・改変しません。
 - excludedOldMiddleIdsにある旧中間クラス自体は保留にします。その配下の対象は現状維持にせず、categories内の最も具体的な適切な分類先へ移動します。該当先がなく判断根拠もない場合だけ保留にします。
-- 新設カテゴリへ移す場合は、categoriesに示された新設先と、既存階層に接続されていない新設親をすべて追加操作に含めます。
+- 新設カテゴリへ移す場合は、categoriesに示されたdestinationIdを移動先に指定します。クラス追加操作は返しません。
 - 共通する分類不足が見つかった場合だけstructureAssessment.needsRevisionをtrueにし、影響対象IDを示します。個別対象の不確実性だけで構造見直しを要求しません。
 - message、title、summary、reason、uncertaintiesは簡潔にし、同じ説明を繰り返しません。質問は作業全体の方針が未確定の場合だけ使います。`;
 
@@ -827,16 +827,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       ? stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id)
       : { proposals: connected.proposals, alternativeGroups: connected.alternativeGroups };
     if (structureMode === 'design' && !deferDesignStaging) {
-      const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
-      const structureGroups = staged.alternativeGroups
-        .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
-        .filter((ids) => ids.length > 1);
-      const groupedIds = new Set(structureGroups.flat());
-      const independentStructureIds = structureIds.filter((id) => !groupedIds.has(id));
-      staged.proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId).forEach((item) => {
-        item.structureGateIds = independentStructureIds;
-        item.structureGateGroups = structureGroups;
-      });
+      attachStructureProposalDependencies(staged);
     }
     const proposals = deferDesignStaging
       ? staged.proposals

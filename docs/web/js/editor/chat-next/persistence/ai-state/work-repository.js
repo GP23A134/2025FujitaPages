@@ -4,7 +4,11 @@ import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValu
 
 const STORAGE_KEY = 'classEditorChatNextWorkState-v1';
 const STATUSES = new Set(['running', 'awaiting_user', 'proposal_review', 'unsupported', 'completed', 'cancelled', 'interrupted', 'stale', 'failed']);
-const safeText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+const safeText = (value, limit) => {
+  if (typeof value !== 'string') return '';
+  if (value.length <= limit && value.trim() === value) return value;
+  return value.trim().slice(0, limit);
+};
 const safeIds = (value) => Array.isArray(value)
   ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))] : [];
 const safeMetric = (value) => Number.isFinite(value) && value >= 0 ? Math.min(value, 1_000_000_000_000) : 0;
@@ -166,6 +170,101 @@ function normalizePagedReorganization(value) {
   };
 }
 
+function measureCheckpointFingerprintStorage(checkpoint) {
+  const pageFingerprints = [];
+  for (const page of checkpoint?.pagedReorganization?.pages || []) {
+    for (const item of page?.result?.proposals || []) {
+      if (typeof item?.baseFingerprint === 'string') pageFingerprints.push(item.baseFingerprint);
+    }
+  }
+  const reviewFingerprints = (checkpoint?.proposals || [])
+    .map((item) => item?.baseFingerprint)
+    .filter((value) => typeof value === 'string');
+  const summarize = (values) => {
+    const uniqueValues = new Set(values);
+    return {
+      count: values.length,
+      totalCharacters: values.reduce((sum, value) => sum + value.length, 0),
+      uniqueCount: uniqueValues.size,
+      uniqueCharacters: [...uniqueValues].reduce((sum, value) => sum + value.length, 0),
+      largestCharacters: values.reduce((max, value) => Math.max(max, value.length), 0)
+    };
+  };
+  const pageState = checkpoint?.pagedReorganization;
+  const structurePlan = checkpoint?.structurePlan;
+  return {
+    pageProposalCount: (pageState?.pages || []).reduce((sum, page) => sum + (page?.result?.proposals?.length || 0), 0),
+    pageBaseFingerprints: summarize(pageFingerprints),
+    reviewProposalCount: (checkpoint?.proposals || []).length,
+    reviewBaseFingerprints: summarize(reviewFingerprints),
+    pagedSourceFingerprintCharacters: typeof pageState?.sourceFingerprint === 'string' ? pageState.sourceFingerprint.length : 0,
+    structureSourceFingerprintCharacters: typeof structurePlan?.sourceFingerprint === 'string' ? structurePlan.sourceFingerprint.length : 0
+  };
+}
+
+function cloneWorkRecordWithInternedFingerprints(record) {
+  const fingerprintIds = new Map();
+  const fingerprints = [];
+  const seen = new WeakMap();
+  const clone = (value) => {
+    if (!value || typeof value !== 'object') return value;
+    if (seen.has(value)) return seen.get(value);
+    if (Array.isArray(value)) {
+      const copy = new Array(value.length);
+      seen.set(value, copy);
+      for (let index = 0; index < value.length; index += 1) {
+        if (Object.hasOwn(value, index)) copy[index] = clone(value[index]);
+      }
+      return copy;
+    }
+    const copy = {};
+    seen.set(value, copy);
+    for (const [key, item] of Object.entries(value)) {
+      if (['baseFingerprint', 'expectedFingerprint', 'sourceFingerprint'].includes(key)
+        && typeof item === 'string') {
+        let index = fingerprintIds.get(item);
+        if (index === undefined) {
+          index = fingerprints.length;
+          fingerprintIds.set(item, index);
+          fingerprints.push(item);
+        }
+        copy[`${key}Ref`] = index;
+      } else copy[key] = clone(item);
+    }
+    return copy;
+  };
+  const copy = clone(record);
+  if (fingerprints.length) copy._storedFingerprints = fingerprints;
+  return copy;
+}
+
+function stringifyWorkRecordsWithInternedFingerprints(records) {
+  return JSON.stringify(records.map(cloneWorkRecordWithInternedFingerprints));
+}
+
+function expandInternedWorkFingerprints(record) {
+  const fingerprints = Array.isArray(record?._storedFingerprints) ? record._storedFingerprints : [];
+  const restoreReferences = (value, seen = new WeakSet()) => {
+    if (!value || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      value.forEach((item) => restoreReferences(item, seen));
+      return;
+    }
+    for (const field of ['baseFingerprint', 'expectedFingerprint', 'sourceFingerprint']) {
+      const refField = `${field}Ref`;
+      const index = value[refField];
+      if (!Number.isSafeInteger(index) || index < 0 || index >= fingerprints.length) continue;
+      value[field] = fingerprints[index];
+      delete value[refField];
+    }
+    Object.values(value).forEach((item) => restoreReferences(item, seen));
+  };
+  restoreReferences(record?.checkpoint);
+  if (record && typeof record === 'object') delete record._storedFingerprints;
+  return record;
+}
+
 function normalizeWork(record) {
   if (!record || typeof record !== 'object' || typeof record.id !== 'string' || !record.id
     || typeof record.conversationId !== 'string' || !record.conversationId) return null;
@@ -309,7 +408,7 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
   async function readAll() {
     try {
       const parsed = JSON.parse((await storage.get(key)) || '[]');
-      return Array.isArray(parsed) ? parsed.map(normalizeWork).filter(Boolean) : [];
+      return Array.isArray(parsed) ? parsed.map(expandInternedWorkFingerprints).map(normalizeWork).filter(Boolean) : [];
     } catch { return []; }
   }
   async function writeAll(records, preserveId = null, writeMetrics = null) {
@@ -318,7 +417,7 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
     if (writeMetrics) writeMetrics.writeNormalizeMs = (globalThis.performance?.now?.() ?? Date.now()) - normalizeStartedAt;
     const writePending = async () => {
       const serializeStartedAt = writeMetrics ? globalThis.performance?.now?.() ?? Date.now() : null;
-      const serialized = JSON.stringify(pending);
+      const serialized = stringifyWorkRecordsWithInternedFingerprints(pending);
       if (writeMetrics) {
         writeMetrics.serializationMs += (globalThis.performance?.now?.() ?? Date.now()) - serializeStartedAt;
         writeMetrics.serializedCharacters = serialized.length;
@@ -392,6 +491,25 @@ export function createWorkRepository({ storage, key = STORAGE_KEY, makeId = () =
           jsonStringifyMs: writeMetrics.serializationMs,
           indexedDbWriteMs: writeMetrics.storageWriteMs,
           jsonCharacters: writeMetrics.serializedCharacters,
+          ...(() => {
+            const stats = measureCheckpointFingerprintStorage(records[index]?.checkpoint);
+            return {
+              pageProposalCount: stats.pageProposalCount,
+              pageBaseFingerprintCount: stats.pageBaseFingerprints.count,
+              pageBaseFingerprintCharacters: stats.pageBaseFingerprints.totalCharacters,
+              pageBaseFingerprintUniqueCount: stats.pageBaseFingerprints.uniqueCount,
+              pageBaseFingerprintUniqueCharacters: stats.pageBaseFingerprints.uniqueCharacters,
+              pageBaseFingerprintLargestCharacters: stats.pageBaseFingerprints.largestCharacters,
+              reviewProposalCount: stats.reviewProposalCount,
+              reviewBaseFingerprintCount: stats.reviewBaseFingerprints.count,
+              reviewBaseFingerprintCharacters: stats.reviewBaseFingerprints.totalCharacters,
+              reviewBaseFingerprintUniqueCount: stats.reviewBaseFingerprints.uniqueCount,
+              reviewBaseFingerprintUniqueCharacters: stats.reviewBaseFingerprints.uniqueCharacters,
+              reviewBaseFingerprintLargestCharacters: stats.reviewBaseFingerprints.largestCharacters,
+              pagedSourceFingerprintCharacters: stats.pagedSourceFingerprintCharacters,
+              structureSourceFingerprintCharacters: stats.structureSourceFingerprintCharacters
+            };
+          })(),
           recordCount: writeMetrics.recordCount,
           writeAttempts: writeMetrics.writeAttempts,
           heapUsedBytes: Number.isFinite(memory?.usedJSHeapSize) ? memory.usedJSHeapSize : null,

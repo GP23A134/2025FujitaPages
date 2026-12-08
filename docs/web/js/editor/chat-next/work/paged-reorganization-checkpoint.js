@@ -12,12 +12,23 @@ export function buildPagedReorganizationCheckpoint({
   structureApproval,
   pages
 }) {
+  const pageResults = [...pageResultMap.values()];
+  const completedIds = [];
+  const reviewedIds = new Set();
+  let cursor = 0;
+  for (const result of pageResults) {
+    const reviews = result.targetReviews || [];
+    cursor += reviews.length;
+    for (const review of reviews) {
+      completedIds.push(review.targetId);
+      reviewedIds.add(review.targetId);
+    }
+  }
   return {
     stage,
-    cursor: [...pageResultMap.values()].reduce((sum, result) => sum + (result.targetReviews || []).length, 0),
-    completedIds: [...pageResultMap.values()].flatMap((result) => (result.targetReviews || []).map((review) => review.targetId)),
-    remainingIds: orderedTargetIds.filter((id) => ![...pageResultMap.values()].some((result) =>
-      (result.targetReviews || []).some((review) => review.targetId === id))),
+    cursor,
+    completedIds,
+    remainingIds: orderedTargetIds.filter((id) => !reviewedIds.has(id)),
     dataVersion: dataVersion || '',
     pagedReorganization: {
       version: 'fixed-structure-paged-reorganization-v8', scopeSignature,

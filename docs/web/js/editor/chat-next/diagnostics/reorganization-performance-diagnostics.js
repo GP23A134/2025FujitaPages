@@ -10,7 +10,12 @@ const NUMERIC_FIELDS = new Set([
   'indexedDbWriteMs', 'jsonCharacters', 'recordCount', 'writeAttempts', 'inputTokens', 'outputTokens',
   'totalTokens', 'retries', 'requestBytes', 'largestRequestBytes', 'moveCount', 'holdCount',
   'unchangedCount', 'unprocessedCount', 'addClassOperationCount', 'moveOperationCount', 'renderedNodeCount',
-  'evaluationPass', 'explicitHoldCount', 'proposalOperationCount'
+  'evaluationPass', 'explicitHoldCount', 'proposalOperationCount', 'pageProposalCount',
+  'pageBaseFingerprintCount', 'pageBaseFingerprintCharacters', 'pageBaseFingerprintUniqueCount',
+  'pageBaseFingerprintUniqueCharacters', 'pageBaseFingerprintLargestCharacters', 'reviewProposalCount',
+  'reviewBaseFingerprintCount', 'reviewBaseFingerprintCharacters', 'reviewBaseFingerprintUniqueCount',
+  'reviewBaseFingerprintUniqueCharacters', 'reviewBaseFingerprintLargestCharacters',
+  'pagedSourceFingerprintCharacters', 'structureSourceFingerprintCharacters'
 ]);
 
 function numericRecord(input) {
@@ -82,7 +87,7 @@ export function installReorganizationPerformanceDiagnostics() {
   const table = document.createElement('table');
   const head = document.createElement('thead');
   const headerRow = document.createElement('tr');
-  for (const label of ['#', '会話', '工程', 'ページ', '要求#', '評価回', '対象件数', 'API回数', '入力token', '出力token', '合計token', '再試行', '要求byte', '最大要求byte', '追加クラス', '移動操作', '移動判定', '維持', '保留', '明示保留', '未処理', '提案件数', '描画node', '完了ページ', '総ページ', '時間(ms)', 'AI待ち(ms)', '処理(ms)', '読込(ms)', '正規化(ms)', 'JSON化(ms)', 'DB書込(ms)', 'JSON文字数', '記録数', '書込回数', 'ヒープ差(B)', '処理前(B)', '処理後(B)', 'ヒープ上限(B)']) {
+  for (const label of ['#', '会話', '工程', 'ページ', '要求#', '評価回', '対象件数', 'API回数', '入力token', '出力token', '合計token', '再試行', '要求byte', '最大要求byte', '追加クラス', '移動操作', '移動判定', '維持', '保留', '明示保留', '未処理', '提案件数', '描画node', '完了ページ', '総ページ', '時間(ms)', 'AI待ち(ms)', '処理(ms)', '読込(ms)', '正規化(ms)', 'JSON化(ms)', 'DB書込(ms)', 'JSON文字数', '記録数', '書込回数', 'ページ提案数', 'ページ指紋数', 'ページ指紋文字数', 'ページ指紋種類数', 'ページ指紋重複除外文字数', '最大ページ指紋文字数', '確認提案数', '確認指紋数', '確認指紋文字数', '確認指紋種類数', '確認指紋重複除外文字数', '最大確認指紋文字数', 'ページ元指紋文字数', '構造元指紋文字数', 'ヒープ差(B)', '処理前(B)', '処理後(B)', 'ヒープ上限(B)']) {
     const cell = document.createElement('th');
     cell.textContent = label;
     headerRow.append(cell);
@@ -126,6 +131,12 @@ export function installReorganizationPerformanceDiagnostics() {
       record.completedPages, record.totalPages, record.elapsedMs ?? record.checkpointBuildMs,
       record.aiRequestElapsedMs, record.nonAiElapsedMs, record.readAndNormalizeMs, record.writeNormalizeMs,
       record.jsonStringifyMs, record.indexedDbWriteMs, record.jsonCharacters, record.recordCount, record.writeAttempts,
+      record.pageProposalCount, record.pageBaseFingerprintCount, record.pageBaseFingerprintCharacters,
+      record.pageBaseFingerprintUniqueCount, record.pageBaseFingerprintUniqueCharacters,
+      record.pageBaseFingerprintLargestCharacters, record.reviewProposalCount, record.reviewBaseFingerprintCount,
+      record.reviewBaseFingerprintCharacters, record.reviewBaseFingerprintUniqueCount,
+      record.reviewBaseFingerprintUniqueCharacters, record.reviewBaseFingerprintLargestCharacters,
+      record.pagedSourceFingerprintCharacters, record.structureSourceFingerprintCharacters,
       record.heapDeltaBytes,
       record.heapBeforeBytes ?? heapValue, record.heapAfterBytes ?? heapValue, record.heapLimitBytes];
     values.forEach((value, columnIndex) => {
