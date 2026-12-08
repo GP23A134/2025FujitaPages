@@ -630,12 +630,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .map((item) => Array.isArray(item) ? snapshot.localIdByOpaqueId.get(item[0]) : null).filter(Boolean));
       result.targetReviews.forEach((review) => {
         if (review.disposition !== 'hold') return;
-        if (/AIの対象判定が不足|AIの判定が返されなかった/u.test(review.reason)) {
-          review.holdSource = 'missing_completion';
-        } else if (/計画で許可されていない操作|安全確認/u.test(review.reason)) {
+        if (/計画で許可されていない操作|安全確認/u.test(review.reason)) {
           review.holdSource = 'safety_generated';
         } else if (explicitHoldIds.has(review.targetId)) {
           review.holdSource = generated.attempts > 1 ? 'repair_explicit' : 'ai_explicit';
+        } else if (/AIの対象判定が不足|AIの判定が返されなかった/u.test(review.reason)) {
+          review.holdSource = 'missing_completion';
         } else {
           review.holdSource = 'safety_generated';
         }
@@ -1413,6 +1413,17 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const unprocessedCount = combined.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
       const missingCompletionCount = combined.targetReviews.filter((review) => review.holdSource === 'missing_completion').length;
       const noActionableProposalAfterMissingReviews = finalProposals.length === 0 && missingCompletionCount > 0;
+      const holdReasonCounts = new Map();
+      combined.targetReviews.filter((review) => review.disposition === 'hold' && String(review.reason || '').trim())
+        .forEach((review) => {
+          const reason = String(review.reason).trim().slice(0, 160);
+          holdReasonCounts.set(reason, (holdReasonCounts.get(reason) || 0) + 1);
+        });
+      const holdReasonSummary = [...holdReasonCounts.entries()]
+        .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+        .slice(0, 3)
+        .map(([reason, count]) => `「${reason}」${count}件`)
+        .join('、');
       const retryTargetIds = new Set();
       if (noActionableProposalAfterMissingReviews) {
         const incompleteTargetIds = new Set(combined.targetReviews
@@ -1427,7 +1438,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           page.result = null;
         }
       }
-      const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。`;
+      const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。${holdReasonSummary ? `\n保留理由の上位：${holdReasonSummary}` : ''}`;
       const mergedMessage = noActionableProposalAfterMissingReviews
         ? `AIから${missingCompletionCount}件の対象判定が返らず、移動案を作成できませんでした。判定の返却数と照合結果を確認してから再実行してください。\n\n${targetReviewSummary}`
         : [combined.message, targetReviewSummary].filter(Boolean).join('\n\n');
