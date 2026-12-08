@@ -36,6 +36,11 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   },
   required: ['categories']
 });
+const REORGANIZATION_HOLD_REASONS = Object.freeze({
+  no_matching_category: '確定済みの分類先に該当するものがありません。',
+  ambiguous_target: '対象名だけでは分類先を判断できません。',
+  excluded_old_middle: '旧中間クラスのため保留します。'
+});
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
@@ -77,7 +82,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、このページの対象クラスを分類してください。入力はobjective、targets=[{id,label,type}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。対象の現在の親クラス情報は移動先判断に使わず、categoriesの確定済み構造・ラベル・分類基準に沿って分類します。categoriesは確定済みの移動先一覧で、中間クラスの親子関係を含みます。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にし、除外理由を短く記載します。IDは入力内の値をそのまま使います。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス構造案を利用者が確認して承認した後の移動先判定です。構造案の確認待ちではありません。入力のstructureApprovalはapprovedであり、判定を先送りしたり、確認後に決めるという理由で保留したりしてはいけません。入力はobjective、structureApproval、targets=[{id,label,type}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。categoriesは利用者が承認した確定済み移動先一覧で、中間クラスの親子関係を含みます。新設中間クラスは元データ上まだ存在しませんが、承認済みの移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、適用時にアプリが親から順に作成して移動を適用します。存在しないことを理由に保留してはいけません。対象の現在の親クラス情報は移動先判断に使わず、categoriesの確定済み構造・ラベル・分類基準に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
@@ -87,7 +92,7 @@ const REORGANIZATION_PAGE_SYSTEM_PROMPT = `確定済み構造案に沿って、�
 - 移動先はcategoriesにある分類先だけです。各proposalは移動先を一つにし、異なる移動先を同じproposalに混ぜません。各proposalの操作数は100件以内です。
 
 対象判定
-- targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動対象はoperationsに含めます。現状維持はtargetReviews.unchangedIdsにIDだけ、保留はtargetReviews.holdsに[ID,短い理由]を入れます。移動対象をunchangedIdsやholdsに重ねません。
+- targetsの各IDを必ず一度だけ、移動・現状維持・保留のいずれかにします。移動対象はoperationsに含めます。現状維持はtargetReviews.unchangedIdsにIDだけ、保留はtargetReviews.holdsに[ID,理由コード]を入れます。理由コードはno_matching_category、ambiguous_target、excluded_old_middleのいずれかだけです。自然文や独自の理由コードを返さず、移動対象をunchangedIdsやholdsに重ねません。
 - 返すIDはtargetsのIDと完全一致させます。対象判定を返せないIDを推測・改変しません。
 - excludedOldMiddleIdsにある旧中間クラス自体は保留にします。その配下の対象は現状維持にせず、categories内の最も具体的な適切な分類先へ移動します。該当先がなく判断根拠もない場合だけ保留にします。
 - 新設カテゴリへ移す場合は、categoriesに示された新設先と、既存階層に接続されていない新設親をすべて追加操作に含めます。
@@ -387,6 +392,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         { role: 'system', content: REORGANIZATION_PAGE_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({
           objective: work.objective,
+          structureApproval: 'approved',
           targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type]) => ({ id, label, type })),
           categories: pageStructurePlan.categories.map(([kind, classId, tempId, label, parentId, criteria]) => ({
             kind,
@@ -466,7 +472,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               disposition: review.disposition,
               reason: String(review.reason || '').slice(0, 300)
             })).filter((item) => item.id),
-            reevaluationInstruction: 'この入力に含まれるtargetsだけを再判定してください。previousTargetReviewsは再判定対象の前回結果です。入力にない対象の判定を返さないでください。移動・現状維持・保留を対象IDごとに一度だけ返し、確定済みcategoriesだけを移動先に使ってください。excludedOldMiddleIdsは保留のまま維持します。初回に確定済みの対象は再判定しません。'
+            reevaluationInstruction: '利用者は構造案を確認して承認済みです。この段階で移動先を決めてください。「確認後に決める」「新設クラスがまだ存在しない」などを理由に保留してはいけません。新設先も承認済みcategoriesのdestinationIdを使えます。この入力に含まれるtargetsだけを再判定し、previousTargetReviewsは再判定対象の前回結果として扱ってください。移動先が決められない場合のholds理由は、no_matching_category・ambiguous_target・excluded_old_middleのいずれかのコードだけにしてください。'
           })
         }];
       } else if (previousResponse) {
@@ -563,6 +569,19 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             || (plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
               && !raw.proposals?.some((proposal) => proposal.questions?.length));
           const expanded = expandCompactProposalOperations(raw, currentSnapshot, plan.effectiveOperations, { requireTargetCoverage });
+          if (isFixedReorganizationPage) {
+            const explicitHoldReasons = new Map((raw.targetReviews?.holds || []).flatMap((item) => {
+              if (!Array.isArray(item) || item.length !== 2) return [];
+              return typeof item[0] === 'string' ? [[item[0], item[1]]] : [];
+            }));
+            expanded.targetReviews = expanded.targetReviews.map((review) => {
+              if (review.disposition !== 'hold' || !explicitHoldReasons.has(review.targetId)) return review;
+              const reason = REORGANIZATION_HOLD_REASONS[explicitHoldReasons.get(review.targetId)];
+              return reason
+                ? { ...review, reason }
+                : { ...review, disposition: 'unprocessed', reason: '保留理由コードが規定外のため、移動先を再判定します。' };
+            });
+          }
           const localized = localizeReferences(expanded, currentSnapshot);
           const completedStructure = completeFixedReorganizationProposals(localized, workContext.reorganizationStructurePlan);
           const validated = validateProposalResponse(completedStructure, {

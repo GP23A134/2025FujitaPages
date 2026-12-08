@@ -9,7 +9,7 @@
     <!-- CSSは元のカスケード順を保って読み込む。順序を変える場合は各モジュールの上書き関係を確認する。 -->
     <link rel="stylesheet" href="web/css/base.css?v=20261103-held-panel-parent-bound-v1" />
     <link rel="stylesheet" href="web/css/tree-structure.css?v=20261112-tree-action-buttons-v2" />
-    <link rel="stylesheet" href="web/css/editor-panels.css?v=20261207-reorganization-structure-tree-selection-v1" />
+    <link rel="stylesheet" href="web/css/editor-panels.css?v=20261208-subtle-build-marker-v1" />
     <link rel="stylesheet" href="web/css/test-preferences.css?v=20261119-developer-settings-layout-v2" />
     <link rel="stylesheet" href="web/css/tree-appearance.css?v=20261113-target-connectors-v1" />
     <link rel="stylesheet" href="web/css/browse-responsive.css?v=20261127-preview-fixed-navigation-v1" />
@@ -382,6 +382,7 @@
     </dialog>
 
     <div id="chat-next-preview-mount"></div>
+    <small id="chat-release-marker" class="chat-release-marker" aria-label="AIチャットの版識別子"></small>
     <!-- 保存・JSON書き出し前に階層の整合性を通知する。 -->
     <dialog id="edit-validation-dialog" class="edit-validation-dialog" aria-labelledby="edit-validation-title">
       <div class="ai-preview-header">
@@ -431,6 +432,6 @@
     <!-- ダイアログDOMの後に、データ読み込みとAIチャットを初期化する。 -->
     <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2"></script>
     <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module"></script>
-    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261208-reorg-missing-judgments-v2" data-app-type="module"></script>
+    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261208-release-marker-v1" data-app-type="module"></script>
   </body>
 </html>

@@ -264,22 +264,27 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   };
   const targets = ['class-a', 'class-b'];
   const requestTargetIds = [];
+  const pageRequests = [];
   let pageCalls = 0;
   let structureCalls = 0;
   const runScopedAgentLoop = async ({ input }) => {
     const request = JSON.parse(input.at(-1).content);
     const ids = request.targets.map((item) => Array.isArray(item) ? item[0] : item.id);
     requestTargetIds.push(ids);
+    pageRequests.push(request);
     pageCalls += 1;
     const targetId = ids[0];
     const destinationId = request.categories[0].destinationId;
     const shouldMove = pageCalls === 1 || pageCalls === 2;
+    const deferringTarget = pageCalls === 1 ? request.targets[1] : null;
+    const deferringTargetId = Array.isArray(deferringTarget) ? deferringTarget[0] : deferringTarget?.id;
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '確定済みの受け皿へ移動します。',
       structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: shouldMove ? [{ id: `move-${pageCalls}`, title: '移動案', summary: '受け皿へ移動', reason: '分類整理',
         uncertainties: [], questions: [], operations: [['m', targetId, destinationId]] }] : [],
-      alternativeGroups: [], targetReviews: { unchangedIds: [], holds: [] }
+      alternativeGroups: [], targetReviews: { unchangedIds: [], holds: deferringTargetId
+        ? [[deferringTargetId, '中間クラス案の確認後に移動先を決定']] : [] }
     }) }] }] } };
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
@@ -325,6 +330,11 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const opaqueIds = snapshot(targets).opaqueIdByLocalId;
   assert.deepEqual(requestTargetIds[0], targets.map((id) => opaqueIds.get(id)));
   assert.deepEqual(requestTargetIds[1], [opaqueIds.get('class-b')], '再判定入力に初回確定済みのIDを含めない');
+  assert.equal(pageRequests[0].structureApproval, 'approved');
+  assert.equal(pageRequests[1].structureApproval, 'approved');
+  assert.match(pageRequests[1].reevaluationInstruction, /確認して承認済み/u);
+  assert.equal(pageRequests[1].previousTargetReviews[0].disposition, 'unprocessed');
+  assert.doesNotMatch(pageRequests[1].previousTargetReviews[0].reason, /確認後/u);
   assert.deepEqual(result.targetReviews.map((review) => [review.targetId, review.disposition]), [
     ['class-a', 'move'], ['class-b', 'move']
   ]);
@@ -375,7 +385,7 @@ test('continues through every target even when the first 200 have a high hold ra
       message: '判定済みの対象を移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
       proposals: movedId ? [{ id: `move-${movedId}`, title: '移動案', summary: '既存の受け皿へ移動', reason: '固定構造案に適合', uncertainties: [], questions: [],
         operations: [['m', movedId, destinationId]] }] : [], alternativeGroups: [],
-      targetReviews: { unchangedIds: [], holds: ids.filter((id) => id !== movedId).map((id) => [id, '分類先を確定できません。']) }
+      targetReviews: { unchangedIds: [], holds: ids.filter((id) => id !== movedId).map((id) => [id, 'no_matching_category']) }
     }) }] }] } };
   };
   const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {

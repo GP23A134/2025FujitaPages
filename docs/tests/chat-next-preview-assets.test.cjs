@@ -36,10 +36,16 @@ test('chat-next preview host mounts only its own static dialog template', () => 
 
 test('proposal replies render the old inline review queue inside the chat message', () => {
   const entry = read('web/js/editor/chat-next/entry.js');
+  const page = read('edit.html');
   const view = read('web/js/editor/chat-next/ui/proposal-review/proposal-response-view.js');
   assert.match(entry, /appendProposalMessage\(result,\s*elapsed\)/u);
-  assert.match(entry, /版キー：\$\{CHAT_RELEASE_KEY\}/u);
-  assert.match(entry, /result\.metrics\?\.apiCalls\s*>\s*0/u);
+  assert.match(entry, /releaseMarker\.textContent\s*=\s*CHAT_DISPLAY_VERSION/u);
+  assert.match(entry, /releaseMarker\.title\s*=\s*`AIチャットの版キー：\$\{CHAT_RELEASE_KEY\}`/u);
+  assert.match(entry, /CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY/u);
+  assert.match(read('web/js/editor/chat-next/diagnostics/build-info.js'), /CHAT_DISPLAY_VERSION\s*=\s*'KGE\.ver1\.0'/u);
+  assert.doesNotMatch(entry, /ai-message-version|body\.append\(release\)/u);
+  assert.match(page, /id="chat-release-marker"/u);
+  assert.ok(page.indexOf('id="chat-release-marker"') > page.indexOf('id="ai-assistant-panel"'), '版識別子はチャット欄の外に配置する');
   assert.match(view, /ai-proposal-queue ai-proposal-queue-compact/u);
   assert.match(view, /ai-proposal-list-item/u);
   assert.match(view, /proposal\.summary/u);

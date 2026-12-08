@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-missing-judgments-v2';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-approved-hold-codes-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -11,7 +11,7 @@ import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-contro
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
-import { CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261207-diagnostics-v2';
+import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
@@ -20,6 +20,11 @@ const keyInput = $('#ai-api-key');
 const modelSelect = $('#ai-model');
 const maxOutputTokensInput = $('#ai-max-output-tokens');
 const maxInputCharactersInput = $('#ai-max-input-characters');
+const releaseMarker = $('#chat-release-marker');
+if (releaseMarker) {
+  releaseMarker.textContent = CHAT_DISPLAY_VERSION;
+  releaseMarker.title = `AIチャットの版キー：${CHAT_RELEASE_KEY}`;
+}
 const settingsDialog = $('#ai-chat-settings-dialog');
 const currentModel = $('#ai-current-model');
 const fullGraphScope = $('#ai-full-graph-scope');
@@ -445,12 +450,6 @@ async function appendProposalMessage(result, elapsed = '') {
     duration.className = 'ai-message-time';
     duration.textContent = `(${elapsed})`;
     body.append(duration);
-  }
-  if (result.metrics?.apiCalls > 0) {
-    const release = document.createElement('small');
-    release.className = 'ai-message-version';
-    release.textContent = `版キー：${CHAT_RELEASE_KEY}`;
-    body.append(release);
   }
   messages.scrollTop = messages.scrollHeight;
   return article;
