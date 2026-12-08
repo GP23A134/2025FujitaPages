@@ -4,7 +4,7 @@ function sameIds(left, right) {
 }
 
 export function restoreConfirmedReorganizationScope({
-  editorContext, savedScope, savedStructure, targetTypes, referenceHierarchy
+  editorContext, savedScope, savedStructure, targetTypes, referenceHierarchy, reorganizationStyle
 }) {
   if (!editorContext || typeof editorContext.createSnapshot !== 'function') {
     throw new TypeError('再編対象を復元する編集コンテキストが必要です。');
@@ -12,7 +12,9 @@ export function restoreConfirmedReorganizationScope({
   const targetIds = Array.isArray(savedStructure?.targetIds) ? savedStructure.targetIds : [];
   if (!targetIds.length) return { status: 'stale', reason: 'missing_targets' };
 
-  const types = Array.isArray(targetTypes) ? targetTypes.filter((type) => ['top', 'middle', 'class'].includes(type)) : [];
+  const types = reorganizationStyle === 'rebuild_subclasses'
+    ? ['class']
+    : Array.isArray(targetTypes) ? targetTypes.filter((type) => ['top', 'middle', 'class'].includes(type)) : [];
   let expanded = null;
   if (Array.isArray(savedScope?.rootIds) && savedScope.rootIds.length && types.length) {
     expanded = editorContext.createSnapshot({
@@ -22,6 +24,10 @@ export function restoreConfirmedReorganizationScope({
       additionalReferenceIds: savedScope.referenceIds || [],
       referenceHierarchy: referenceHierarchy === true
     });
+  }
+
+  if (reorganizationStyle === 'rebuild_subclasses' && !expanded?.editableIds?.length) {
+    return { status: 'stale', reason: 'missing_descendant_targets' };
   }
 
   const differs = Boolean(expanded?.editableIds?.length && !sameIds(expanded.editableIds, targetIds));

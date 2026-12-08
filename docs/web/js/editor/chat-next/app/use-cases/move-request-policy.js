@@ -61,6 +61,26 @@ export function normalizeMoveRequestPlan(message, plan) {
   };
 }
 
+export function normalizeReorganizationTargetPlan(plan) {
+  if (plan?.reorganizationStyle !== 'rebuild_subclasses') return plan;
+  const moveOperationMap = new Map([
+    ['move_top_class', 'move_target_class'],
+    ['move_middle_class', 'move_target_class'],
+    ['move_target_class', 'move_target_class']
+  ]);
+  const operationFields = ['changeOperations', 'requestedOperations', 'effectiveOperations'];
+  const hasMove = operationFields.some((field) => Array.isArray(plan[field])
+    && plan[field].some((operation) => moveOperationMap.has(operation)));
+  if (!hasMove) return plan;
+  return {
+    ...plan,
+    targetTypes: ['class'],
+    ...Object.fromEntries(operationFields
+      .filter((field) => Array.isArray(plan[field]))
+      .map((field) => [field, [...new Set(plan[field].map((operation) => moveOperationMap.get(operation) || operation))]]))
+  };
+}
+
 export function resolveClassAdditionApproval(message) {
   const text = normalizeMessage(message);
   if (/(?:既存クラスだけ|追加しない|追加なし|許可しない|いいえ|不要)/u.test(text)) return 'declined';

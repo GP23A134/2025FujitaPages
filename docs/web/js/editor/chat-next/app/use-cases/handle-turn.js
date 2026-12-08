@@ -1,7 +1,7 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
-import { normalizeMoveRequestPlan } from './move-request-policy.js?v=20261208-move-request-policy-v1';
+import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261208-reorg-target-policy-v2';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -55,18 +55,6 @@ function applyPlanTargetTypes(uiSnapshot, plan) {
     scopeContext: scopeSnapshot?.context || uiSnapshot.scopeContext,
     scopeSnapshot,
     expandedScopeSnapshot
-  };
-}
-
-function normalizeReorganizationTargetPlan(plan) {
-  if (plan?.reorganizationStyle !== 'rebuild_subclasses') return plan;
-  const moveOperations = new Set(['move_top_class', 'move_middle_class', 'move_target_class']);
-  const requested = Array.isArray(plan.changeOperations) ? plan.changeOperations : [];
-  if (!requested.some((operation) => moveOperations.has(operation))) return plan;
-  return {
-    ...plan,
-    targetTypes: ['class'],
-    changeOperations: [...new Set(requested.map((operation) => moveOperations.has(operation) ? 'move_target_class' : operation))]
   };
 }
 

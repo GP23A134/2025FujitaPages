@@ -1,16 +1,16 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-target-scope-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-target-policy-v2';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-measurement-v1';
-import { getClassAdditionPermissionOperations, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-move-request-policy-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-ai-parent-repair-v1';
+import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-reorg-target-policy-v2';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
-import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-diagnostics-v5';
+import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261208-add-parent-failure-diagnostics-v1';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
@@ -839,14 +839,17 @@ async function start() {
       if (isStructureApproval) {
         const restored = restoreConfirmedReorganizationScope({
           editorContext, savedScope, savedStructure,
-          targetTypes: structureTargetTypes, referenceHierarchy
+          targetTypes: structureTargetTypes, referenceHierarchy,
+          reorganizationStyle: work.reorganizationStyle
         });
         if (restored.status !== 'restored') {
           return {
             status: 'stale', workId: conversationState.activeWorkId,
             message: restored.reason === 'fingerprint_changed'
               ? '構造案の確認後にクラス階層が変わったため、確認済みの対象範囲を使えません。最新の階層で再編を依頼してください。'
-              : '確認済み構造案の対象クラスを現在の階層から復元できませんでした。最新の選択範囲で再編を依頼してください。'
+              : restored.reason === 'missing_descendant_targets'
+                ? '選択範囲の配下に再編対象となる末端クラスがありません。対象クラスを確認してください。'
+                : '確認済み構造案の対象クラスを現在の階層から復元できませんでした。最新の選択範囲で再編を依頼してください。'
           };
         }
         scopeSnapshot = restored.scopeSnapshot;
@@ -911,7 +914,7 @@ async function start() {
         return { status: 'awaiting_user', pendingInteraction, workId: conversationState.activeWorkId, plan };
       }
       const expandedScopeSnapshot = scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null;
-      const executablePlan = {
+      const executablePlan = normalizeReorganizationTargetPlan({
         ...plan,
         structureMode: work.structureMode || plan.structureMode,
         reorganizationStyle: work.reorganizationStyle || plan.reorganizationStyle,
@@ -919,7 +922,7 @@ async function start() {
         requestedOperations: work.requestedOperations || [],
         effectiveOperations: work.effectiveOperations || [],
         blockedOperations: []
-      };
+      });
       await onProgress?.({ type: 'proposal_generation', plan: { ...executablePlan, structureMode: work.structureMode } });
       return runtimeReference.workCoordinator.continueWork({
         conversationId: conversationState.id,

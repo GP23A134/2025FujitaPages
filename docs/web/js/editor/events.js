@@ -921,7 +921,25 @@ window.classEditorAI = {
         candidateClasses.push(item); byId.set(id, item);
         if (operation.classType === 'middle') {
           const parentId = resolve(operation.parentId);
-          if (!availableReference(parentId)) throw new Error('選択中または共有許可済みのクラスだけを追加先に指定できます。');
+          if (!availableReference(parentId)) {
+            const parentOperation = operations.find((candidate) =>
+              candidate?.type === 'addClass' && candidate.temporaryId === operation.parentId);
+            const parentOperationInProposal = Boolean(parentOperation);
+            const parent = byId.get(parentId);
+            const error = new Error('選択中または共有許可済みのクラスだけを追加先に指定できます。');
+            error.diagnosticContext = Object.freeze({
+              failureKind: 'add_parent_not_allowed',
+              operationType: 'addClass',
+              destinationKind: parentOperationInProposal
+                ? 'new_in_same_proposal' : parent ? 'existing' : 'new_or_unresolved',
+              destinationClassType: ['top', 'middle', 'class'].includes(parent?.type)
+                ? parent.type
+                : ['top', 'middle'].includes(parentOperation?.classType) ? parentOperation.classType : 'unknown',
+              destinationAllowed: false,
+              parentOperationInProposal
+            });
+            throw error;
+          }
           const parent = byId.get(parentId);
           if (!parent || !['top', 'middle'].includes(parent.type)) throw new Error('新しい中間クラスには上位または中間クラスの親が必要です。');
           addRelationCandidate(id, parent.id);

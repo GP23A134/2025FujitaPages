@@ -20,14 +20,16 @@ const unsupportedTextSource = fs.readFileSync(path.join(__dirname, '../web/js/ed
 const { formatUnsupportedParts } = new Function(`${unsupportedTextSource}\nreturn { formatUnsupportedParts };`)();
 const moveRequestPolicySource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/use-cases/move-request-policy.js'), 'utf8')
   .replace(/^export function /gm, 'function ');
-const { normalizeMoveRequestPlan } = new Function(`${moveRequestPolicySource}\nreturn { normalizeMoveRequestPlan };`)();
+const { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } = new Function(
+  `${moveRequestPolicySource}\nreturn { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan };`
+)();
 const batchingSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/proposals/proposal-batching.js'), 'utf8')
   .replace(/^export const /gm, 'const ')
   .replace(/^export async function /gm, 'async function ')
   .replace(/^export function /gm, 'function ');
 const { TARGET_BATCH_SIZE } = new Function(`${batchingSource}\nreturn { TARGET_BATCH_SIZE };`)();
-const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', 'TARGET_BATCH_SIZE', 'normalizeMoveRequestPlan', `${source}\nreturn { createHandleTurn };`)(
-  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE, normalizeMoveRequestPlan
+const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', 'TARGET_BATCH_SIZE', 'normalizeMoveRequestPlan', 'normalizeReorganizationTargetPlan', `${source}\nreturn { createHandleTurn };`)(
+  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE, normalizeMoveRequestPlan, normalizeReorganizationTargetPlan
 );
 const plannerPrompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/planning/turn-plan-prompt.js'), 'utf8');
 const runtimeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/create-browser-runtime.js'), 'utf8');

@@ -4,7 +4,7 @@ import { validateProposalResponse, createProposalValidationFailure } from '../pr
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
-import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261207-paged-dependencies-v1';
+import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261208-ai-parent-repair-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261208-reorg-shared-additions-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
@@ -1634,14 +1634,71 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           metrics: totalMetrics
         };
       }
-      const proposalItems = combined.proposals;
-      const connected = connectAlternativeGroups(proposalItems, combined.alternativeGroups);
-      const combinedPreviews = createCombinedReorganizationPreviews(
+      let connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
+      let combinedPreviews = createCombinedReorganizationPreviews(
         connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
       );
-      const staged = combinedPreviews
+      const stageCombined = () => combinedPreviews
         ? { proposals: combinedPreviews, alternativeGroups: [] }
         : stageDesignProposals(connected.proposals, connected.alternativeGroups, editorContext.editor, work.id);
+      let staged;
+      try {
+        staged = stageCombined();
+      } catch (assemblyError) {
+        console.error('[AIチャット 再編案の組み立て失敗]', assemblyError);
+        const pauseWithSavedPages = async (reason) => {
+          await persistPageState('reorganization_proposal_repair_unresolved');
+          return {
+            status: 'interrupted',
+            message: `再編案の修復を完了できませんでした。ページ判定結果は保存されています。${reason}`,
+            targetReviews: combined.targetReviews,
+            checkpoint: work.checkpoint,
+            metrics: totalMetrics
+          };
+        };
+        const repairContext = assemblyError?.repairContext;
+        const targetIds = new Set(repairContext?.editableIds || []);
+        const affectedPages = pages.filter((page) => pageResultMap.has(page.id)
+          && page.targetIds.some((id) => targetIds.has(id)));
+        if (assemblyError?.diagnosticContext?.failureKind !== 'add_parent_not_allowed'
+          || !affectedPages.length || affectedPages.length > 2) {
+          return pauseWithSavedPages('既存の判定を失わず、保存済みチェックポイントから再開できます。');
+        }
+
+        await onProgress?.({ type: 'proposal_repair', plan });
+        const repairFeedback = '最終提案の検証で、新設中間クラスの親操作と移動案の許可範囲に不整合が見つかりました。確認済みの構造案、対象範囲、許可された既存候補は変更せず、このページの対象判定と操作だけを整合させてください。移動・現状維持・保留を対象ごとに返し、対象を省略しないでください。';
+        for (const page of affectedPages) {
+          const outcome = await runPage(page, repairFeedback);
+          if (outcome.terminal) return outcome.terminal;
+          if (outcome.failed || !outcome.result) {
+            console.error('[AIチャット 再編ページの修復失敗]', outcome.error);
+            return pauseWithSavedPages('関係するページの再判定に失敗しました。保存済み結果から再試行できます。');
+          }
+          page.status = 'completed';
+          page.result = outcome.result;
+          pageResultMap.set(page.id, outcome.result);
+          await persistPageState('reorganization_proposal_repair_page_completed');
+        }
+        pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
+        const repairedCoverage = verifyPageCoverage(orderedTargetIds, pageResults);
+        if (!repairedCoverage.valid) {
+          return pauseWithSavedPages(`再判定後の対象照合に失敗しました（欠落${repairedCoverage.missing.length}件、重複${repairedCoverage.duplicates.length}件、範囲外${repairedCoverage.outOfScope.length}件）。`);
+        }
+        combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
+        if (combined.structureAssessment?.needsRevision) {
+          return pauseWithSavedPages('再判定結果が構造案の見直しを求めたため、確認済みの構造案は変更せず停止しました。');
+        }
+        connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
+        combinedPreviews = createCombinedReorganizationPreviews(
+          connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
+        );
+        try {
+          staged = stageCombined();
+        } catch (repairError) {
+          console.error('[AIチャット 再編案の修復後も組み立て失敗]', repairError);
+          return pauseWithSavedPages('関係ページを一度だけ再判定しましたが、検証エラーが残りました。');
+        }
+      }
       const structureIds = staged.proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id);
       const structureGroups = staged.alternativeGroups
         .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))

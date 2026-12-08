@@ -35,6 +35,24 @@ function sanitizeToolSummary(summary) {
   return Object.freeze(safe);
 }
 
+function sanitizeFailureContext(context) {
+  if (!context || typeof context !== 'object' || Array.isArray(context)
+    || context.failureKind !== 'add_parent_not_allowed'
+    || context.operationType !== 'addClass'
+    || !['existing', 'new_in_same_proposal', 'new_or_unresolved'].includes(context.destinationKind)
+    || !['top', 'middle', 'class', 'unknown'].includes(context.destinationClassType)
+    || context.destinationAllowed !== false
+    || typeof context.parentOperationInProposal !== 'boolean') return null;
+  return Object.freeze({
+    failureKind: context.failureKind,
+    operationType: context.operationType,
+    destinationKind: context.destinationKind,
+    destinationClassType: context.destinationClassType,
+    destinationAllowed: false,
+    parentOperationInProposal: context.parentOperationInProposal
+  });
+}
+
 export function createErrorReporter({
   notice,
   messageElement,
@@ -61,6 +79,7 @@ export function createErrorReporter({
   function report(error, context = 'AIチャット') {
     if (error?.name === 'AbortError') return false;
     const message = getErrorMessage(error);
+    const failureContext = sanitizeFailureContext(error?.diagnosticContext);
     latestDiagnostic = Object.freeze({
       releaseKey,
       toolOrchestrationEnabled: getFeatureFlags()?.toolOrchestration === true,
@@ -69,6 +88,7 @@ export function createErrorReporter({
       route: SAFE_ROUTES[context] || 'other',
       failed: true,
       ...(latestToolSummary ? { toolSummary: latestToolSummary } : {}),
+      ...(failureContext ? { failureContext } : {}),
       occurredAt: new Date().toISOString()
     });
     consoleImpl.error(`[${context}] ${message}`, error);

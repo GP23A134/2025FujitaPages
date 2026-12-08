@@ -104,6 +104,51 @@ test('structure approval detects a changed target set and requires the structure
   assert.deepEqual([...result.scopeSnapshot.editableIds].sort(), ['class-1', 'class-2']);
 });
 
+test('restores legacy subclass-rebuild work from selected roots and recalculates leaf targets', () => {
+  const classes = [
+    { id: 'middle-1', type: 'middle', label: '旧分類' },
+    { id: 'class-1', type: 'class', label: '対象A' },
+    { id: 'class-2', type: 'class', label: '対象B' }
+  ];
+  const relations = [
+    { parent: 'middle-1', child: 'class-1' },
+    { parent: 'middle-1', child: 'class-2' }
+  ];
+  const editor = { getState: () => ({ classes, relations, counts: {} }), applyOperations() {} };
+  const context = createEditorContext(editor, () => ({}));
+  const current = context.createSnapshot({
+    message: '', selectedIds: ['middle-1'], targetTypes: ['class'], includeDescendantTargets: true
+  });
+  const result = restoreConfirmedReorganizationScope({
+    editorContext: context,
+    savedScope: { rootIds: ['middle-1'], editableIds: ['middle-1'], referenceIds: [], referenceHierarchy: false },
+    savedStructure: {
+      targetIds: ['middle-1'], targetTypes: ['middle'],
+      sourceFingerprint: current.fingerprint, sourceStateSignature: current.scope.stateSignature
+    },
+    targetTypes: ['middle'], referenceHierarchy: false, reorganizationStyle: 'rebuild_subclasses'
+  });
+
+  assert.equal(result.status, 'restored');
+  assert.equal(result.structureTargetsDiffer, true);
+  assert.deepEqual([...result.scopeSnapshot.editableIds].sort(), ['class-1', 'class-2']);
+  assert.deepEqual([...result.scopeSnapshot.scope.rootIds], ['middle-1']);
+});
+
+test('does not restore subclass-rebuild work when the selected root has no leaf targets', () => {
+  const classes = [{ id: 'middle-1', type: 'middle', label: '旧分類' }];
+  const editor = { getState: () => ({ classes, relations: [], counts: {} }), applyOperations() {} };
+  const context = createEditorContext(editor, () => ({}));
+  const result = restoreConfirmedReorganizationScope({
+    editorContext: context,
+    savedScope: { rootIds: ['middle-1'], editableIds: ['middle-1'], referenceIds: [], referenceHierarchy: false },
+    savedStructure: { targetIds: ['middle-1'], targetTypes: ['middle'] },
+    targetTypes: ['middle'], referenceHierarchy: false, reorganizationStyle: 'rebuild_subclasses'
+  });
+
+  assert.deepEqual(result, { status: 'stale', reason: 'missing_descendant_targets' });
+});
+
 test('structure approval refuses restoration after the hierarchy fingerprint changes', () => {
   const classes = [{ id: 'top-1', type: 'top', label: '災害' }, { id: 'class-1', type: 'class', label: '豪雨' }];
   const relations = [{ parent: 'top-1', child: 'class-1' }];
@@ -124,12 +169,13 @@ test('structure approval refuses restoration after the hierarchy fingerprint cha
 test('pending structure approval is wired through the saved-scope restoration helper', () => {
   const entry = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
   assert.match(entry, /restoreConfirmedReorganizationScope\(\{\s*editorContext, savedScope, savedStructure/u);
+  assert.match(entry, /reorganizationStyle: work\.reorganizationStyle/u);
   assert.match(entry, /restoredScopeDiffersFromConfirmedStructure\s*=\s*restored\.structureTargetsDiffer/u);
   assert.match(entry, /message: restoredScopeDiffersFromConfirmedStructure \? work\.objective : message/u);
   assert.match(entry, /revisionCount >= 2/u);
   assert.match(entry, /previousTargetCount: savedStructure\?\.targetIds\?\.length/u);
   const page = fs.readFileSync(path.join(__dirname, '../edit.html'), 'utf8');
-  assert.match(page, /entry\.js\?v=20261208-reorg-fingerprint-v1/u);
+  assert.match(page, /entry\.js\?v=20261208-reorg-target-policy-v2/u);
   const capabilities = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
   assert.match(capabilities, /構造案の確認待ちではありません/u);
   assert.match(capabilities, /scopeRestorationNotice\.previousTargetCount/u);

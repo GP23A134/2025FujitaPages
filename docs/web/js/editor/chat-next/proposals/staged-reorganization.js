@@ -88,6 +88,21 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
           candidate = editor.applyOperations(structureOperations, item.baseFingerprint,
             item.editableIds, item.availableIds, item.operationPolicy);
         } catch (error) {
+          if (error?.diagnosticContext?.failureKind === 'add_parent_not_allowed') {
+            const failedAddition = structureOperations.find((operation, index) =>
+              operation.type === 'addClass' && operation.classType === 'middle'
+              && !item.availableIds.includes(operation.parentId)
+              && !structureOperations.slice(0, index).some((prior) =>
+                prior.type === 'addClass' && prior.temporaryId === operation.parentId));
+            if (failedAddition) error.repairContext = Object.freeze({
+              proposalId: item.proposal.id,
+              temporaryId: failedAddition.temporaryId,
+              classLabel: failedAddition.label,
+              parentId: failedAddition.parentId,
+              availableIds: [...item.availableIds],
+              editableIds: [...(item.editableIds || [])]
+            });
+          }
           if (structureOperations.some((operation) => operation.type === 'deleteClass')) {
             throw new Error(`削除を移動より先に適用できることを確認できませんでした。削除案を分けるか、子孫を含む許可範囲を見直してください。${error?.message ? ` ${error.message}` : ''}`);
           }
