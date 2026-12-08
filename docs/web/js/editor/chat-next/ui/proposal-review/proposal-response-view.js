@@ -82,11 +82,35 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       const details = document.createElement('details');
       details.className = 'ai-target-review-details';
       const summary = document.createElement('summary');
-      const unprocessedCount = result.targetReviews.filter((review) => review.disposition === 'unprocessed').length;
-      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動・現状維持・保留${unprocessedCount ? `・未処理${unprocessedCount}件` : ''}）`;
+      const dispositionCounts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
+      const holdReasonCounts = new Map();
+      for (const review of result.targetReviews) {
+        if (Object.hasOwn(dispositionCounts, review.disposition)) dispositionCounts[review.disposition] += 1;
+        if (review.disposition === 'hold') {
+          const reason = String(review.reason || '理由なし').trim() || '理由なし';
+          holdReasonCounts.set(reason, (holdReasonCounts.get(reason) || 0) + 1);
+        }
+      }
+      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動${dispositionCounts.move}・現状維持${dispositionCounts.unchanged}・保留${dispositionCounts.hold}${dispositionCounts.unprocessed ? `・未処理${dispositionCounts.unprocessed}` : ''}）`;
       const list = document.createElement('ul');
       list.className = 'ai-target-review-list';
       const labels = { move: '移動', unchanged: '現状維持', hold: '保留', unprocessed: '未処理' };
+      if (holdReasonCounts.size) {
+        const reasonHeading = document.createElement('p');
+        reasonHeading.textContent = '保留理由の内訳';
+        const reasonList = document.createElement('ul');
+        reasonList.className = 'ai-target-review-reason-list';
+        [...holdReasonCounts.entries()]
+          .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0], 'ja'))
+          .forEach(([reason, count]) => {
+            const item = document.createElement('li');
+            item.textContent = `${count}件：${reason}`;
+            reasonList.append(item);
+          });
+        details.append(summary, reasonHeading, reasonList, list);
+      } else {
+        details.append(summary, list);
+      }
       for (const review of result.targetReviews) {
         const row = document.createElement('li');
         const destination = review.disposition === 'move' && review.destinationLabel
@@ -94,7 +118,6 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
         row.textContent = `${review.targetLabel || '名称不明'}：${labels[review.disposition] || '未判定'}${destination}${review.reason ? ` — ${review.reason}` : ''}`;
         list.append(row);
       }
-      details.append(summary, list);
       host.append(details);
     }
     if (!result.proposals?.length) return;
