@@ -30,6 +30,7 @@ export async function runScopedAgentLoop({
   maxRequestBytes,
   allowTools = true,
   onRequest,
+  onRequestTiming,
   onRequestUsage,
   signal,
   onProgress
@@ -47,17 +48,34 @@ export async function runScopedAgentLoop({
   let forceFinal = !allowTools;
   const seenCalls = new Set();
   const seenDataIds = new Set();
+  let requestIndex = 0;
 
   while (true) {
     if (signal?.aborted) throw signal.reason || Object.assign(new Error('処理が中断されました。'), { name: 'AbortError' });
     const toolsAvailable = !forceFinal;
     const boundedInput = requestInput;
-    const response = await client.request({
-      apiKey, model, input: boundedInput,
-      ...(toolsAvailable ? { tools } : {}),
-      ...(textFormat ? { textFormat } : {}),
-      maxOutputTokens, maxRequestBytes, onRequest, onRequestUsage, signal
-    });
+    const requestStartedAt = globalThis.performance?.now?.() ?? Date.now();
+    const requestHeapBeforeBytes = globalThis.performance?.memory?.usedJSHeapSize;
+    let response;
+    try {
+      response = await client.request({
+        apiKey, model, input: boundedInput,
+        ...(toolsAvailable ? { tools } : {}),
+        ...(textFormat ? { textFormat } : {}),
+        maxOutputTokens, maxRequestBytes, onRequest, onRequestUsage, signal
+      });
+    } finally {
+      const requestEndedAt = globalThis.performance?.now?.() ?? Date.now();
+      const requestHeapAfterBytes = globalThis.performance?.memory?.usedJSHeapSize;
+      onRequestTiming?.({
+        requestIndex: ++requestIndex,
+        elapsedMs: requestEndedAt - requestStartedAt,
+        heapBeforeBytes: Number.isFinite(requestHeapBeforeBytes) ? requestHeapBeforeBytes : null,
+        heapAfterBytes: Number.isFinite(requestHeapAfterBytes) ? requestHeapAfterBytes : null,
+        heapDeltaBytes: Number.isFinite(requestHeapBeforeBytes) && Number.isFinite(requestHeapAfterBytes)
+          ? requestHeapAfterBytes - requestHeapBeforeBytes : null
+      });
+    }
     const calls = functionCalls(response);
     if (!calls.length) return { response, toolRounds, input: requestInput };
     if (!toolsAvailable) {

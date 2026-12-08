@@ -1,3 +1,5 @@
+import { reportReorganizationMeasurement, startReorganizationMeasurement } from './reorganization-performance-metrics.js?v=20261209-reorganization-performance-v1';
+
 export function createReorganizationPageRunner({
   editorContext,
   fullSnapshot,
@@ -34,6 +36,8 @@ export function createReorganizationPageRunner({
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
     }
     await onProgress?.({ type: 'reorganization_page' });
+    const pageMeasurement = startReorganizationMeasurement();
+    const pageNumber = Math.max(1, getPages().findIndex((item) => item.id === page.id) + 1);
     try {
       const pagePlan = structurePlan.additions.length
         ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, 'add_middle_class'])] }
@@ -43,6 +47,7 @@ export function createReorganizationPageRunner({
         workContext: {
           ...workContext,
           reorganizationStructurePlan: structurePlan,
+          reorganizationPageNumber: pageNumber,
           ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
           scopeSnapshot: pageSnapshot,
           expandedScopeSnapshot: referenceHierarchy ? pageSnapshot : null
@@ -58,8 +63,26 @@ export function createReorganizationPageRunner({
       }
       if (result.status !== 'proposal_review' && result.status !== 'completed') return { terminal: result };
       result.pageSummary = summarizePage(result, classes);
+      const aiRequestElapsedMs = Number(result.metrics?.requestElapsedMs) || 0;
+      reportReorganizationMeasurement('page_processing', pageMeasurement, {
+        pageNumber,
+        targetCount: page.targetIds.length,
+        apiCalls: Number(result.metrics?.apiCalls) || 0,
+        aiRequestElapsedMs: Math.round(aiRequestElapsedMs),
+        nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
+          - pageMeasurement.startedAt - aiRequestElapsedMs))
+      });
       return { result };
     } catch (error) {
+      const aiRequestElapsedMs = Number(error?.proposalMetrics?.requestElapsedMs) || 0;
+      reportReorganizationMeasurement('page_processing_failed', pageMeasurement, {
+        pageNumber,
+        targetCount: page.targetIds.length,
+        apiCalls: Number(error?.proposalMetrics?.apiCalls) || 0,
+        aiRequestElapsedMs: Math.round(aiRequestElapsedMs),
+        nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
+          - pageMeasurement.startedAt - aiRequestElapsedMs))
+      });
       addMetrics(error?.proposalMetrics);
       if (error?.code === 'stale_scope') return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: error.message } };
       if (error?.code === 'request_too_large' && page.targetIds.length > 1) {

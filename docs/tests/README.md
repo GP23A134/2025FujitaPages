@@ -23,3 +23,7 @@ node --test tests/*.test.cjs
 `chat-next-reorganization-page-runner.test.cjs` は、ページ単位処理が承認済み構造案・対象スナップショット・既存の進捗イベントを保って実行されることを確認します。
 
 `chat-next-loop-runner.test.cjs` は、LoopRunner がプロファイルに登録されていない道具を実行せず、定義した上限を超える呼び出しを止めることを確認します。
+
+`bench-chat-next-reorganization-memory.cjs` は、実AI通信なしで合成対象を使い、本番のチェックポイント組み立て・リポジトリー保存関数、ページ結果の結合・提案ステージング、応答DOM生成を計測します。提案ステージングでは `events.js` の `applyOperations` メソッドを読み込んで実行し、指紋計算・配列複製・同名検索も計時します。Node.js上の合成データによる計測であり、実ブラウザーのDOMレイアウトや実行環境のメモリ上限は再現しません。実行例: `node --expose-gc tests/bench-chat-next-reorganization-memory.cjs 1773`。
+
+実ブラウザーの再編では、コンソールの `[AIチャット 再編性能計測]` に `ai_request`、`page_processing`、`page_checkpoint_save`、`post_batch_assembly`、`proposal_render_after_frame` の区間別計測を出します。記録対象は件数・時間・ヒープ値のみで、`performance.memory` 非対応時はヒープ値を `null` にします。描画値は2フレーム後のヒープであり、同期描画中の瞬間ピークではありません。

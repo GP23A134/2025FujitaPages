@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-step4b-structure-progress-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-reorganization-performance-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-reorg-target-policy-v2';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
@@ -15,6 +15,7 @@ import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/fe
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-fingerprint-v1';
+import { reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-reorganization-performance-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
 const status = $('#ai-status');
@@ -463,7 +464,21 @@ async function appendProposalMessage(result, elapsed = '') {
     if (result.conversationReply) {
       await appendParagraphsSequentially(body, result.conversationReply);
     }
+    const isPagedReorganization = Boolean(result?.checkpoint?.pagedReorganization);
+    const renderMeasurement = isPagedReorganization ? startReorganizationMeasurement() : null;
     await proposalResponseView.render(result, body, appendParagraphsSequentially);
+    if (renderMeasurement) {
+      const nextFrame = () => new Promise((resolve) => {
+        if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(() => resolve());
+        else globalThis.setTimeout(resolve, 0);
+      });
+      await nextFrame();
+      await nextFrame();
+      reportReorganizationMeasurement('proposal_render_after_frame', renderMeasurement, {
+        targetCount: result.targetReviews?.length || 0,
+        proposalCount: result.proposals?.length || 0
+      });
+    }
   } catch (error) {
     article.remove();
     throw error;
