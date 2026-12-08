@@ -30,6 +30,8 @@ test('shrinks structure request content while preserving complete editable count
   assert.equal(payload.summary.editableCount, 1059);
   assert.deepEqual(payload.eligibleDestinations.map((item) => item.id), destinations.map((item) => item.id));
   assert.ok(payload.eligibleDestinations.every((item) => item.label.length <= REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].destinationLabelLength));
+  assert.match(selected.input[0].content, /上位・下位関係がある場合/u);
+  assert.match(selected.input[0].content, /階層を平坦化しない/u);
 });
 
 test('returns no structure input when even the smallest profile exceeds the request limit', () => {
