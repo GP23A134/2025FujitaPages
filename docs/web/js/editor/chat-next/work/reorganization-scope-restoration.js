@@ -36,7 +36,13 @@ export function restoreConfirmedReorganizationScope({
     || !sameIds(snapshot.editableIds, expectedIds)) {
     return { status: 'stale', reason: 'target_ids_unrestorable' };
   }
-  if (savedStructure.sourceFingerprint && snapshot.fingerprint !== savedStructure.sourceFingerprint) {
+  const expectedStateSignature = savedStructure.sourceStateSignature || savedScope?.stateSignature || '';
+  if (expectedStateSignature && snapshot.scope.stateSignature !== expectedStateSignature) {
+    return { status: 'stale', reason: 'fingerprint_changed' };
+  }
+  if (!expectedStateSignature && savedStructure.sourceFingerprint
+    && savedStructure.sourceFingerprint.length < 500000
+    && snapshot.fingerprint !== savedStructure.sourceFingerprint) {
     return { status: 'stale', reason: 'fingerprint_changed' };
   }
 

@@ -119,6 +119,7 @@ function normalizePagedReorganization(value) {
     version: safeText(value.version, 80),
     scopeSignature: safeText(value.scopeSignature, 500000),
     sourceFingerprint: safeText(value.sourceFingerprint, 500000),
+    sourceStateSignature: safeText(value.sourceStateSignature, 64),
     pageSize: Number.isSafeInteger(value.pageSize) ? Math.max(1, Math.min(value.pageSize, 1000)) : 100,
     revisionCount: Number.isSafeInteger(value.revisionCount) ? Math.max(0, Math.min(value.revisionCount, 2)) : 0,
     structureApproval: value.structureApproval === 'approved' ? 'approved' : 'pending',
@@ -126,6 +127,7 @@ function normalizePagedReorganization(value) {
       version: safeText(value.structurePlan.version, 80),
       structureSignature: safeText(value.structurePlan.structureSignature, 500000),
       sourceFingerprint: safeText(value.structurePlan.sourceFingerprint, 500000),
+      sourceStateSignature: safeText(value.structurePlan.sourceStateSignature, 64),
       targetIds: safeIds(value.structurePlan.targetIds),
       targetTypes: Array.isArray(value.structurePlan.targetTypes)
         ? [...new Set(value.structurePlan.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
@@ -248,6 +250,7 @@ function normalizeWork(record) {
         revisionReason: safeText(record.checkpoint.structurePlan.revisionReason, 2000),
         affectedTargetIds: safeIds(record.checkpoint.structurePlan.affectedTargetIds),
         sourceFingerprint: safeText(record.checkpoint.structurePlan.sourceFingerprint, 500000),
+        sourceStateSignature: safeText(record.checkpoint.structurePlan.sourceStateSignature, 64),
         targetIds: safeIds(record.checkpoint.structurePlan.targetIds),
         referenceIds: safeIds(record.checkpoint.structurePlan.referenceIds),
         allowedOperations: Array.isArray(record.checkpoint.structurePlan.allowedOperations)

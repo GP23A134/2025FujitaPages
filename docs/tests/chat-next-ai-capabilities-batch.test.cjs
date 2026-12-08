@@ -362,16 +362,20 @@ test('continues through every target even when the first 200 have a high hold ra
   const fingerprint = JSON.stringify({ classes, relations });
   const opaqueIdByLocalId = new Map(classes.map((item, index) => [item.id, `C${index + 1}`]));
   const localIdByOpaqueId = new Map([...opaqueIdByLocalId].map(([local, opaque]) => [opaque, local]));
-  const snapshot = (ids) => ({
+  const snapshot = (ids) => {
+    const referenceIds = classes.map((item) => item.id).filter((id) => !ids.includes(id));
+    return ({
     editableIds: ids,
-    referenceIds: classes.map((item) => item.id).filter((id) => !ids.includes(id)),
+    referenceIds,
     targetTypes: ['class'], opaqueIdByLocalId, localIdByOpaqueId, fingerprint, dataVersion: 'v1',
+    scope: { rootIds: ['top-1'], editableIds: ids, referenceIds, referenceHierarchy: true, dataVersion: 'v1', stateSignature: '201-test-state' },
     context: { referenceHierarchy: true, classes: classes.map((item) => ({
       id: opaqueIdByLocalId.get(item.id), type: item.type, label: item.label,
       access: ids.includes(item.id) ? 'editable' : 'reference_only',
       ...(item.parentId ? { parentId: opaqueIdByLocalId.get(item.parentId) } : {})
     })) }
-  });
+    });
+  };
   let structureCalls = 0;
   let pageCalls = 0;
   let emittedOneMove = false;
@@ -421,7 +425,7 @@ test('continues through every target even when the first 200 have a high hold ra
   });
   const plan = { effectiveOperations: ['move_target_class'], structureMode: 'design',
     reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} };
-  const workContext = { scopeSnapshot: snapshot(targets), scope: { editableIds: targets, dataVersion: 'v1' } };
+  const workContext = { scopeSnapshot: snapshot(targets), scope: snapshot(targets).scope };
   const checkpoints = [];
   const structureApproval = await capabilities.buildProposal({
     work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope },
@@ -431,9 +435,16 @@ test('continues through every target even when the first 200 have a high hold ra
   assert.equal(structureApproval.status, 'awaiting_user');
   assert.equal(structureApproval.pendingInteraction?.id, 'reorganization-structure-approval');
   assert.equal(structureCalls, 1, '事前確認なしで構造案を作成する');
+  const savedCheckpoint = JSON.parse(JSON.stringify(checkpoints.at(-1)));
+  savedCheckpoint.pagedReorganization.sourceFingerprint = 'legacy-fingerprint-truncated-by-storage';
+  savedCheckpoint.pagedReorganization.scopeSignature = 'legacy-scope-signature-truncated-by-storage';
+  delete savedCheckpoint.pagedReorganization.sourceStateSignature;
+  savedCheckpoint.pagedReorganization.structurePlan.sourceFingerprint = 'legacy-fingerprint-truncated-by-storage';
+  savedCheckpoint.pagedReorganization.structurePlan.structureSignature = 'legacy-structure-signature-truncated-by-storage';
+  delete savedCheckpoint.pagedReorganization.structurePlan.sourceStateSignature;
   const confirmed = await capabilities.buildProposal({
     work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
-      checkpoint: { ...(structureApproval.checkpoint || {}), ...checkpoints.at(-1) }, pendingInteraction: structureApproval.pendingInteraction },
+      checkpoint: { ...(structureApproval.checkpoint || {}), ...savedCheckpoint }, pendingInteraction: structureApproval.pendingInteraction },
     plan, message: 'この構造案で続ける', workContext,
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });

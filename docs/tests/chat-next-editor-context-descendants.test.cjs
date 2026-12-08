@@ -67,8 +67,11 @@ test('structure approval restores the saved descendant targets instead of the se
   });
   const result = restoreConfirmedReorganizationScope({
     editorContext: context,
-    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false },
-    savedStructure: { targetIds: ['class-1', 'class-2', 'class-3'], targetTypes: ['class'], sourceFingerprint: original.fingerprint },
+    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false, stateSignature: original.scope.stateSignature },
+    savedStructure: {
+      targetIds: ['class-1', 'class-2', 'class-3'], targetTypes: ['class'],
+      sourceFingerprint: 'legacy-fingerprint-truncated-by-storage', sourceStateSignature: original.scope.stateSignature
+    },
     targetTypes: ['class'], referenceHierarchy: false
   });
 
@@ -126,7 +129,7 @@ test('pending structure approval is wired through the saved-scope restoration he
   assert.match(entry, /revisionCount >= 2/u);
   assert.match(entry, /previousTargetCount: savedStructure\?\.targetIds\?\.length/u);
   const page = fs.readFileSync(path.join(__dirname, '../edit.html'), 'utf8');
-  assert.match(page, /entry\.js\?v=20261208-reorg-target-resume-v1/u);
+  assert.match(page, /entry\.js\?v=20261208-reorg-fingerprint-v1/u);
   const capabilities = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
   assert.match(capabilities, /構造案の確認待ちではありません/u);
   assert.match(capabilities, /scopeRestorationNotice\.previousTargetCount/u);

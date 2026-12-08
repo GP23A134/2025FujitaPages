@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-target-resume-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261208-reorg-fingerprint-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-target-resume-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-fingerprint-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -13,7 +13,7 @@ import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261207-
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
-import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-scope-restoration-v1';
+import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-fingerprint-v1';
 const $ = (selector) => document.querySelector(selector);
 const messages = $('#ai-chat-messages');
 const status = $('#ai-status');

@@ -104,8 +104,8 @@ test('work repository restores paged reorganization results and iteration checkp
       remainingIds: ['target-2', 'target-3'], sourceFingerprint: 'before-apply-fingerprint'
     }, pagedReorganization: {
       version: 'paged-reorganization-v1', scopeSignature: 'scope-signature',
-      sourceFingerprint: 'fingerprint', pageSize: 40, revisionCount: 1,
-      structurePlan: { version: 'fixed-reorganization-structure-v8', targetIds: ['target-1'], targetTypes: ['class', 'invalid'] },
+      sourceFingerprint: 'fingerprint', sourceStateSignature: '42-abc', pageSize: 40, revisionCount: 1,
+      structurePlan: { version: 'fixed-reorganization-structure-v8', targetIds: ['target-1'], targetTypes: ['class', 'invalid'], sourceStateSignature: '42-abc' },
       pages: [{ id: 'page-1', targetIds: ['target-1'], status: 'completed', result: {
         status: 'proposal_review', message: 'ページ結果',
         targetReviews: [{ targetId: 'target-1', disposition: 'move', destinationId: 'middle-1' }],
@@ -121,11 +121,13 @@ test('work repository restores paged reorganization results and iteration checkp
   assert.equal(restored.checkpoint.pagedReorganization.version, 'paged-reorganization-v1');
   assert.equal(restored.checkpoint.pagedReorganization.scopeSignature, 'scope-signature');
   assert.equal(restored.checkpoint.pagedReorganization.sourceFingerprint, 'fingerprint');
+  assert.equal(restored.checkpoint.pagedReorganization.sourceStateSignature, '42-abc');
   assert.equal(restored.checkpoint.pagedReorganization.revisionCount, 1);
   assert.equal(restored.checkpoint.scopeRestorationRevisionCount, 1);
   assert.deepEqual(restored.checkpoint.scopeRestorationNotice, { previousTargetCount: 1, currentTargetCount: 3 });
   assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.targetIds, ['target-1']);
   assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.targetTypes, ['class']);
+  assert.equal(restored.checkpoint.pagedReorganization.structurePlan.sourceStateSignature, '42-abc');
   assert.deepEqual(restored.checkpoint.partialReorganization.remainingIds, ['target-2', 'target-3']);
   assert.equal(restored.checkpoint.partialReorganization.sourceFingerprint, 'before-apply-fingerprint');
   assert.deepEqual(restored.checkpoint.pagedReorganization.pages[0].result.targetReviews.map((item) => item.targetId), ['target-1']);
