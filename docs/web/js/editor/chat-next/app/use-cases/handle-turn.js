@@ -58,6 +58,18 @@ function applyPlanTargetTypes(uiSnapshot, plan) {
   };
 }
 
+function normalizeReorganizationTargetPlan(plan) {
+  if (plan?.reorganizationStyle !== 'rebuild_subclasses') return plan;
+  const moveOperations = new Set(['move_top_class', 'move_middle_class', 'move_target_class']);
+  const requested = Array.isArray(plan.changeOperations) ? plan.changeOperations : [];
+  if (!requested.some((operation) => moveOperations.has(operation))) return plan;
+  return {
+    ...plan,
+    targetTypes: ['class'],
+    changeOperations: [...new Set(requested.map((operation) => moveOperations.has(operation) ? 'move_target_class' : operation))]
+  };
+}
+
 function createToolSelectedPlan(message, selection) {
   if (!selection || !['existing', 'design'].includes(selection.structureMode)) return null;
   const operations = Array.isArray(selection.changeOperations) ? selection.changeOperations : [];
@@ -225,7 +237,7 @@ export function createHandleTurn({
     const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
     const moveOperations = new Set(Object.values(selectedMoveOperationByType));
     const movePolicyPlan = normalizeMoveRequestPlan(message, mixedRoutedPlan);
-    mixedRoutedPlan = movePolicyPlan;
+    mixedRoutedPlan = normalizeReorganizationTargetPlan(movePolicyPlan);
     const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
       && mixedRoutedPlan.targetTypes.length > 0
       && mixedRoutedPlan.targetTypes.length <= 3
@@ -253,7 +265,16 @@ export function createHandleTurn({
         const expandedSnapshot = await expandReorganizationScope({
           uiSnapshot, targetTypes, plan: targetTypesPlan, message
         });
-        if (expandedSnapshot?.scopeSnapshot?.editableIds?.length) uiSnapshot = expandedSnapshot;
+        if (expandedSnapshot?.scopeSnapshot) uiSnapshot = expandedSnapshot;
+        if (targetTypesPlan.structureMode === 'design'
+          && targetTypesPlan.reorganizationStyle === 'rebuild_subclasses'
+          && !expandedSnapshot?.scopeSnapshot?.editableIds?.length) {
+          return {
+            status: 'needs_clarification',
+            questions: ['選択範囲の配下に再編対象となる末端クラスがありません。対象クラスを確認してください。'],
+            plan: targetTypesPlan
+          };
+        }
       }
       const originalEditableCount = uiSnapshot?.scopeSnapshot?.editableIds?.length || 0;
       uiSnapshot = applyPlanTargetTypes(uiSnapshot, targetTypesPlan);

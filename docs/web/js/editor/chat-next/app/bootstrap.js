@@ -1,5 +1,5 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261208-maintainable-move-policy-v1';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261207-selected-class-identity-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261208-reorg-target-scope-v1';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261208-reorg-target-scope-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 function hasHandler(value, method) {

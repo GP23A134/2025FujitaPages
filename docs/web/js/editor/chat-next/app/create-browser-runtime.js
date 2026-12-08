@@ -6,7 +6,7 @@ import { createWorkRepository } from '../persistence/ai-state/work-repository.js
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261208-preserve-reorg-checkpoint-v1';
-import { createChatApplication } from './bootstrap.js?v=20261208-maintainable-move-policy-v1';
+import { createChatApplication } from './bootstrap.js?v=20261208-reorg-target-scope-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({

@@ -18,13 +18,16 @@ const { DEFAULT_CHAT_FEATURE_FLAGS, CHAT_RUNTIME_FEATURE_FLAGS, resolveChatFeatu
 const unsupportedTextSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/conversation/unsupported-part-text.js'), 'utf8')
   .replace(/^export function /gm, 'function ');
 const { formatUnsupportedParts } = new Function(`${unsupportedTextSource}\nreturn { formatUnsupportedParts };`)();
+const moveRequestPolicySource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/use-cases/move-request-policy.js'), 'utf8')
+  .replace(/^export function /gm, 'function ');
+const { normalizeMoveRequestPlan } = new Function(`${moveRequestPolicySource}\nreturn { normalizeMoveRequestPlan };`)();
 const batchingSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/proposals/proposal-batching.js'), 'utf8')
   .replace(/^export const /gm, 'const ')
   .replace(/^export async function /gm, 'async function ')
   .replace(/^export function /gm, 'function ');
 const { TARGET_BATCH_SIZE } = new Function(`${batchingSource}\nreturn { TARGET_BATCH_SIZE };`)();
-const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', 'TARGET_BATCH_SIZE', `${source}\nreturn { createHandleTurn };`)(
-  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE
+const { createHandleTurn } = new Function('validateTurnPlan', 'DEFAULT_CHAT_FEATURE_FLAGS', 'formatUnsupportedParts', 'TARGET_BATCH_SIZE', 'normalizeMoveRequestPlan', `${source}\nreturn { createHandleTurn };`)(
+  validateTurnPlan, DEFAULT_CHAT_FEATURE_FLAGS, formatUnsupportedParts, TARGET_BATCH_SIZE, normalizeMoveRequestPlan
 );
 const plannerPrompt = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/prompts/planning/turn-plan-prompt.js'), 'utf8');
 const runtimeSource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/create-browser-runtime.js'), 'utf8');
@@ -150,6 +153,8 @@ test('orchestrator exceptions fall back to the legacy planner and responder', as
 
 test('reorganization planning enables middle class additions when classification needs them', () => {
   assert.match(plannerPrompt, /add_middle_classも許可対象に含めます/u);
+  assert.match(plannerPrompt, /rebuild_subclassesでは選択された上位・中間クラスを範囲の根として扱い/u);
+  assert.match(plannerPrompt, /targetTypesはclass、移動操作はmove_target_class/u);
   assert.match(plannerPrompt, /改名・削除は明示的な依頼がある場合だけ/u);
   assert.match(plannerPrompt, /「今の分類先の中で移して」「既存の枠のまま組み換えて」はexisting/u);
   assert.match(plannerPrompt, /「分類のまとまりを作り直して」「複数の分類をまとめて再設計して」はdesign/u);
@@ -235,7 +240,7 @@ test('reorganization infers editable subclass targets from the selected parent b
     planTurn: async () => { throw new Error('tool-selected plan should be used'); },
     getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
     expandReorganizationScope: async ({ uiSnapshot, targetTypes }) => {
-      assert.deepEqual(targetTypes, ['middle', 'class']);
+      assert.deepEqual(targetTypes, ['class']);
       assert.deepEqual(uiSnapshot.scopeSnapshot.selectedIds, ['top-1']);
       return { ...uiSnapshot, selectedIds: branchScope.selectedIds, scopeSnapshot: branchScope, scopeContext: branchScope.context };
     },
@@ -253,8 +258,84 @@ test('reorganization infers editable subclass targets from the selected parent b
     uiSnapshot: { selectedIds: ['top-1'], scopeSnapshot: rootScope, scopeContext: rootScope.context }
   });
   assert.equal(result.status, 'proposal_review');
-  assert.deepEqual(received.workContext.scope.editableIds, ['middle-1', 'target-1']);
+  assert.deepEqual(received.workContext.scope.editableIds, ['target-1']);
   assert.equal(received.plan.structureMode, 'design');
+  assert.deepEqual(received.plan.targetTypes, ['class']);
+  assert.deepEqual(received.plan.requestedOperations, ['move_target_class']);
+});
+
+test('subclass rebuild uses descendant leaf classes as move targets and keeps selected middle classes as context', async () => {
+  const plan = {
+    ...mutationPlan(['move_middle_class', 'add_middle_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['middle']
+  };
+  const rootScope = {
+    editableIds: ['middle-1'], selectedIds: ['middle-1'], targetTypes: ['middle'],
+    context: { classes: [{ id: 'C1', type: 'middle', label: '旧分類', access: 'editable' }] }
+  };
+  const branchScope = {
+    editableIds: ['leaf-1', 'leaf-2'], selectedIds: ['middle-1', 'leaf-1', 'leaf-2'],
+    targetTypes: ['class'],
+    opaqueIdByLocalId: new Map([['middle-1', 'C1'], ['leaf-1', 'C2'], ['leaf-2', 'C3']]),
+    localIdByOpaqueId: new Map([['C1', 'middle-1'], ['C2', 'leaf-1'], ['C3', 'leaf-2']]),
+    context: { classes: [
+      { id: 'C1', type: 'middle', label: '旧分類', access: 'reference_only' },
+      { id: 'C2', type: 'class', label: '対象A', parentId: 'C1', access: 'editable' },
+      { id: 'C3', type: 'class', label: '対象B', parentId: 'C1', access: 'editable' }
+    ] }
+  };
+  let received;
+  const handle = createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-reorg-targets', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    expandReorganizationScope: async ({ uiSnapshot, targetTypes }) => {
+      assert.deepEqual(targetTypes, ['class']);
+      assert.deepEqual(uiSnapshot.scopeSnapshot.selectedIds, ['middle-1']);
+      return { ...uiSnapshot, selectedIds: branchScope.selectedIds, scopeSnapshot: branchScope, scopeContext: branchScope.context };
+    },
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async ({ uiSnapshot }) => ({ scope: uiSnapshot.scopeSnapshot, scopeSnapshot: uiSnapshot.scopeSnapshot }),
+    workCoordinator: {
+      startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
+      awaitUser: async () => { throw new Error('the expanded leaf-class scope is actionable'); }
+    }
+  });
+
+  const result = await handle({
+    conversationId: 'conversation-reorg-targets', message: '選択した中間クラスの配下を再編して',
+    uiSnapshot: { selectedIds: ['middle-1'], scopeSnapshot: rootScope, scopeContext: rootScope.context }
+  });
+  assert.equal(result.status, 'proposal_review');
+  assert.deepEqual(received.workContext.scope.editableIds, ['leaf-1', 'leaf-2']);
+  assert.deepEqual(received.plan.targetTypes, ['class']);
+  assert.deepEqual(received.plan.requestedOperations, ['move_target_class', 'add_middle_class']);
+});
+
+test('subclass rebuild asks for a valid scope when the selected parent has no descendant leaf classes', async () => {
+  const plan = {
+    ...mutationPlan(['move_middle_class', 'add_middle_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['middle']
+  };
+  let started = false;
+  const handle = createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-empty-reorg', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    expandReorganizationScope: async ({ targetTypes }) => ({
+      scopeSnapshot: { editableIds: [], selectedIds: ['middle-1'], targetTypes },
+      scopeContext: { classes: [{ id: 'C1', type: 'middle', label: '旧分類', access: 'reference_only' }] }
+    }),
+    workCoordinator: {
+      startWork: async () => { started = true; return { status: 'proposal_review' }; },
+      awaitUser: async () => { throw new Error('an empty descendant scope must not start work'); }
+    }
+  });
+  const result = await handle({
+    conversationId: 'conversation-empty-reorg', message: '選択した中間クラスの配下を再編して',
+    uiSnapshot: { selectedIds: ['middle-1'], scopeSnapshot: { editableIds: ['middle-1'], selectedIds: ['middle-1'], context: { classes: [{ id: 'C1', type: 'middle', label: '旧分類', access: 'editable' }] } } }
+  });
+  assert.equal(result.status, 'needs_clarification');
+  assert.match(result.questions[0], /配下に再編対象となる末端クラスがありません/u);
+  assert.equal(started, false);
 });
 
 function mutationPlan(changeOperations) {
