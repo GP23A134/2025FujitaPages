@@ -765,58 +765,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       });
       const savedPages = work.checkpoint?.pagedReorganization;
       const savedStructure = savedPages?.structurePlan;
-      const savedPreflight = work.checkpoint?.reorganizationPreflight;
-      const preflightPending = work.pendingInteraction?.id === 'reorganization-cost-confirmation';
-      const highHoldPending = work.pendingInteraction?.id === 'reorganization-high-hold-rate';
-      const preflightAnswer = String(message || '').normalize('NFKC').trim();
-      const confirmsPreflight = /^(?:続行する|再編を開始する|はい、?続ける|確認して続ける)$/u.test(preflightAnswer);
-      const cancelsPreflight = /^(?:中止する|再編を中止する|キャンセル)$/u.test(preflightAnswer);
-      const continueAfterHighHold = /^(?:残りも続ける|それでも残りを続行する|続行する)$/u.test(preflightAnswer);
-      const narrowAfterHighHold = /^(?:対象を絞ってやり直す|範囲を絞る)$/u.test(preflightAnswer);
-      const cancelAfterHighHold = /^(?:再編を中止する|中止する|キャンセル)$/u.test(preflightAnswer);
-      const savedHighHold = work.checkpoint?.reorganizationHighHoldRate;
-      let highHoldContinuationConfirmed = savedHighHold?.scopeSignature === scopeSignature
-        && savedHighHold?.continueConfirmed === true;
-      const pageCount = Math.ceil(orderedTargetIds.length / pageSize);
-      const preflightMatchesScope = savedPreflight?.scopeSignature === scopeSignature;
-      if (preflightPending && cancelsPreflight) {
-        return { status: 'completed', message: '再編を中止しました。AIによる構造案・対象判定は実行していません。', metrics: totalMetrics };
-      }
-      if (preflightPending && !confirmsPreflight) {
-        return { status: 'awaiting_user', message: work.pendingInteraction.question,
-          pendingInteraction: work.pendingInteraction, metrics: totalMetrics };
-      }
-      if (!preflightMatchesScope || (preflightPending && confirmsPreflight && savedPreflight?.confirmed !== true)) {
-        if (preflightPending && confirmsPreflight) {
-          await onCheckpoint?.({ reorganizationPreflight: { scopeSignature, confirmed: true } });
-        } else {
-          const estimatedCalls = 1 + pageCount;
-          const question = `再編対象は${orderedTargetIds.length.toLocaleString()}件、100件ずつ${pageCount.toLocaleString()}ページです。構造案1回と個別判定${pageCount.toLocaleString()}回、合計約${estimatedCalls.toLocaleString()}回のAI呼び出しを見込みます（自動再試行・構造案の見直しを除く）。続行しますか？`;
-          return {
-            status: 'awaiting_user', message: question,
-            pendingInteraction: { id: 'reorganization-cost-confirmation', question, options: ['続行する', '再編を中止する'] },
-            checkpoint: { stage: 'reorganization_preflight', cursor: 0, completedIds: [],
-              remainingIds: orderedTargetIds, dataVersion: work.scope?.dataVersion || '',
-              reorganizationPreflight: { scopeSignature, confirmed: false, targetCount: orderedTargetIds.length,
-                pageCount, estimatedCalls } },
-            metrics: totalMetrics
-          };
-        }
-      }
-      if (highHoldPending && (narrowAfterHighHold || cancelAfterHighHold)) {
-        const message = narrowAfterHighHold
-          ? '再編を中止しました。対象範囲を絞ってから、もう一度依頼してください。'
-          : '再編を中止しました。';
-        return { status: 'completed', message, metrics: totalMetrics };
-      }
-      if (highHoldPending && !continueAfterHighHold) {
-        return { status: 'awaiting_user', message: work.pendingInteraction.question,
-          pendingInteraction: work.pendingInteraction, metrics: totalMetrics };
-      }
-      if (highHoldPending && continueAfterHighHold) {
-        highHoldContinuationConfirmed = true;
-        await onCheckpoint?.({ reorganizationHighHoldRate: { ...savedHighHold, scopeSignature, continueConfirmed: true } });
-      }
       const structureAnswer = String(message || '').normalize('NFKC').trim();
       const approvesStructure = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureAnswer);
       const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
@@ -1237,114 +1185,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           alternativeGroups: staged.alternativeGroups
         };
       };
-      const highHoldRateStopResult = async () => {
-        const reviewedById = new Map([...pageResultMap.values()].flatMap((result) => result.targetReviews || [])
-          .map((review) => [review.targetId, review]));
-        const firstWaveTargetIds = orderedTargetIds.slice(0, pageSize * REORGANIZATION_PAGE_CONCURRENCY);
-        if (orderedTargetIds.length <= firstWaveTargetIds.length
-          || firstWaveTargetIds.some((targetId) => !reviewedById.has(targetId))) return null;
-        const firstWaveReviews = firstWaveTargetIds.map((targetId) => reviewedById.get(targetId));
-        const holdCount = firstWaveReviews.filter((review) => review.disposition === 'hold').length;
-        if (holdCount / firstWaveReviews.length < 0.9 || highHoldContinuationConfirmed) return null;
-        const heldReviews = firstWaveReviews.filter((review) => review.disposition === 'hold');
-        const originCounts = { ai_explicit: 0, missing_completion: 0, repair_explicit: 0, safety_generated: 0 };
-        heldReviews.forEach((review) => {
-          if (Object.hasOwn(originCounts, review.holdSource)) originCounts[review.holdSource] += 1;
-          else originCounts.safety_generated += 1;
-        });
-        const classifyHoldReason = (reason) => {
-          if (/対象判定|判定が返されなかった|判定が不足/u.test(reason)) return '判定不足';
-          if (/許可範囲|許可されていない|範囲外|候補外/u.test(reason)) return '許可範囲外';
-          if (/根拠|判断でき|特定でき|情報不足|適合/u.test(reason)) return '根拠不足';
-          return 'その他';
-        };
-        const reasonGroups = new Map();
-        heldReviews.forEach((review) => {
-          const reason = String(review.reason || '理由なし').trim().slice(0, 180);
-          const type = classifyHoldReason(reason);
-          const group = reasonGroups.get(type) || { type, count: 0, examples: [] };
-          group.count += 1;
-          if (group.examples.length < 2) group.examples.push({ label: String(review.targetLabel || '').slice(0, 120), reason });
-          reasonGroups.set(type, group);
-        });
-        const reasonSummary = [...reasonGroups.values()].sort((left, right) => right.count - left.count).slice(0, 3)
-          .map((group) => `${group.type}${group.count}件（例：${group.examples.map((item) => `${item.label}「${item.reason}」`).join('、')}）`);
-        const holdOriginSummary = `保留の由来：AI明示${originCounts.ai_explicit}件、判定不足の補完${originCounts.missing_completion}件、修復応答で確定${originCounts.repair_explicit}件、その他の安全保留${originCounts.safety_generated}件。`;
-        const holdReasonSummary = reasonSummary.length ? `理由別：${reasonSummary.join('／')}。` : '理由別：保留理由を取得できませんでした。';
-        const classById = new Map(classes.map((item) => [item.id, item]));
-        const targetReviews = orderedTargetIds.map((targetId) => reviewedById.get(targetId) || ({
-          targetId,
-          targetLabel: classById.get(targetId)?.label || targetId,
-          disposition: 'unprocessed',
-          reason: '最初の200件で保留が90%以上になったため、費用を抑える目的で残りの判定を停止しました。'
-        }));
-        const completedIds = [...reviewedById.keys()];
-        const unprocessedIds = targetReviews.filter((review) => review.disposition === 'unprocessed').map((review) => review.targetId);
-        const residualIds = targetReviews.filter((review) => ['hold', 'unprocessed'].includes(review.disposition))
-          .map((review) => review.targetId);
-        const remainingIds = unprocessedIds;
-        const partialCombined = mergeReorganizationPageResults([...pageResultMap.values()], editorContext.editor, work.id);
-        const coverage = verifyPageCoverage(orderedTargetIds, [{ targetReviews }]);
-        if (!coverage.valid) return {
-          status: 'failed', message: `早期停止時の対象照合に失敗しました（欠落${coverage.missing.length}件、重複${coverage.duplicates.length}件、範囲外${coverage.outOfScope.length}件）。`,
-          targetReviews, checkpoint: { stage: 'reorganization_partial_coverage_failed', cursor: completedIds.length,
-            completedIds, remainingIds, dataVersion: work.scope?.dataVersion || '' }, metrics: totalMetrics
-        };
-        const reviewable = partialCombined.structureAssessment?.needsRevision
-          ? { proposals: [], alternativeGroups: [] }
-          : prepareReviewableProposals(partialCombined);
-        const partialProposals = reviewable.proposals;
-        if (typeof getCurrentDataHash === 'function') {
-          const currentHash = await getCurrentDataHash();
-          partialProposals.forEach((item) => { item.baseDataHash = currentHash; });
-        }
-        const moveCount = targetReviews.filter((review) => review.disposition === 'move').length;
-        const message = `最初の${firstWaveReviews.length}件で${holdCount}/${firstWaveReviews.length}件が保留になったため、残り${remainingIds.length}件の判定を一時停止しました。${holdOriginSummary}${holdReasonSummary}${partialProposals.length ? `\n\n判定済みの移動${moveCount}件をプレビューできます。保留${targetReviews.filter((review) => review.disposition === 'hold').length}件と未処理${residualIds.length - targetReviews.filter((review) => review.disposition === 'hold').length}件は、適用後に対象を最新状態から取り直して新しい作業で扱います。` : ''}`;
-        const pendingInteraction = { id: 'reorganization-high-hold-rate', question: `残り${remainingIds.length}件の判定を続けますか？`,
-          options: ['残りも続ける', '対象を絞ってやり直す', '再編を中止する'] };
-        const partialStructurePlan = partialProposals.length ? {
-          id: work.id, createdAt: Date.now(), sourceFingerprint: fullSnapshot.fingerprint,
-          targetIds: orderedTargetIds, reviewedTargetIds: completedIds, remainingIds: residualIds,
-          referenceIds: [...fullSnapshot.referenceIds], allowedOperations: [...plan.effectiveOperations],
-          structureProposalIds: partialProposals.filter((item) => item.stage === 'structure'
-            || (item.stage === 'combined' && item.proposal.operations.some((operation) => operation.type === 'addClass')))
-            .map((item) => item.proposal.id),
-          structureOperationIds: partialProposals.filter((item) => item.stage === 'structure' || item.stage === 'combined')
-            .flatMap((item) => item.proposal.operations
-              .map((operation, index) => ({ operation, index }))
-              .filter(({ operation }) => item.stage === 'structure' || operation.type === 'addClass')
-              .map(({ index }) => `${item.proposal.id}:operation-${index}`)),
-          structureAlternativeGroups: [], moveDependencies: [], partial: true, fixedStructurePlan
-        } : null;
-        const proposalResults = partialProposals.map((item) => ({
-          type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
-          stage: item.stage || null, structurePlanId: item.structurePlanId || null,
-          structureDependencyId: item.structureDependencyId || null, structureGateIds: item.structureGateIds || [],
-          structureGateGroups: item.structureGateGroups || [], resolvedTemporaryIds: item.resolvedTemporaryIds || {},
-          excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
-          operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
-          baseDataHash: item.baseDataHash || work.scope?.dataVersion || '', candidate: item.candidate
-        }));
-        return {
-          status: proposalResults.length ? 'proposal_review' : 'awaiting_user',
-          message: `${message}\n\n${pendingInteraction.question}`,
-          pendingInteraction,
-          proposals: proposalResults, alternativeGroups: reviewable.alternativeGroups, targetReviews,
-          partialReorganization: proposalResults.length ? { remainingIds: residualIds, sourceFingerprint: fullSnapshot.fingerprint } : null,
-          structurePlan: partialStructurePlan,
-          checkpoint: { stage: proposalResults.length ? 'reorganization_partial_proposal_review' : 'reorganization_high_hold_rate_stopped', cursor: completedIds.length,
-            completedIds, remainingIds: residualIds, dataVersion: work.scope?.dataVersion || '',
-            partialReorganization: proposalResults.length ? { remainingIds: residualIds, sourceFingerprint: fullSnapshot.fingerprint } : null,
-            reorganizationHighHoldRate: { scopeSignature, threshold: 0.9, heldCount: holdCount,
-              reviewedCount: firstWaveReviews.length, continueConfirmed: false },
-            pagedReorganization: { version: 'fixed-structure-paged-reorganization-v6', scopeSignature,
-              sourceFingerprint: fullSnapshot.fingerprint, pageSize, revisionCount, structurePlan: fixedStructurePlan,
-              structureApproval, pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null })) } },
-          metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt }
-        };
-      };
-      const earlyStop = await highHoldRateStopResult();
-      if (earlyStop && pageQueue.length) return earlyStop;
       for (let offset = 0; offset < pageQueue.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
         const batch = pageQueue.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
         const outcomes = await Promise.all(batch.map((page) => runPage(page)));
@@ -1385,8 +1225,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             metrics: totalMetrics
           };
         }
-        const stopForHoldRate = await highHoldRateStopResult();
-        if (stopForHoldRate) return stopForHoldRate;
       }
       let pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
       let combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);

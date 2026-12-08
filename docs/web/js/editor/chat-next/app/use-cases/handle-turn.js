@@ -167,9 +167,7 @@ export function createHandleTurn({
     const conversationState = await getConversationState({ conversationId });
     const revisingPendingStructure = conversationState.activeWork?.status === 'awaiting_user'
       && conversationState.pendingInteraction?.id === 'reorganization-structure-approval';
-    const answeringSavedReorganizationWork = ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
-      && ['reorganization-cost-confirmation', 'reorganization-high-hold-rate'].includes(conversationState.pendingInteraction?.id);
-    if (!revisingPendingStructure && !answeringSavedReorganizationWork && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
+    if (!revisingPendingStructure && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
           conversationId, message, signal, uiSnapshot, conversationState, onProgress,
@@ -201,7 +199,7 @@ export function createHandleTurn({
     const answeredPendingQuestion = ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
       && conversationState.pendingInteraction
       && receivedPlan?.turnDisposition !== 'answer_pending'
-      && (revisingPendingStructure || answeringSavedReorganizationWork || quotesPendingQuestion || (receivedPlan?.turnDisposition === 'respond'
+      && (revisingPendingStructure || quotesPendingQuestion || (receivedPlan?.turnDisposition === 'respond'
         && Array.isArray(receivedPlan.changeOperations) && receivedPlan.changeOperations.length > 0));
     const routedPlan = answeredPendingQuestion
       ? {

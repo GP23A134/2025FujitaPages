@@ -466,9 +466,7 @@ function showResult(result) {
   if (result?.status === 'scope_blocked') return includeConversationReply('変更対象が選択範囲内に定まらないため、変更案を作成しませんでした。対象を選択し、選択範囲内で行う変更を依頼してください。');
   if (result?.status === 'completed') return includeConversationReply(result.message || '評価の結果、変更案はありません。');
   if (result?.status === 'awaiting_user') return includeConversationReply(
-    result.pendingInteraction?.id === 'reorganization-high-hold-rate'
-      ? result.message || result.pendingInteraction.question
-      : result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。'
+    result.pendingInteraction?.question || '変更案を作成できませんでした。対象や依頼を具体化してください。'
   );
   if (result?.status === 'proposal_review') return formatProposalResponse(result);
   if (result?.status === 'stale') return includeConversationReply(result.message || '依頼を処理している間に編集データが変わったため、変更案の作成を止めました。最新状態で依頼し直してください。');
@@ -620,8 +618,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
     processingStatusText = '回答文を表示中';
     renderProcessingStatus({ announce: true });
     if (result?.status === 'proposal_review'
-      || (result?.status === 'completed' && result.targetReviews?.length)
-      || (result?.status === 'awaiting_user' && result.pendingInteraction?.id === 'reorganization-high-hold-rate' && result.targetReviews?.length)) {
+      || (result?.status === 'completed' && result.targetReviews?.length)) {
       await appendProposalMessage(result, elapsed);
     }
     else if (result?.status === 'awaiting_user'
@@ -650,14 +647,6 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         options: wantsHierarchyReference
           ? [{ id: 'enable-hierarchy-reference', label: '上位・中間クラスを参照して続ける（変更対象は広げません）' }]
           : (result.pendingInteraction.options || []).map((label, index) => ({ id: `pending-option-${index + 1}`, label }))
-      }];
-    }
-    if (result?.status === 'proposal_review'
-      && result.pendingInteraction?.id === 'reorganization-high-hold-rate') {
-      followupQuestions = [{
-        id: result.pendingInteraction.id,
-        text: result.pendingInteraction.question,
-        options: (result.pendingInteraction.options || []).map((label, index) => ({ id: `pending-option-${index + 1}`, label }))
       }];
     }
     if (result?.status === 'proposal_review' && Array.isArray(result.proposals) && result.proposals.length) {

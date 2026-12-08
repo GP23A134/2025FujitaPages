@@ -205,28 +205,12 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   });
 
   assert.equal(initial.status, 'awaiting_user');
-  assert.equal(initial.pendingInteraction?.id, 'reorganization-cost-confirmation');
-  assert.match(initial.pendingInteraction.question, /対象は2件、100件ずつ1ページ/u);
-  assert.match(initial.pendingInteraction.question, /合計約2回/u);
-  assert.equal(structurePlanCalls, 0, '事前確認の回答前は構造案のAI呼び出しをしない');
-  const confirmedCheckpoint = {
-    ...initial.checkpoint,
-    reorganizationPreflight: { ...initial.checkpoint.reorganizationPreflight, confirmed: true }
-  };
-  const structureApproval = await capabilities.buildProposal({
-    work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' },
-      checkpoint: initial.checkpoint, pendingInteraction: initial.pendingInteraction },
-    plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
-    message: '続行する', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
-    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
-  });
-  assert.equal(structureApproval.status, 'awaiting_user');
-  assert.equal(structureApproval.pendingInteraction?.id, 'reorganization-structure-approval');
-  assert.equal(structurePlanCalls, 2, '確認後にのみ構造案を作る');
+  assert.equal(initial.pendingInteraction?.id, 'reorganization-structure-approval');
+  assert.equal(structurePlanCalls, 2, '再編開始時に構造案を作成し、サイズ超過時は縮小して再試行する');
   const result = await capabilities.buildProposal({
     work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' },
-      checkpoint: { ...confirmedCheckpoint, ...(checkpoints.at(-1) || {}), reorganizationPreflight: confirmedCheckpoint.reorganizationPreflight },
-      pendingInteraction: structureApproval.pendingInteraction },
+      checkpoint: { ...(initial.checkpoint || {}), ...(checkpoints.at(-1) || {}) },
+      pendingInteraction: initial.pendingInteraction },
     plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
     message: 'この構造案で続ける', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
@@ -241,7 +225,7 @@ test('design reorganization splits oversized pages, stores checkpoints, and veri
   assert.ok(checkpoints.some((checkpoint) => checkpoint.stage === 'reorganization_pages_resized'));
 });
 
-test('stops after the first 200 targets when at least 90 percent are held', async () => {
+test('continues through every target even when the first 200 have a high hold rate', async () => {
   const targets = Array.from({ length: 201 }, (_, index) => `class-${String(index + 1).padStart(3, '0')}`);
   const classes = [
     { id: 'top-1', type: 'top', label: '元の分類' },
@@ -317,67 +301,32 @@ test('stops after the first 200 targets when at least 90 percent are held', asyn
   const plan = { effectiveOperations: ['move_target_class'], structureMode: 'design',
     reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} };
   const workContext = { scopeSnapshot: snapshot(targets), scope: { editableIds: targets, dataVersion: 'v1' } };
-  const preflight = await capabilities.buildProposal({
-    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope },
-    plan, message: '再編する', workContext
-  });
-  assert.equal(preflight.status, 'awaiting_user');
-  assert.match(preflight.pendingInteraction.question, /再編対象は201件、100件ずつ3ページ/u);
-  assert.equal(structureCalls, 0);
-  const cancelled = await capabilities.buildProposal({
-    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
-      checkpoint: preflight.checkpoint, pendingInteraction: preflight.pendingInteraction },
-    plan, message: '再編を中止する', workContext
-  });
-  assert.equal(cancelled.status, 'completed');
-  assert.match(cancelled.message, /再編を中止しました/u);
-  assert.equal(structureCalls, 0, '中止では構造案を生成しない');
   const checkpoints = [];
-  const confirmed = await capabilities.buildProposal({
-    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
-      checkpoint: { ...preflight.checkpoint, reorganizationPreflight: {
-        ...preflight.checkpoint.reorganizationPreflight, confirmed: true
-      } }, pendingInteraction: preflight.pendingInteraction },
-    plan, message: '続行する', workContext,
+  const structureApproval = await capabilities.buildProposal({
+    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope },
+    plan, message: '再編する', workContext,
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
-  assert.equal(confirmed.status, 'awaiting_user');
-  const result = await capabilities.buildProposal({
+  assert.equal(structureApproval.status, 'awaiting_user');
+  assert.equal(structureApproval.pendingInteraction?.id, 'reorganization-structure-approval');
+  assert.equal(structureCalls, 1, '事前確認なしで構造案を作成する');
+  const confirmed = await capabilities.buildProposal({
     work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
-      checkpoint: { ...preflight.checkpoint, ...checkpoints.at(-1), reorganizationPreflight: {
-        ...preflight.checkpoint.reorganizationPreflight, confirmed: true
-      } }, pendingInteraction: confirmed.pendingInteraction },
-    plan, message: 'この構造案で続ける', workContext
+      checkpoint: { ...(structureApproval.checkpoint || {}), ...checkpoints.at(-1) }, pendingInteraction: structureApproval.pendingInteraction },
+    plan, message: 'この構造案で続ける', workContext,
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
+  const result = confirmed;
 
   assert.equal(structureCalls, 1);
-  assert.ok(pageCalls >= 2);
-  assert.equal(pageCallTargetIds.some((ids) => ids.includes(targets[200])), false, '3ページ目の対象はAIへ送らない');
+  assert.equal(pageCalls, 3);
+  assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
-  assert.match(result.message, /最初の200件で199\/200件が保留/u);
-  assert.match(result.message, /AI明示199件/u);
-  assert.match(result.message, /その他199件/u);
-  assert.match(result.message, /その他199件（例：対象2/u);
-  assert.equal(result.proposals.length, 1, '判定済みの移動をプレビュー用の変更案にする');
+  assert.equal(result.pendingInteraction, undefined);
+  assert.equal(result.proposals.length, 1, '全ページの判定後に有効な移動を提案する');
   assert.equal(result.proposals[0].proposal.operations.filter((item) => item.type === 'moveClass').length, 1);
-  assert.equal(result.partialReorganization.remainingIds.length, 200, '保留と未処理を次の作業に残す');
-  assert.deepEqual(result.checkpoint.partialReorganization.remainingIds, result.partialReorganization.remainingIds);
-  assert.equal(result.checkpoint.stage, 'reorganization_partial_proposal_review');
-  assert.deepEqual(result.pendingInteraction.options, ['残りも続ける', '対象を絞ってやり直す', '再編を中止する']);
+  assert.equal(result.targetReviews.length, 201);
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 1);
-  assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 199);
-  assert.equal(result.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 1);
-  assert.equal(result.checkpoint.stage, 'reorganization_partial_proposal_review');
-  const continued = await capabilities.buildProposal({
-    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
-      checkpoint: { ...result.checkpoint, reorganizationPreflight: {
-        ...preflight.checkpoint.reorganizationPreflight, confirmed: true
-      } }, pendingInteraction: result.pendingInteraction },
-    plan, message: '残りも続ける', workContext
-  });
-  assert.equal(continued.status, 'proposal_review', continued.message);
-  assert.equal(continued.targetReviews.length, 201);
-  assert.equal(continued.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 0);
-  assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true,
-    '明示的に続行した後は残りのページを判定する');
+  assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 200);
+  assert.equal(result.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 0);
 });

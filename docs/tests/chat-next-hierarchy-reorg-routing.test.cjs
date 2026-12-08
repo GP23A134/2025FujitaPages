@@ -210,42 +210,6 @@ test('keeps reorganization target counts uncapped at the routing layer', async (
   assert.equal(awaitUserCalls, 0);
 });
 
-test('routes preflight replies to the saved reorganization work instead of the orchestrator', async () => {
-  let receivedAnswer;
-  const work = { id: 'reorg-work', status: 'awaiting_user', structureMode: 'design',
-    scope: { editableIds: ['class-1'] }, requestedOperations: ['move_target_class'], effectiveOperations: ['move_target_class'] };
-  const handle = createHandleTurn({
-    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
-    planTurn: async () => ({ ...mutationPlan([]), turnDisposition: 'respond', taskType: 'read_only' }),
-    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: work.id, activeWork: work,
-      pendingInteraction: { id: 'reorganization-cost-confirmation', question: '続行しますか？', options: ['続行する', '再編を中止する'] } }),
-    toolOrchestrator: { handleTurn: async () => { throw new Error('pending answer must skip orchestration'); } },
-    pendingAnswerHandler: { answer: async (input) => { receivedAnswer = input; return { status: 'continued' }; } }
-  });
-  const result = await handle({ conversationId: 'conversation-1', message: '続行する' });
-  assert.equal(result.status, 'continued');
-  assert.equal(receivedAnswer.pendingInteraction.id, 'reorganization-cost-confirmation');
-  assert.equal(receivedAnswer.message, '続行する');
-});
-
-test('routes high-hold continuation choices to the saved reorganization work', async () => {
-  let receivedAnswer;
-  const work = { id: 'reorg-work', status: 'proposal_review', structureMode: 'design',
-    scope: { editableIds: ['class-1'] }, requestedOperations: ['move_target_class'], effectiveOperations: ['move_target_class'] };
-  const handle = createHandleTurn({
-    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
-    planTurn: async () => ({ ...mutationPlan([]), turnDisposition: 'respond', taskType: 'read_only' }),
-    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: work.id, activeWork: work,
-      pendingInteraction: { id: 'reorganization-high-hold-rate', question: '残りを続けますか？', options: ['残りも続ける', '再編を中止する'] } }),
-    toolOrchestrator: { handleTurn: async () => { throw new Error('pending answer must skip orchestration'); } },
-    pendingAnswerHandler: { answer: async (input) => { receivedAnswer = input; return { status: 'continued' }; } }
-  });
-  const result = await handle({ conversationId: 'conversation-1', message: '残りも続ける' });
-  assert.equal(result.status, 'continued');
-  assert.equal(receivedAnswer.pendingInteraction.id, 'reorganization-high-hold-rate');
-  assert.equal(receivedAnswer.message, '残りも続ける');
-});
-
 test('reorganization infers editable subclass targets from the selected parent branch', async () => {
   const plan = {
     ...mutationPlan(['move_middle_class', 'move_target_class']),
