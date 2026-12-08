@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261207-prompt-buttons-order-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-reorg-fingerprint-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261208-partial-structure-revision-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261204-staged-apply-v6';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -335,7 +335,9 @@ function appendReorganizationStructureCard(result) {
     select.setAttribute('aria-label', `${item.label || '名称未設定'}を修正対象にする`);
     select.addEventListener('change', () => {
       card.classList.toggle('is-selected', select.checked);
-      if (select.checked) pendingStructureNodeSelection.set(item.key, { id: item.selectionId, label: item.label || '' });
+      if (select.checked) pendingStructureNodeSelection.set(item.key, {
+        key: item.key, id: item.selectionId, label: item.label || '', kind: item.kind || '', criteria: item.criteria || ''
+      });
       else pendingStructureNodeSelection.delete(item.key);
     });
     const children = childrenByKey.get(item.key) || [];
@@ -510,9 +512,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   errorReporter.setToolSummary(null);
   const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
   const selectedStructureNodes = structureDecision ? [] : [...pendingStructureNodeSelection.values()];
-  const turnMessage = selectedStructureNodes.length
-    ? `${message}\n\n【アプリで選択された構造案の修正対象データ】\n${JSON.stringify(selectedStructureNodes)}\n修正内容は選択された中間クラスに適用し、それ以外の構造案は維持してください。`
-    : message;
+  const turnMessage = message;
   const maxInputCharacters = runtime?.apiPreferencesRepository.read().maxInputCharacters;
   const inputCharacters = countInputCharacters(turnMessage);
   if (maxInputCharacters && inputCharacters > maxInputCharacters) {
@@ -577,7 +577,8 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           referenceIntermediate: fullGraphScope.getAttribute('aria-checked') === 'true',
           scopeContext: scopeSnapshot.context,
           scopeSnapshot,
-          expandedScopeSnapshot
+          expandedScopeSnapshot,
+          selectedStructureNodes
         },
         onProgress: async ({ type, plan, toolName }) => {
         showProcessingStage(type, plan, toolName);
@@ -753,7 +754,7 @@ async function start() {
     featureFlags: CHAT_RUNTIME_FEATURE_FLAGS,
     discussionResponder: (input) => capabilities.respond(input),
     searchClasses: (input) => capabilities.searchClasses(input),
-    pendingAnswerHandler: async ({ conversationState, message, plan, signal, onProgress }) => {
+    pendingAnswerHandler: async ({ conversationState, message, plan, uiSnapshot, signal, onProgress }) => {
       const work = await runtime.repositories.work.get({
         conversationId: conversationState.id, workId: conversationState.activeWorkId
       }) || conversationState.activeWork;
@@ -883,6 +884,10 @@ async function start() {
           scope: scopeSnapshot.scope,
           scopeSnapshot,
           expandedScopeSnapshot,
+          ...(isStructureApproval ? {
+            selectedStructureNodes: Array.isArray(uiSnapshot?.selectedStructureNodes)
+              ? uiSnapshot.selectedStructureNodes : []
+          } : {}),
           clarificationHistory: (conversationState.relevantMessages || [])
             .filter((item) => !(item.role === 'user' && item.text?.trim() === message.trim()))
             .slice(-12),

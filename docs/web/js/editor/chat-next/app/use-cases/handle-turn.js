@@ -446,6 +446,7 @@ export function createHandleTurn({
         pendingInteraction: conversationState.pendingInteraction,
         message,
         plan,
+        uiSnapshot,
         signal,
         onProgress
       });

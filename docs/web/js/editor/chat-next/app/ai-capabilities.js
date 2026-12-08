@@ -10,7 +10,7 @@ import { createReorganizationPages, mergeReorganizationPageResults, summarizeReo
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261207-compact-retrieval-history-v2';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-required-nested-structure-v2';
+import { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } from '../proposals/reorganization-structure-input.js?v=20261208-partial-structure-revision-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { createCombinedReorganizationPreviews } from '../proposals/combined-reorganization-preview.js?v=20261208-grouped-reorganization-previews-v1';
 
@@ -1009,6 +1009,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             kind: item.kind,
             classId: item.kind === 'existing_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.classId) || null : null,
             key: item.kind === 'new_middle' ? savedTemporaryKeysById.get(item.tempId) || null : null,
+            selectionKey: item.kind === 'new_middle'
+              ? `new:${savedTemporaryKeysById.get(item.tempId) || item.tempId}`
+              : `existing:${fullSnapshot.opaqueIdByLocalId.get(item.classId) || item.classId}`,
             label: item.label,
             parentId: item.kind === 'new_middle' && !savedTemporaryKeysById.has(item.parentId)
               ? fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
@@ -1016,11 +1019,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             criteria: item.criteria
           }))
           : null;
+        const selectedStructureNodes = Array.isArray(workContext.selectedStructureNodes)
+          ? workContext.selectedStructureNodes.filter((item) => typeof item?.key === 'string' && item.key)
+          : [];
+        const revisionScope = reviseStructure
+          ? selectedStructureNodes.length ? 'partial' : 'full'
+          : 'initial';
         const candidates = createReorganizationStructureInputCandidates({
           objective: work.objective, latestInstruction: reviseStructure ? message : work.objective, targetTypes: fullSnapshot.targetTypes,
           referenceHierarchy: fullSnapshot.context?.referenceHierarchy === true,
           summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, limits),
-          sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure
+          sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure,
+          revisionScope, selectedStructureNodes
         });
         const measureRequestBytes = (input) => {
           const structureMaxOutputTokens = Number.isSafeInteger(config.maxOutputTokens)
@@ -1236,7 +1246,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         } else {
           const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
           const structureNodeKey = (category) => category.kind === 'new_middle'
-            ? `new:${category.tempId}` : `existing:${category.classId}`;
+            ? `new:${category.key}` : `existing:${fullSnapshot.opaqueIdByLocalId.get(category.classId) || category.classId}`;
           const categoryKeyByParentId = new Map(fixedStructurePlan.categories.flatMap((category) => [
             [category.id, structureNodeKey(category)],
             ...(category.kind === 'new_middle' ? [[category.tempId, structureNodeKey(category)]] : [[category.classId, structureNodeKey(category)]])
