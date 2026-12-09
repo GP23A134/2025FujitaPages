@@ -539,4 +539,6 @@ test('continues through every target even when the first 200 have a high hold ra
   assert.ok(cleanup.structureGateIds.length, '旧構造の削除は移動案の適用後に解放する');
   assert.ok(result.proposals.every((item) => item.proposal.operations.length <= 100));
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 0);
+  assert.equal(checkpoints.filter((checkpoint) => checkpoint.stage === 'reorganization_page_batch_completed').length, 1,
+    '並行で完了した3ページは1回の保存にまとめる');
 });

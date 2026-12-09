@@ -1,15 +1,22 @@
 import { composeProposalOperations, conflictChoicesComplete } from '../../domain/proposal-engine.js';
 import { createPreviewReviewGroups } from './review-grouping.js?v=20261209-single-reorganization-review-v1';
 
-export function resolveTemporaryClassReferences(additionOperations, candidateClasses, dependentOperations) {
+const MAX_PROPOSAL_BATCH_OPERATIONS = 100;
+
+export function resolveTemporaryClassReferences(additionOperations, candidateClasses, dependentOperations,
+  knownMappings = null, allKnownTemporaryIds = []) {
   const knownTemporaryIds = new Set((additionOperations || [])
     .filter((operation) => operation.type === 'addClass').map((operation) => operation.temporaryId));
-  const temporaryToReal = new Map();
+  (allKnownTemporaryIds || []).forEach((id) => knownTemporaryIds.add(id));
+  const temporaryToReal = new Map(knownMappings instanceof Map
+    ? knownMappings
+    : Object.entries(knownMappings || {}));
   for (const operation of additionOperations || []) {
     if (operation.type !== 'addClass' || !operation.temporaryId) continue;
-    const resolved = (candidateClasses || []).find((item) => item.type === operation.classType
-      && item.label.trim() === String(operation.label || '').trim());
-    if (resolved) temporaryToReal.set(operation.temporaryId, resolved.id);
+    const realId = temporaryToReal.get(operation.temporaryId);
+    if (realId && !(candidateClasses || []).some((item) => item.id === realId)) {
+      temporaryToReal.delete(operation.temporaryId);
+    }
   }
   const operations = (dependentOperations || []).map((operation) => {
     const next = { ...operation };
@@ -21,6 +28,20 @@ export function resolveTemporaryClassReferences(additionOperations, candidateCla
   const unresolved = operations.some((operation) => ['classId', 'parentId', 'destinationId']
     .some((key) => knownTemporaryIds.has(operation[key])));
   return { operations, temporaryToReal, unresolved };
+}
+
+function remapKnownTemporaryReferences(operations, knownMappings, knownTemporaryIds) {
+  const mappings = knownMappings instanceof Map ? knownMappings : new Map(Object.entries(knownMappings || {}));
+  let unresolved = false;
+  const remapped = (operations || []).map((operation) => {
+    const next = { ...operation };
+    for (const key of ['classId', 'parentId', 'destinationId']) {
+      if (mappings.has(next[key])) next[key] = mappings.get(next[key]);
+      else if (knownTemporaryIds?.has(next[key])) unresolved = true;
+    }
+    return next;
+  });
+  return { operations: remapped, unresolved };
 }
 
 function partitionIndependentOperations(operations, relations = []) {
@@ -118,7 +139,24 @@ export const createProposalPreview = ({
   let activeReviewGroupIndex = 0;
   let activeConflictGroupIndex = 0;
   let activeConflictChoiceIndex = 0;
-  const proposalOperationsFor = (item) => item?.previewOperations || item?.proposal?.operations || [];
+  const proposalOperationsFor = (item) => {
+    if (!item) return [];
+    if (item.previewOperations) return item.previewOperations;
+    if (item.choiceBundleMemberIds?.length) {
+      const conversationItems = getCurrentConversation()?.items || [];
+      const members = item.choiceBundleMemberIds.map((id) => conversationItems.find((candidate) =>
+        candidate.type === 'proposal' && candidate.proposal?.id === id)).filter(Boolean);
+      const seen = new Set();
+      return [...(item.proposal?.operations || []), ...members.flatMap((member) => member.proposal?.operations || [])]
+        .filter((operation) => {
+          const key = JSON.stringify(operation);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    }
+    return item.previewOperations || item.proposal?.operations || [];
+  };
   const isHierarchyReorganizationProposal = (item) => String(item?.proposal?.id || '').startsWith('hierarchy_reorganization_');
   const hasProposalOperations = (item) => Boolean(item?.proposal?.operations?.length
     || item?.proposal?.conflictGroups?.some((group) => group.choices?.some((choice) => choice.operations?.length)));
@@ -1115,7 +1153,8 @@ export const createProposalPreview = ({
     if (!changes.hidden) {
       const total = proposalOperationsFor(proposalItem).length;
       const excluded = proposalItem.excludedOperationIndexes || new Set();
-      const applicable = proposalOperationsFor(proposalItem).reduce((count, _, index) => count + Number(index >= proposalItem.proposal.operations.length || !excluded.has(index)), 0);
+      const commonOperationCount = proposalItem.previewCommonOperationCount ?? proposalOperationsFor(proposalItem).length;
+      const applicable = proposalOperationsFor(proposalItem).reduce((count, _, index) => count + Number(index >= commonOperationCount || !excluded.has(index)), 0);
       const group = previewGroups[activeReviewGroupIndex];
       const groupIncluded = group?.indexes.filter((index) => !excluded.has(index)).length ?? applicable;
       const groupTotal = group?.indexes.length ?? total;
@@ -1275,7 +1314,11 @@ export const createProposalPreview = ({
       activeConflictChoiceIndex = proposalItem.selectedConflictChoices[conflictGroups[activeConflictGroupIndex].id] ?? 0;
     }
     const activeConflictGroup = conflictGroups[activeConflictGroupIndex];
-    const operations = composeProposalOperations(proposalItem.proposal, proposalItem.selectedConflictChoices,
+    const proposalForPreview = proposalItem.choiceBundleMemberIds?.length
+      ? { ...proposalItem.proposal, operations: proposalOperationsFor({ ...proposalItem, previewOperations: null }) }
+      : proposalItem.proposal;
+    proposalItem.previewCommonOperationCount = proposalForPreview.operations.length;
+    const operations = composeProposalOperations(proposalForPreview, proposalItem.selectedConflictChoices,
       activeConflictGroup ? { groupId: activeConflictGroup.id, choiceIndex: activeConflictChoiceIndex } : null);
     const operationSignature = JSON.stringify(operations);
     proposalItem.previewOperations = operations;
@@ -1334,12 +1377,20 @@ export const createProposalPreview = ({
       && previewPlan.operationSignature === operationSignature
       && previewPlan.expectedFingerprint === expectedFingerprint;
     const hasCompletedBatches = (proposalItem.executionJob?.completedOperationIndexes || []).length > 0;
+    const activeCandidateOperations = hasCompletedBatches
+      ? remapKnownTemporaryReferences(activeOperations, proposalItem.resolvedTemporaryIds,
+        new Set(operations.filter((operation) => operation.type === 'addClass').map((operation) => operation.temporaryId)))
+      : { operations: activeOperations, unresolved: false };
+    if (activeCandidateOperations.unresolved) {
+      throw new Error('再開に必要な新設クラスのIDを確認できません。作業を再計画してください。');
+    }
     const proposedCandidate = isApplied ? proposalItem.appliedPreviewSnapshot.after
       : canReuseProposedCandidate ? previewPlan.proposedCandidate
-        : editor.applyOperations(hasCompletedBatches ? activeOperations : operations, expectedFingerprint,
+        : editor.applyOperations(hasCompletedBatches ? activeCandidateOperations.operations : operations, expectedFingerprint,
           proposalItem.editableIds, proposalItem.availableIds, proposalItem.operationPolicy);
     const candidate = isApplied || activeOperations.length === operations.length ? proposedCandidate
-      : editor.applyOperations(activeOperations, expectedFingerprint, proposalItem.editableIds, proposalItem.availableIds, proposalItem.operationPolicy);
+      : editor.applyOperations(activeCandidateOperations.operations, expectedFingerprint,
+        proposalItem.editableIds, proposalItem.availableIds, proposalItem.operationPolicy);
     const expectedBaseHash = isApplied ? '' : previewBaseHash;
     if (proposalItem.status === 'stale') {
       proposalItem.baseDataHash = expectedBaseHash;
@@ -1388,7 +1439,7 @@ export const createProposalPreview = ({
       if (!id) return;
       if (!operationIndexesByClass.has(id)) operationIndexesByClass.set(id, new Set());
       operationIndexesByClass.get(id).add(index);
-      if (index < proposalItem.proposal.operations.length) {
+      if (index < (proposalItem.previewCommonOperationCount ?? proposalItem.proposal.operations.length)) {
         if (!selectableOperationIndexesByClass.has(id)) selectableOperationIndexesByClass.set(id, new Set());
         selectableOperationIndexesByClass.get(id).add(index);
       }
@@ -1580,7 +1631,7 @@ export const createProposalPreview = ({
       const group = previewGroups[activeReviewGroupIndex];
       const excluded = proposalItem.excludedOperationIndexes || new Set();
       const total = operations.length;
-      const applicable = operations.reduce((count, _, index) => count + Number(index >= proposalItem.proposal.operations.length || !excluded.has(index)), 0);
+      const applicable = operations.reduce((count, _, index) => count + Number(index >= proposalItem.previewCommonOperationCount || !excluded.has(index)), 0);
       const groupIncluded = group?.indexes.filter((index) => !excluded.has(index)).length ?? applicable;
       const groupTotal = group?.indexes.length ?? total;
       document.getElementById('ai-preview-group-label').textContent = `${group?.title || '変更一覧'}（適用 ${groupIncluded}/${groupTotal}件・全体 ${applicable}/${total}件）`;
@@ -1605,7 +1656,7 @@ export const createProposalPreview = ({
       const afterCounterpartRanks = getPreviewVerticalRanks(beforePreviewState, beforeAffectedIds);
       appendTree(before, beforePreviewState, beforeAffectedIds, {
         countLabelFor: hierarchyCountLabel(beforeHierarchyCounts), selectableOperationIndexesByClass,
-        commonOperationCount: proposalItem.proposal.operations.length,
+        commonOperationCount: proposalItem.previewCommonOperationCount,
         operationIndexesByClass, addedOperationIndexesByClass, operations, deletionOperationByClass,
         counterpartRanks: beforeCounterpartRanks,
         excludedOperationIndexes: proposalItem.excludedOperationIndexes
@@ -1614,7 +1665,7 @@ export const createProposalPreview = ({
         selectable: !isApplied,
         countLabelFor: hierarchyCountLabel(afterHierarchyCounts),
         selectableOperationIndexesByClass,
-        commonOperationCount: proposalItem.proposal.operations.length,
+        commonOperationCount: proposalItem.previewCommonOperationCount,
         operationIndexesByClass, addedOperationIndexesByClass, operations,
         counterpartRanks: afterCounterpartRanks,
         deletionOperationByClass,
@@ -1637,7 +1688,7 @@ export const createProposalPreview = ({
     impact.textContent = '';
     document.getElementById('ai-preview-group-include').hidden = isApplied;
     document.getElementById('ai-preview-group-exclude').hidden = isApplied;
-    previewPlan = { proposalItem, operations: activeOperations.map((operation) => ({ ...operation })),
+    previewPlan = { proposalItem, operations: operations.map((operation) => ({ ...operation })),
       operationSignature, proposedCandidate, beforeHierarchyCounts, arrows: previewArrows,
       beforeParents: new Map(beforeParents), afterParents: new Map(displayParents), candidate,
       expectedFingerprint, expectedBaseHash, readOnly: isApplied,
@@ -1739,7 +1790,7 @@ export const createProposalPreview = ({
       throw error;
     }
     if (typeof currentProposal.agentApply === 'function') {
-      const operationIndexes = currentProposal.proposal.operations
+      const operationIndexes = plan.operations
         .map((_, index) => index)
         .filter((index) => !currentProposal.excludedOperationIndexes.has(index));
       await currentProposal.agentApply(operationIndexes);
@@ -1761,7 +1812,14 @@ export const createProposalPreview = ({
       .filter((index) => !currentProposal.excludedOperationIndexes.has(index));
     const activeEntries = candidateOperations.map((operation, index) => ({ operation, originalIndex: activeIndexes[index] }));
     const chunks = partitionIndependentOperations(candidateOperations, editor.getState().relations)
-      .map((entries) => entries.map((entry) => ({ operation: entry.operation, originalIndex: activeIndexes[entry.index] })));
+      .flatMap((entries) => {
+        const ordered = entries.map((entry) => ({ operation: entry.operation, originalIndex: activeIndexes[entry.index] }));
+        const bounded = [];
+        for (let offset = 0; offset < ordered.length; offset += MAX_PROPOSAL_BATCH_OPERATIONS) {
+          bounded.push(ordered.slice(offset, offset + MAX_PROPOSAL_BATCH_OPERATIONS));
+        }
+        return bounded;
+      });
     currentProposal.executionJob = {
       ...(currentProposal.executionJob || {}),
       status: 'applying',
@@ -1809,14 +1867,23 @@ export const createProposalPreview = ({
           };
           await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
           if (stateFingerprint() !== expectedJobFingerprint) throw new Error('次の分割を適用する前に編集データが変わりました。');
-          const chunkCandidate = editor.applyOperations(batch.map((entry) => entry.operation), expectedJobFingerprint,
+          const knownTemporaryIds = new Map(Object.entries(currentProposal.resolvedTemporaryIds || {}));
+          const batchOperations = remapKnownTemporaryReferences(batch.map(({ operation }) => operation),
+            knownTemporaryIds, new Set(plan.operations.filter((operation) => operation.type === 'addClass')
+              .map((operation) => operation.temporaryId)));
+          if (batchOperations.unresolved) throw new Error('分割再開に必要な新設クラスのIDが見つかりません。');
+          const chunkCandidate = editor.applyOperations(batchOperations.operations, expectedJobFingerprint,
             currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
           editHistory = editor.commitCandidate(chunkCandidate, {
-            aiProposalId: currentProposal.id,
+            aiProposalId: currentProposal.proposal.id,
             aiProposalItem: currentProposal,
             aiProposalBatchIndex: batchIndex,
             aiProposalBatchCount: batchCount,
             proposalStatusesBefore
+          });
+          chunkCandidate.idRemaps?.forEach((realId, temporaryId) => {
+            currentProposal.resolvedTemporaryIds ||= {};
+            currentProposal.resolvedTemporaryIds[temporaryId] = realId;
           });
           batch.forEach((entry) => {
             completed.add(entry.originalIndex);
@@ -1862,21 +1929,25 @@ export const createProposalPreview = ({
         after: { classes: candidate.classes.map((item) => ({ ...item })), relations: candidate.relations.map((item) => ({ ...item })), idRemaps: new Map(candidate.idRemaps || []) }
       };
       editHistory = editor.commitCandidate(candidate, {
-        aiProposalId: currentProposal.id,
+        aiProposalId: currentProposal.proposal.id,
         aiProposalItem: currentProposal,
         proposalStatusesBefore
+      });
+      candidate.idRemaps?.forEach((realId, temporaryId) => {
+        currentProposal.resolvedTemporaryIds ||= {};
+        currentProposal.resolvedTemporaryIds[temporaryId] = realId;
       });
     }
     const completedOperationIndexes = new Set(currentProposal.executionJob?.completedOperationIndexes || []);
     activeIndexes.forEach((index) => completedOperationIndexes.add(index));
-    const allOperationsApplied = currentProposal.proposal.operations.length > 0
-      && currentProposal.proposal.operations.every((_, index) => completedOperationIndexes.has(index));
+    const allOperationsApplied = plan.operations.length > 0
+      && plan.operations.every((_, index) => completedOperationIndexes.has(index));
     currentProposal.executionJob = {
       ...(currentProposal.executionJob || {}),
       status: allOperationsApplied ? 'completed' : 'partial',
-      operationIndexes: currentProposal.proposal.operations.map((_, index) => index),
+      operationIndexes: plan.operations.map((_, index) => index),
       completedOperationIndexes: [...completedOperationIndexes].sort((left, right) => left - right),
-      totalOperations: currentProposal.proposal.operations.length,
+      totalOperations: plan.operations.length,
       expectedFingerprint: stateFingerprint(),
       failureReason: ''
     };
@@ -1895,6 +1966,12 @@ export const createProposalPreview = ({
         const member = conversationItems.find((item) => item.type === 'proposal' && item.proposal?.id === memberId);
         if (!member) continue;
         member.status = 'applied';
+        member.structureDependencyId = null;
+        member.structureGateIds = [];
+        member.structureGateGroups = [];
+        member.resolvedTemporaryIds = {
+          ...(member.resolvedTemporaryIds || {}), ...(currentProposal.resolvedTemporaryIds || {})
+        };
         member.executionJob = {
           ...(member.executionJob || {}), status: 'completed',
           operationIndexes: (member.proposal.operations || []).map((_, index) => index),
@@ -1926,21 +2003,30 @@ export const createProposalPreview = ({
       && (item.structureDependencyId === currentProposal.proposal.id
         || item.structureGateIds?.includes(currentProposal.proposal.id)
         || item.structureGateGroups?.some((ids) => ids.includes(currentProposal.proposal.id))));
-    if (candidateOperations.some((operation) => operation.type === 'addClass') || unlocksStructureDependents) {
-      const { temporaryToReal, unresolved: unresolvedTemporaryReferences } = resolveTemporaryClassReferences(
-        candidateOperations, candidate.classes, []
-      );
+    if (plan.operations.some((operation) => operation.type === 'addClass') || unlocksStructureDependents) {
+      const proposalAdditions = plan.operations.filter((operation) => operation.type === 'addClass');
+      const allProposalAdditions = conversationItems.filter((item) => item.type === 'proposal')
+        .flatMap((item) => item.proposal.operations || []).filter((operation) => operation.type === 'addClass');
+      const allProposalTemporaryIds = allProposalAdditions.map((operation) => operation.temporaryId).filter(Boolean);
+      const knownTemporaryIds = new Map(Object.entries(currentProposal.resolvedTemporaryIds || {}));
+      (candidate.idRemaps || new Map()).forEach((realId, temporaryId) => knownTemporaryIds.set(temporaryId, realId));
+      const temporaryToReal = new Map(knownTemporaryIds);
       const currentFingerprint = stateFingerprint();
       let appliedHash = '';
       try { appliedHash = await currentDataHash(); } catch { /* Keep dependent proposals stale until the next preview can revalidate data. */ }
       for (const dependent of conversationItems.filter((item) => item.type === 'proposal'
+        && item.choiceBundleRootId !== currentProposal.proposal.id
         && (item.structureDependencyId || item.structureGateIds?.length || item.structureGateGroups?.length))) {
         const dependency = conversationItems.find((item) => item.type === 'proposal'
           && item.proposal.id === dependent.structureDependencyId);
-        if (dependency?.status === 'applied' && dependent.structureDependencyId === currentProposal.id) {
-          const remappedResult = resolveTemporaryClassReferences(candidateOperations, candidate.classes,
-            dependent.proposal.operations || []);
-          if (remappedResult.unresolved || unresolvedTemporaryReferences) {
+        if (dependency?.status === 'applied') {
+          const dependencyMappings = new Map(Object.entries(dependent.resolvedTemporaryIds || {}));
+          Object.entries(dependency.resolvedTemporaryIds || {}).forEach(([temporaryId, realId]) =>
+            dependencyMappings.set(temporaryId, realId));
+          temporaryToReal.forEach((realId, temporaryId) => dependencyMappings.set(temporaryId, realId));
+          const remappedResult = resolveTemporaryClassReferences(allProposalAdditions, candidate.classes,
+            dependent.proposal.operations || [], dependencyMappings, allProposalTemporaryIds);
+          if (remappedResult.unresolved) {
             dependent.status = 'invalid';
             dependent.proposal.uncertainties ||= [];
             dependent.proposal.uncertainties.push('依存する一時IDを実IDへ解決できなかったため、移動案を停止しました。');
@@ -1949,7 +2035,7 @@ export const createProposalPreview = ({
           dependent.proposal.operations = remappedResult.operations;
           dependent.operations = remappedResult.operations;
           dependent.resolvedTemporaryIds = {
-            ...(dependent.resolvedTemporaryIds || {}), ...Object.fromEntries(temporaryToReal)
+            ...(dependent.resolvedTemporaryIds || {}), ...Object.fromEntries(remappedResult.temporaryToReal)
           };
           dependent.editableIds = [...new Set([...(dependent.editableIds || []), ...temporaryToReal.values()])];
           dependent.availableIds = [...new Set([...(dependent.availableIds || []), ...temporaryToReal.values()])];
@@ -1987,9 +2073,9 @@ export const createProposalPreview = ({
     }
     await currentProposal.onBatchCheckpoint?.({
       status: 'completed',
-      operationIndexes: currentProposal.proposal.operations.map((_, index) => index),
-      completedOperationIndexes: currentProposal.proposal.operations.map((_, index) => index),
-      totalOperations: currentProposal.proposal.operations.length,
+      operationIndexes: plan.operations.map((_, index) => index),
+      completedOperationIndexes: plan.operations.map((_, index) => index),
+      totalOperations: plan.operations.length,
       expectedFingerprint: stateFingerprint()
     });
     if (editHistory) editHistory.proposalStatusesAfter = conversationItems.filter((item) => item.type === 'proposal')

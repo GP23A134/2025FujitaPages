@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-null-safe-assembly-timing-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-batched-page-checkpoint-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-single-reorganization-review-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-choice-bundle-preview-v1';
@@ -177,14 +177,33 @@ function attachBatchCheckpoint(proposals, workId) {
       const work = await runtime.repositories.work.get({ conversationId: conversation.id, workId });
       if (!work) throw new Error('分割作業の保存先が見つかりません。');
       const savedProposals = proposals.map((proposal) => serializeProposalCheckpoint(proposal));
-      const completedIds = proposals.flatMap((proposal) => {
+      const completedIds = [];
+      const remainingIds = [];
+      const bundledMemberIds = new Set();
+      for (const root of proposals.filter((proposal) => proposal.choiceBundleMemberIds?.length)) {
+        const completed = new Set(root.executionJob?.completedOperationIndexes || []);
+        const members = root.choiceBundleMemberIds.map((id) => proposals.find((proposal) => proposal.proposal.id === id))
+          .filter(Boolean);
+        [root, ...members].forEach((proposal) => bundledMemberIds.add(proposal.proposal.id));
+        let operationIndex = 0;
+        for (const proposal of [root, ...members]) {
+          (proposal.proposal.operations || []).forEach((_, index) => {
+            const id = `${proposal.proposal.id}:operation-${index}`;
+            if (root.status === 'applied' || completed.has(operationIndex)) completedIds.push(id);
+            else remainingIds.push(id);
+            operationIndex += 1;
+          });
+        }
+      }
+      for (const proposal of proposals) {
+        if (bundledMemberIds.has(proposal.proposal.id)) continue;
         const completed = new Set(proposal.executionJob?.completedOperationIndexes || []);
-        return (proposal.proposal.operations || []).flatMap((_, index) =>
-          proposal.status === 'applied' || completed.has(index) ? [`${proposal.proposal.id}:operation-${index}`] : []);
-      });
-      const remainingIds = proposals.flatMap((proposal) => (proposal.proposal.operations || [])
-        .flatMap((_, index) => proposal.status === 'applied'
-          || proposal.executionJob?.completedOperationIndexes?.includes(index) ? [] : [`${proposal.proposal.id}:operation-${index}`]));
+        (proposal.proposal.operations || []).forEach((_, index) => {
+          const id = `${proposal.proposal.id}:operation-${index}`;
+          if (proposal.status === 'applied' || completed.has(index)) completedIds.push(id);
+          else remainingIds.push(id);
+        });
+      }
       const isComplete = proposals.length > 0 && areProposalChoicesApplied(proposals);
       const waitingForStructure = proposals.some((proposal) => proposal.status === 'waiting_structure');
       const updated = await runtime.repositories.work.update({ id: workId, patch: {

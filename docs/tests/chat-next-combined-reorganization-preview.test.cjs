@@ -25,7 +25,7 @@ const createEditor = (classes = [{ id: 'top-1', type: 'top', label: '上位分�
   };
 };
 
-test('groups moves and additions by parent, with one proposal for each hierarchy level', () => {
+test('groups each new middle class with moves destined for it and keeps child dependencies', () => {
   const editor = createEditor();
   const fillerMoves = Array.from({ length: 98 }, (_, index) => move(`extra-${index}`, 'reorg:middle'));
   const proposals = [item('page-1', [
@@ -56,7 +56,7 @@ test('groups moves and additions by parent, with one proposal for each hierarchy
   assert.equal(parent.candidate, null, '候補グラフを提案に保持しない');
 });
 
-test('groups a new parent and direct child additions including those without moved descendants', () => {
+test('groups each new middle class separately, including classes without moved descendants', () => {
   const editor = createEditor();
   const operations = [
     add('reorg:new-parent', '新設親', 'top-1', '親の基準'),
@@ -70,10 +70,15 @@ test('groups a new parent and direct child additions including those without mov
       { kind: 'new_middle', tempId: 'reorg:unused', label: '未使用分類', parentId: 'top-1', criteria: '未使用の基準' }
     ]
   });
-  assert.equal(all.length, 1, '100操作以下は階層で分割せず一案にする');
-  assert.deepEqual(all[0].operations.map((operation) => operation.temporaryId || operation.classId),
-    ['reorg:new-parent', 'reorg:unused', 'reorg:child']);
-  assert.equal(all[0].proposal.reason, '親の基準\n\n未使用の基準\n\n子の基準');
+  assert.equal(all.length, 3);
+  const parent = all.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:new-parent'));
+  const child = all.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:child'));
+  const unused = all.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:unused'));
+  assert.deepEqual(parent.operations.map((operation) => operation.temporaryId), ['reorg:new-parent']);
+  assert.deepEqual(child.operations.map((operation) => operation.temporaryId), ['reorg:child']);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
+  assert.deepEqual(unused.operations.map((operation) => operation.temporaryId), ['reorg:unused']);
+  assert.equal(parent.proposal.reason, '親の基準');
 });
 
 test('creates all approved additions from the structure plan even when no move proposal exists', () => {
@@ -89,23 +94,36 @@ test('creates all approved additions from the structure plan even when no move p
       { kind: 'new_middle', tempId: 'reorg:unused-b', label: '分類B', parentId: 'top-1', criteria: '分類Bの基準' }
     ]
   });
-  assert.equal(grouped.length, 1);
-  assert.equal(grouped[0].operations.length, 2);
-  assert.deepEqual(grouped[0].operations.map((operation) => operation.temporaryId), ['reorg:unused-a', 'reorg:unused-b']);
-  assert.equal(grouped[0].proposal.reason, '分類Aの基準\n\n分類Bの基準');
+  assert.equal(grouped.length, 2);
+  assert.deepEqual(grouped.map((proposal) => proposal.operations[0].temporaryId), ['reorg:unused-a', 'reorg:unused-b']);
+  assert.deepEqual(grouped.map((proposal) => proposal.proposal.reason), ['分類Aの基準', '分類Bの基準']);
 });
 
-test('splits only when a parent proposal exceeds 100 operations and chains later chunks', () => {
+test('splits more than 100 moves to one existing middle class and chains the chunks', () => {
   const classes = [{ id: 'top-1', type: 'top', label: '上位分類' }, { id: 'middle-1', type: 'middle', label: '既存分類' }];
   const editor = createEditor(classes, [{ child: 'middle-1', parent: 'top-1' }]);
   const operations = Array.from({ length: 150 }, (_, index) => move(`class-${index}`, 'middle-1'));
   const [first, second] = createCombinedReorganizationPreviews([item('many', operations,
     Array.from({ length: 150 }, (_, index) => `class-${index}`))], [], editor, 'work-large');
-  assert.equal(first.operations.length, 100);
-  assert.equal(second.operations.length, 50);
+  assert.equal(first.operations.length, 75);
+  assert.equal(second.operations.length, 75);
   assert.equal(first.operations.every((operation) => operation.type === 'moveClass'), true);
   assert.equal(second.structureDependencyId, first.proposal.id);
   assert.equal(second.status, 'waiting_structure');
+});
+
+test('balances movement chunks while counting the new middle class operation', () => {
+  const editor = createEditor();
+  const operations = [add('reorg:destination-101', '新設分類', 'top-1'),
+    ...Array.from({ length: 101 }, (_, index) => move(`class-${index}`, 'reorg:destination-101'))];
+  const results = createCombinedReorganizationPreviews([item('many-new-101', operations,
+    Array.from({ length: 101 }, (_, index) => `class-${index}`))], [], editor, 'work-many-new-101');
+  assert.equal(results.length, 2);
+  assert.equal(results[0].operations.length, 51);
+  assert.equal(results[0].operations.filter((operation) => operation.type === 'moveClass').length, 50);
+  assert.equal(results[1].operations.length, 51);
+  assert.equal(results[1].operations.every((operation) => operation.type === 'moveClass'), true);
+  assert.equal(results[1].structureDependencyId, results[0].proposal.id);
 });
 
 test('keeps additions in the first chunk and makes later move chunks depend on it', () => {
@@ -115,8 +133,8 @@ test('keeps additions in the first chunk and makes later move chunks depend on i
   const results = createCombinedReorganizationPreviews([item('many-new', operations,
     Array.from({ length: 150 }, (_, index) => `class-${index}`))], [], editor, 'work-many-new');
   assert.equal(results.length, 2);
-  assert.equal(results[0].operations.length, 100);
-  assert.equal(results[1].operations.length, 51);
+  assert.equal(results[0].operations.length, 76);
+  assert.equal(results[1].operations.length, 75);
   assert.equal(results[0].operations.filter((operation) => operation.type === 'addClass').length, 1);
   assert.equal(results[1].operations.some((operation) => operation.type === 'addClass'), false);
   assert.equal(results[1].structureDependencyId, results[0].proposal.id);
@@ -170,7 +188,7 @@ test('preserves each alternative choice as one integrated addition-and-move prop
   assert.equal(choices.every((proposal) => proposal.alternativeGroupId === grouped.alternativeGroups[0].id), true);
 });
 
-test('keeps over-100-operation alternative choices linked to one all-in-one apply root', () => {
+test('keeps every over-100-operation alternative card within the 100-operation cap', () => {
   const classes = [
     { id: 'top-1', type: 'top', label: '上位分類' },
     { id: 'middle-a', type: 'middle', label: '分類A' },
@@ -186,9 +204,10 @@ test('keeps over-100-operation alternative choices linked to one all-in-one appl
   const roots = grouped.alternativeGroups[0].proposalIds.map((id) => grouped.find((proposal) => proposal.proposal.id === id));
   assert.equal(roots.length, 2);
   for (const root of roots) {
-    assert.equal(root.proposal.operations.length, 150);
+    assert.equal(root.proposal.operations.length, 75);
     assert.equal(root.choiceBundleMemberIds.length, 1);
     const member = grouped.find((proposal) => proposal.proposal.id === root.choiceBundleMemberIds[0]);
+    assert.equal(member.proposal.operations.length, 75);
     assert.equal(member.choiceBundleRootId, root.proposal.id);
     assert.equal(member.status, 'pending', '分割カードは閲覧可能なまま残す');
     assert.equal(root.status, 'pending');

@@ -1,4 +1,4 @@
-import { createProposalPreview } from './proposal-preview.js?v=20261209-reorg-cleanup-gates-v1';
+import { createProposalPreview } from './proposal-preview.js?v=20261209-balanced-middle-move-resume-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-staged-dismiss-checkpoint-v3';
 import { createProposalFormatters } from './proposal-formatters.js';
 

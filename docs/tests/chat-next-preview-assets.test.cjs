@@ -53,3 +53,57 @@ test('proposal replies render the old inline review queue inside the chat messag
   assert.match(view, /onPreview\(previewableProposals\(\), previewTarget\)/u);
   assert.match(view, /item\.choiceBundleRootId/u);
 });
+
+test('applying a structure proposal releases dependent movement proposals by proposal id', () => {
+  const preview = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview.js');
+  assert.match(preview, /item\.structureDependencyId === currentProposal\.proposal\.id/u);
+  assert.match(preview, /if \(dependency\?\.status === 'applied'\)/u);
+  assert.match(preview, /Object\.entries\(dependency\.resolvedTemporaryIds \|\| \{\}\)/u);
+});
+
+test('temporary class references use persisted real IDs and do not guess by duplicate labels', () => {
+  const preview = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview.js');
+  const start = preview.indexOf('export function resolveTemporaryClassReferences(');
+  const end = preview.indexOf('\nfunction partitionIndependentOperations', start);
+  assert.ok(start >= 0 && end > start, 'temporary reference resolver is available');
+  const resolve = new Function(`${preview.slice(start, end).replace(/^export /u, '')}\nreturn resolveTemporaryClassReferences;`)();
+  const addition = { type: 'addClass', classType: 'middle', temporaryId: 'temp:new', label: '交通安全' };
+  const dependent = [{ type: 'moveClass', classId: 'class-1', destinationId: 'temp:new' }];
+  const classes = [
+    { id: 'existing-same-label', type: 'middle', label: '交通安全' },
+    { id: 'created-id', type: 'middle', label: '交通安全' }
+  ];
+
+  const unresolved = resolve([addition], classes, dependent);
+  assert.equal(unresolved.unresolved, true);
+  assert.equal(unresolved.operations[0].destinationId, 'temp:new');
+
+  const resumed = resolve([addition], classes, dependent, { 'temp:new': 'created-id' });
+  assert.equal(resumed.unresolved, false);
+  assert.equal(resumed.operations[0].destinationId, 'created-id');
+
+  const descendant = resolve(
+    [{ type: 'addClass', classType: 'middle', temporaryId: 'temp:child', label: '子分類' }],
+    [...classes, { id: 'created-parent', type: 'middle', label: '親分類' }],
+    [{ type: 'moveClass', classId: 'class-1', destinationId: 'temp:parent' }],
+    { 'temp:parent': 'created-parent' }, ['temp:parent', 'temp:child']
+  );
+  assert.equal(descendant.unresolved, false);
+  assert.equal(descendant.operations[0].destinationId, 'created-parent');
+});
+
+test('resumed preview remaps completed ancestor additions before validating later moves', () => {
+  const preview = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview.js');
+  const start = preview.indexOf('function remapKnownTemporaryReferences(');
+  const end = preview.indexOf('\nfunction partitionIndependentOperations', start);
+  assert.ok(start >= 0 && end > start, 'resume reference mapper is available');
+  const remap = new Function(`${preview.slice(start, end)}\nreturn remapKnownTemporaryReferences;`)();
+  const move = { type: 'moveClass', classId: 'class-a', destinationId: 'temp:ancestor' };
+
+  const resumed = remap([move], { 'temp:ancestor': 'middle-real' }, new Set(['temp:ancestor']));
+  assert.equal(resumed.unresolved, false);
+  assert.equal(resumed.operations[0].destinationId, 'middle-real');
+
+  const missing = remap([move], {}, new Set(['temp:ancestor']));
+  assert.equal(missing.unresolved, true);
+});

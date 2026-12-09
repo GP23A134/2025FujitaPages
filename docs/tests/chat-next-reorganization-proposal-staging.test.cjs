@@ -56,7 +56,7 @@ test('retains the legacy dependency helper behavior without using it as a stagin
   assert.equal(result, staged);
 });
 
-test('groups all operations into one proposal when the total stays within 100', () => {
+test('groups operations by new middle class even when the total stays within 100', () => {
   const combinedSource = fs.readFileSync(path.join(__dirname,
     '../web/js/editor/chat-next/proposals/combined-reorganization-preview.js'), 'utf8')
     .replace(/^export function /gm, 'function ');
@@ -84,9 +84,13 @@ test('groups all operations into one proposal when the total stays within 100', 
     getState: () => ({ classes: [{ id: 'top-1', type: 'top', label: '上位' }], relations: [] }),
     applyOperations: () => ({})
   }, 'work');
-  assert.equal(result.proposals.length, 1);
-  assert.deepEqual(result.proposals[0].operations.map((operation) => operation.temporaryId || operation.classId),
-    ['reorg:parent', 'reorg:child', 'reorg:grandchild', 'class-a', 'class-b']);
-  assert.equal(result.proposals[0].structureDependencyId, null);
-  assert.equal(result.proposals[0].status, 'pending');
+  assert.equal(result.proposals.length, 3);
+  const [parent, child, grandchild] = result.proposals;
+  assert.deepEqual(parent.operations.map((operation) => operation.temporaryId || operation.classId), ['reorg:parent']);
+  assert.deepEqual(child.operations.map((operation) => operation.temporaryId || operation.classId), ['reorg:child', 'class-a']);
+  assert.deepEqual(grandchild.operations.map((operation) => operation.temporaryId || operation.classId), ['reorg:grandchild', 'class-b']);
+  assert.equal(parent.structureDependencyId, null);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
+  assert.equal(grandchild.structureDependencyId, child.proposal.id);
+  assert.deepEqual([parent.status, child.status, grandchild.status], ['pending', 'waiting_structure', 'waiting_structure']);
 });
