@@ -91,16 +91,6 @@ let proposalResponseView;
 let questionView;
 let usageSummary;
 
-const STRUCTURE_REVIEW_PROMPT_EXAMPLES = Object.freeze([
-  { id: 'structure-review-continue', category: '構造案の確認', title: 'この構造案で続ける', prompt: 'この構造案で続ける', showWhen: { always: true } },
-  { id: 'structure-review-cancel', category: '構造案の確認', title: '再編を中止する', prompt: '再編を中止する', showWhen: { always: true } }
-]);
-
-function setStructureReviewPromptExamples(enabled) {
-  if (typeof composer?.setExamples !== 'function') return;
-  composer.setExamples(enabled ? STRUCTURE_REVIEW_PROMPT_EXAMPLES : configuredPromptExamples);
-}
-
 function clearPendingStructureSelection() {
   pendingStructureNodeSelection.clear();
   pendingStructureNodeSelectionWorkId = null;
@@ -312,7 +302,6 @@ function appendReorganizationStructureCard(result) {
   clearPendingStructureSelection();
   pendingStructureNodeSelectionWorkId = result?.workId || null;
   pendingStructureSelectionSourceIds = getCurrentSelectionRoots();
-  setStructureReviewPromptExamples(true);
   const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
   const childrenByKey = new Map();
   const roots = [];
@@ -344,28 +333,7 @@ function appendReorganizationStructureCard(result) {
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = '名称を変える場合は「名称を編集」を押してください。編集後は続行するか、ラベルを反映して構造案を再計画できます。';
-  const directLabelEdits = new Set();
-  const continueButton = document.createElement('button');
-  continueButton.type = 'button';
-  continueButton.className = 'ai-structure-plan-replan';
-  continueButton.textContent = 'この構造案で続ける';
-  continueButton.hidden = true;
-  continueButton.addEventListener('click', () => {
-    void sendMessage('この構造案で続ける', {
-      directStructureLabelReplan: true, directStructureLabelAction: 'continue'
-    });
-  });
-  const replanButton = document.createElement('button');
-  replanButton.type = 'button';
-  replanButton.className = 'ai-structure-plan-replan';
-  replanButton.textContent = '編集したラベルで再計画';
-  replanButton.hidden = true;
-  replanButton.addEventListener('click', () => {
-    void sendMessage('編集したラベルで再計画してください。', {
-      directStructureLabelReplan: true, directStructureLabelAction: 'replan'
-    });
-  });
+  intro.textContent = '名称は「名称を編集」から変更できます。変更はこの案にすぐ反映されます。続行や再計画は下のチャット欄に入力してください。';
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
   list.setAttribute('aria-label', '上位クラスと中間クラスの構造');
@@ -377,8 +345,10 @@ function appendReorganizationStructureCard(result) {
     const name = document.createElement('strong');
     name.className = 'ai-structure-plan-name';
     name.textContent = item.label || '名称未設定';
+    const originalLabel = String(item.label || '').trim();
     let labelInput = null;
     let editLabelButton = null;
+    let labelValidation = null;
     if (!item.readOnly && item.kind === '新設') {
       labelInput = document.createElement('input');
       labelInput.type = 'text';
@@ -387,6 +357,10 @@ function appendReorganizationStructureCard(result) {
       labelInput.maxLength = 160;
       labelInput.hidden = true;
       labelInput.setAttribute('aria-label', `新設クラス「${item.label || '名称未設定'}」のラベル`);
+      labelValidation = document.createElement('span');
+      labelValidation.className = 'ai-structure-plan-label-validation';
+      labelValidation.setAttribute('role', 'status');
+      labelValidation.hidden = true;
       editLabelButton = document.createElement('button');
       editLabelButton.type = 'button';
       editLabelButton.className = 'ai-structure-plan-edit-label';
@@ -397,6 +371,46 @@ function appendReorganizationStructureCard(result) {
         editLabelButton.hidden = true;
         labelInput.focus();
         labelInput.select();
+      });
+      const commitLabel = () => {
+        const label = labelInput.value.trim();
+        if (!label) {
+          labelValidation.textContent = '名称を入力してください。';
+          labelValidation.hidden = false;
+          labelInput.value = item.label || '';
+          name.textContent = item.label || '名称未設定';
+          labelInput.hidden = true;
+          editLabelButton.hidden = false;
+          return;
+        }
+        item.label = label;
+        name.textContent = label;
+        labelInput.hidden = true;
+        editLabelButton.hidden = false;
+        content.querySelectorAll('[data-duplicate-label]').forEach((warning) => {
+          warning.hidden = warning.dataset.duplicateLabel !== label;
+        });
+        const sameParentDuplicate = items.some((candidate) => candidate !== item
+          && candidate.kind === '新設'
+          && (candidate.parentKey || null) === (item.parentKey || null)
+          && String(candidate.label || '').trim() === label);
+        const existingDuplicate = (item.duplicateWarnings || []).find((duplicate) =>
+          String(duplicate.label || '').trim() === label);
+        if (sameParentDuplicate || existingDuplicate) {
+          labelValidation.textContent = sameParentDuplicate
+            ? '同じ親の構造案に同名の新設クラスがあります。'
+            : `同名の既存中間クラスがあります（${existingDuplicate.parentLabel}配下）。`;
+          labelValidation.hidden = false;
+        } else {
+          labelValidation.textContent = '名称を反映しました。重複は見つかりませんでした。';
+          labelValidation.hidden = false;
+        }
+      };
+      labelInput.addEventListener('blur', commitLabel);
+      labelInput.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        commitLabel();
       });
     }
     const kind = document.createElement('span');
@@ -423,13 +437,10 @@ function appendReorganizationStructureCard(result) {
         card.classList.toggle('is-selected', select.checked);
         if (select.checked) pendingStructureNodeSelection.set(item.key, {
           key: item.key, id: item.selectionId, label: labelInput?.value || item.label || '', kind: item.kind || '', criteria: item.criteria || '',
-          ...(labelInput && labelInput.value.trim() !== String(item.label || '').trim() ? { directLabelOverride: true } : {})
+          ...(labelInput && labelInput.value.trim() !== originalLabel ? { directLabelOverride: true } : {})
         });
         else {
           pendingStructureNodeSelection.delete(item.key);
-          directLabelEdits.delete(item.key);
-          continueButton.hidden = directLabelEdits.size === 0;
-          replanButton.hidden = directLabelEdits.size === 0;
         }
       });
     }
@@ -439,15 +450,12 @@ function appendReorganizationStructureCard(result) {
         card.classList.add('is-selected');
       }
       const label = labelInput.value.trim();
-      const edited = label !== String(item.label || '').trim();
+      const edited = label !== originalLabel;
+      name.textContent = label || '名称未設定';
       pendingStructureNodeSelection.set(item.key, {
         key: item.key, id: item.selectionId, label, kind: item.kind || '', criteria: item.criteria || '',
         ...(edited ? { directLabelOverride: true } : {})
       });
-      if (edited && label) directLabelEdits.add(item.key);
-      else directLabelEdits.delete(item.key);
-      continueButton.hidden = directLabelEdits.size === 0;
-      replanButton.hidden = directLabelEdits.size === 0;
     });
     const childCount = document.createElement('span');
     childCount.className = 'ai-structure-plan-child-count';
@@ -457,6 +465,7 @@ function appendReorganizationStructureCard(result) {
     itemHeader.append(name);
     if (editLabelButton) itemHeader.append(editLabelButton);
     if (labelInput) itemHeader.append(labelInput);
+    if (labelValidation) itemHeader.append(labelValidation);
     itemHeader.append(kind, childCount);
     const content = document.createElement('div');
     content.className = 'ai-structure-plan-node-content';
@@ -470,6 +479,8 @@ function appendReorganizationStructureCard(result) {
     for (const duplicate of item.duplicateWarnings || []) {
       const warning = document.createElement('p');
       warning.className = 'ai-structure-plan-duplicate-warning';
+      warning.dataset.duplicateLabel = String(duplicate.label || '').trim();
+      warning.hidden = warning.dataset.duplicateLabel !== String(item.label || '').trim();
       warning.textContent = `同名の既存中間クラスがあります（${duplicate.parentLabel}配下）。`
         + (duplicate.inScope ? '現在の選択・共有範囲内です。構造案の修正時に再利用できるか確認してください。'
           : '現在の選択・共有範囲外です。使う場合は範囲に含めてください。');
@@ -494,11 +505,8 @@ function appendReorganizationStructureCard(result) {
     return card;
   };
   roots.forEach((root) => list.append(buildTreeNode(root)));
-  const instruction = document.createElement('p');
-  instruction.className = 'ai-structure-plan-instruction';
-  instruction.textContent = '修正を依頼する、または「この構造案で続ける」「再編を中止する」と入力してください。';
-  article.append(header, intro, list, continueButton, replanButton, instruction);
-  composer.setPlaceholder('例：選択したクラスを分けて。続ける場合は「この構造案で続ける」と入力');
+  article.append(header, intro, list);
+  composer.setPlaceholder('例：「この構造案で続ける」／「編集したラベルで再計画」');
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
   return article;
@@ -648,7 +656,6 @@ function cancelRequest() {
   activeController = null;
   activeRequestText = '';
   clearPendingStructureSelection();
-  setStructureReviewPromptExamples(false);
   composer.restoreInput(request);
   finishProgressIndicator();
   setStatusMessage('処理を中止しました。依頼文を入力欄に戻しました。');
@@ -656,10 +663,19 @@ function cancelRequest() {
 }
 
 async function sendMessage(message, {
-  showUserMessage = true, directStructureLabelReplan = false, directStructureLabelAction = null
+  showUserMessage = true
 } = {}) {
   errorReporter.setToolSummary(null);
   const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
+  const hasDirectLabelOverrides = [...pendingStructureNodeSelection.values()]
+    .some((node) => node?.directLabelOverride === true && String(node.label || '').trim());
+  const directStructureLabelAction = hasDirectLabelOverrides
+    ? (/(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める)/u.test(message)
+      ? 'continue'
+      : (/(?:編集したラベル|ラベル).*(?:再計画|再編し直|作り直)|(?:再計画|再編し直|作り直).*(?:編集したラベル|ラベル)/u.test(message)
+        ? 'replan' : null))
+    : null;
+  const directStructureLabelReplan = directStructureLabelAction !== null;
   const currentSelectionRoots = getCurrentSelectionRoots();
   if (pendingStructureNodeSelectionWorkId
     && JSON.stringify(currentSelectionRoots) !== JSON.stringify(pendingStructureSelectionSourceIds)) {
@@ -742,15 +758,8 @@ async function sendMessage(message, {
       });
     if (result?.status === 'cancelled' || result?.status === 'completed' || result?.status === 'stale') {
       clearPendingStructureSelection();
-      setStructureReviewPromptExamples(false);
     } else if (result?.status !== 'failed' && !result?.pendingWorkPreserved) {
       clearPendingStructureSelection();
-    }
-    if (result?.status === 'awaiting_user'
-      && result.pendingInteraction?.id === 'reorganization-structure-approval') {
-      setStructureReviewPromptExamples(true);
-    } else if (result?.status !== 'failed' && !result?.pendingWorkPreserved) {
-      setStructureReviewPromptExamples(false);
     }
     if (result?.status === 'awaiting_user') {
       waitingStatusText = result.pendingInteraction?.id === 'reorganization-structure-approval'
@@ -1210,7 +1219,6 @@ async function start() {
       } });
       if (allApplied) {
         clearPendingStructureSelection();
-        setStructureReviewPromptExamples(false);
       }
       if (allApplied && partial?.remainingIds?.length) {
         const remainingIds = partial.remainingIds;

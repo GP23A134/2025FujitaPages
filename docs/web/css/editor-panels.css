@@ -448,8 +448,8 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-label-input:focus { border-color: #2563eb; outline: 2px solid rgba(37, 99, 235, 0.18); }
 .ai-structure-plan-edit-label { flex: 0 0 auto; padding: 0.22rem 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; color: #475569; background: #fff; font: inherit; font-size: 0.68rem; cursor: pointer; }
 .ai-structure-plan-edit-label:hover { border-color: #60a5fa; color: #1d4ed8; background: #eff6ff; }
-.ai-structure-plan-replan { justify-self: start; padding: 0.4rem 0.7rem; border: 1px solid #2563eb; border-radius: 7px; color: #1d4ed8; background: #eff6ff; font: inherit; font-size: 0.78rem; font-weight: 650; cursor: pointer; }
-.ai-structure-plan-replan:hover { background: #dbeafe; }
+.ai-structure-plan-label-validation { flex: 1 0 100%; color: #475569; font-size: 0.72rem; }
+.ai-structure-plan-label-validation[hidden] { display: none; }
 .ai-structure-plan-node.is-context > .ai-structure-plan-node-content { gap: 0; padding: 0.3rem 0.65rem; border-color: #e2e8f0; border-left-width: 2px; border-left-color: #94a3b8; border-radius: 7px; background: #f8fafc; }
 .ai-structure-plan-node.is-context .ai-structure-plan-name { color: #64748b; font-size: 0.78rem; font-weight: 600; }
 .ai-structure-plan-node.is-context .ai-structure-plan-kind { padding: 0; color: #94a3b8; background: transparent; font-size: 0.6rem; }
