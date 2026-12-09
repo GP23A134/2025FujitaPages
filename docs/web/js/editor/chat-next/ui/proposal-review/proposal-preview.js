@@ -1,4 +1,5 @@
 import { composeProposalOperations, conflictChoicesComplete } from '../../domain/proposal-engine.js';
+import { createPreviewReviewGroups } from './review-grouping.js?v=20261209-single-reorganization-review-v1';
 
 export function resolveTemporaryClassReferences(additionOperations, candidateClasses, dependentOperations) {
   const knownTemporaryIds = new Set((additionOperations || [])
@@ -1017,22 +1018,16 @@ export const createProposalPreview = ({
     });
     activeReviewGroupIndex = Math.min(activeReviewGroupIndex, Math.max(0, groups.size - 1));
     const grouped = [...groups.values()];
-    if (isReorganization || grouped.some((group) => group.destinationId && group.indexes.length >= parentGroupThreshold)) {
-      return grouped;
-    }
-    return [{ key: 'common', kind: 'common', indexes: operations.map((_, index) => index), title: 'すべての変更' }];
+    return createPreviewReviewGroups(operations, isReorganization, grouped, parentGroupThreshold);
   };
   const renderPreviewGroupOverview = (proposalItem) => {
     const host = document.getElementById('ai-preview-group-overview');
     if (!host) return;
-    const groupedByParent = !isHierarchyReorganizationProposal(proposalItem) && previewGroups.length > 1;
-    host.hidden = !isHierarchyReorganizationProposal(proposalItem) && !groupedByParent;
+    host.hidden = previewGroups.length <= 1;
     const hint = document.querySelector('.ai-preview-group-hint');
     if (hint) {
-      hint.hidden = !isHierarchyReorganizationProposal(proposalItem) && !groupedByParent;
-      hint.textContent = isHierarchyReorganizationProposal(proposalItem)
-        ? '移動先ごとに確認できます。対象クラスの移動先は一覧で変更でき、各変更を個別に適用・除外できます。'
-        : `同じ親クラスへの変更が${parentGroupThreshold}件以上ある場合、一覧を親クラスごとにまとめます。左右の階層図は提案全体を表示します。`;
+      hint.hidden = previewGroups.length <= 1;
+      hint.textContent = `同じ親クラスへの変更が${parentGroupThreshold}件以上ある場合、一覧を親クラスごとにまとめます。左右の階層図は提案全体を表示します。`;
     }
     if (host.hidden) { host.replaceChildren(); return; }
     host.replaceChildren(...previewGroups.map((group) => {

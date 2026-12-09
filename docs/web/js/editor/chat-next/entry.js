@@ -5,7 +5,7 @@ import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=2026
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-generated-outcome-summary-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-combined-add-dependencies-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-single-reorganization-review-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
@@ -1092,7 +1092,7 @@ async function start() {
       const allApplied = savedProposals.length > 0 && savedProposals.every((item) => item.status === 'applied');
       await runtimeReference.repositories.work.update({ id: work.id, patch: {
         status: allApplied ? 'completed' : 'proposal_review',
-        ...(partial ? { pendingInteraction: null } : {}),
+        ...(allApplied || partial ? { pendingInteraction: null } : {}),
         checkpoint: {
           ...(work.checkpoint || {}),
           stage: allApplied ? (partial ? 'partial_reorganization_applied' : 'completed') : 'proposal_review',
@@ -1101,6 +1101,10 @@ async function start() {
           proposals: savedProposals
         }
       } });
+      if (allApplied) {
+        clearPendingStructureSelection();
+        setStructureReviewPromptExamples(false);
+      }
       if (allApplied && partial?.remainingIds?.length) {
         const remainingIds = partial.remainingIds;
         const latestSnapshot = editorContext.createSnapshot({
