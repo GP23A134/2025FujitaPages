@@ -9,7 +9,9 @@ const operationLegendCategories = [
 export function createProposalFormatters({ labelFor, getClassType }) {
   const operationLabel = (operation) => {
     if (operation.type === 'addClass') return `${operation.classType === 'top' ? '上位' : '中間'}クラス「${operation.label}」を追加`;
-    if (operation.type === 'renameClass') return `「${labelFor(operation.classId)}」を「${operation.label}」に改名`;
+    if (operation.type === 'renameClass') return operation.internalReplacementRename
+      ? `重複解消のため「${labelFor(operation.classId)}」を一時的に名称変更`
+      : `「${labelFor(operation.classId)}」を「${operation.label}」に改名`;
     if (operation.type === 'moveClass') {
       const sourceLabel = labelFor(operation.classId);
       return getClassType(operation.classId) === 'top'

@@ -3,9 +3,9 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-reorg-label-rebase-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-replace-duplicate-class-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-preview-waiting-proposals-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-replace-duplicate-class-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-preview-waiting-proposals-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
@@ -516,8 +516,9 @@ function appendReorganizationStructureCard(result) {
       warning.dataset.duplicateLabel = String(duplicate.label || '').trim();
       warning.hidden = warning.dataset.duplicateLabel !== String(item.label || '').trim();
       warning.textContent = `同名の既存中間クラスがあります（${duplicate.parentLabel}配下）。`
-        + (duplicate.inScope ? '現在の選択・共有範囲内です。構造案の修正時に再利用できるか確認してください。'
-          : '現在の選択・共有範囲外です。使う場合は範囲に含めてください。');
+        + (duplicate.inScope
+          ? '選択・共有範囲内です。再利用せず、配下を新設クラスへ移して既存クラスを削除します。'
+          : '選択・共有範囲外ですが、再編案の適用時に配下を新設クラスへ移して既存クラスを削除します。');
       content.append(warning);
     }
     card.append(content);

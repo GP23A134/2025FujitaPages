@@ -1,6 +1,6 @@
 import { createProposalPreview } from './proposal-preview.js?v=20261209-preview-waiting-proposals-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-staged-dismiss-checkpoint-v3';
-import { createProposalFormatters } from './proposal-formatters.js';
+import { createProposalFormatters } from './proposal-formatters.js?v=20261209-replace-duplicate-class-v1';
 
 const stableState = (editor) => {
   const state = editor.getState();
