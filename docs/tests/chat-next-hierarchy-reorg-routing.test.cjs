@@ -290,6 +290,33 @@ test('direct structure label edits resume the pending plan without asking the tu
   assert.equal(receivedPendingAnswer.uiSnapshot.directStructureLabelReplan, true);
 });
 
+test('chat label correction requests resume structure planning without requiring a manual label override', async () => {
+  let plannerCalls = 0;
+  let receivedPendingAnswer;
+  const pendingInteraction = { id: 'reorganization-structure-approval', question: '構造案を確認してください。' };
+  const handle = createHandleTurn({
+    planTurn: async () => { plannerCalls += 1; throw new Error('label correction should use the pending structure plan'); },
+    getConversationState: async () => ({
+      id: 'conversation-label-correction', activeWorkId: 'work-label-correction',
+      activeWork: { status: 'awaiting_user', targetTypes: ['class'] }, pendingInteraction
+    }),
+    pendingAnswerHandler: { answer: async (input) => {
+      receivedPendingAnswer = input;
+      return { status: 'awaiting_user', pendingInteraction };
+    } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-label-correction', message: '選択した名称をもっと分かりやすく修正して',
+    uiSnapshot: { directStructureLabelReplan: true, directStructureLabelAction: 'replan',
+      selectedStructureNodes: [{ key: 'new:N1', label: '地域支援', kind: '新設' }] }
+  });
+  assert.equal(result.status, 'awaiting_user');
+  assert.equal(plannerCalls, 0);
+  assert.equal(receivedPendingAnswer.plan.turnDisposition, 'answer_pending');
+  assert.deepEqual(receivedPendingAnswer.plan.changeOperations, []);
+  assert.equal(receivedPendingAnswer.uiSnapshot.directStructureLabelAction, 'replan');
+});
+
 test('an unrelated question during addition approval preserves the pending confirmation', async () => {
   let continuationCalls = 0;
   const pendingInteraction = {

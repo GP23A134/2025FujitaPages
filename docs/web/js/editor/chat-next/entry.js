@@ -345,7 +345,7 @@ function appendReorganizationStructureCard(result) {
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = '名称は「名称を編集」から変更できます。変更はこの案にすぐ反映されます。続行や再計画は下のチャット欄に入力してください。';
+  intro.textContent = '名称は直接編集するか、対象にチェックを付けてチャット欄から修正を依頼できます。';
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
   list.setAttribute('aria-label', '上位クラスと中間クラスの構造');
@@ -685,12 +685,13 @@ async function sendMessage(message, {
   const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
   const hasDirectLabelOverrides = [...pendingStructureNodeSelection.values()]
     .some((node) => node?.directLabelOverride === true && String(node.label || '').trim());
+  const requestsStructureLabelRevision = /(?:ラベル|名称|名前).{0,40}(?:修正|直し|変更|変え|調整|見直し|別の名前|して|ください)|(?:修正|直し|変更|変え|調整|見直し).{0,40}(?:ラベル|名称|名前)/u.test(message);
   const directStructureLabelAction = hasDirectLabelOverrides
     ? (/(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める)/u.test(message)
       ? 'continue'
       : (/(?:編集したラベル|ラベル).*(?:再計画|再編し直|作り直)|(?:再計画|再編し直|作り直).*(?:編集したラベル|ラベル)/u.test(message)
-        ? 'replan' : null))
-    : null;
+        || requestsStructureLabelRevision ? 'replan' : null))
+    : (requestsStructureLabelRevision ? 'replan' : null);
   const directStructureLabelReplan = directStructureLabelAction !== null;
   const currentSelectionRoots = getCurrentSelectionRoots();
   if (pendingStructureNodeSelectionWorkId

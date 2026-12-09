@@ -76,6 +76,7 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(entry, /名称を編集/u);
   assert.match(entry, /この構造案で続ける/u);
   assert.match(entry, /編集したラベルで再計画/u);
+  assert.match(entry, /requestsStructureLabelRevision/u);
   assert.match(entry, /labelInput\.addEventListener\('keydown'/u);
   assert.match(entry, /labelInput\.select\(\)/u);
   assert.match(entry, /labelValidation\.textContent/u);

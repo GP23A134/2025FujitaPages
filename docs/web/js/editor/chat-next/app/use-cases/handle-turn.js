@@ -243,7 +243,8 @@ export function createHandleTurn({
     if (structureApprovalPending && !isExplicitCancellation(message)) {
       const directStructureLabelReplan = uiSnapshot?.directStructureLabelReplan === true
         && Array.isArray(uiSnapshot?.selectedStructureNodes)
-        && uiSnapshot.selectedStructureNodes.some((item) => item?.directLabelOverride === true);
+        && (uiSnapshot.directStructureLabelAction === 'replan'
+          || uiSnapshot.selectedStructureNodes.some((item) => item?.directLabelOverride === true));
       plannedTurn = directStructureLabelReplan ? {
         turnDisposition: 'answer_pending', status: 'ready', taskType: 'change',
         targetTypes: conversationState.activeWork?.targetTypes?.length
