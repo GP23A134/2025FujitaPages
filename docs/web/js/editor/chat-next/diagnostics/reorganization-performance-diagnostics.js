@@ -1,5 +1,5 @@
 const ALLOWED_PHASES = new Set([
-  'ai_request', 'ai_response', 'page_processing', 'page_processing_failed', 'page_checkpoint_save',
+  'ai_request', 'ai_response', 'ai_client_request', 'ai_client_request_failed', 'page_processing', 'page_processing_failed', 'page_checkpoint_save',
   'repository_save', 'checkpoint_build', 'post_batch_assembly', 'proposal_render_after_frame'
 ]);
 const NUMERIC_FIELDS = new Set([
@@ -52,7 +52,7 @@ export function installReorganizationPerformanceDiagnostics() {
   const openButton = document.createElement('button');
   openButton.type = 'button';
   openButton.className = 'page-link-button';
-  openButton.textContent = '再編計測';
+  openButton.textContent = 'AI計測';
   openButton.setAttribute('aria-haspopup', 'dialog');
   headerActions.insertBefore(openButton, document.getElementById('browse-link'));
 
@@ -62,7 +62,7 @@ export function installReorganizationPerformanceDiagnostics() {
   const header = document.createElement('header');
   const title = document.createElement('h2');
   title.id = 'reorganization-performance-title';
-  title.textContent = 'サブクラス再編の性能計測';
+  title.textContent = 'AI処理の性能計測';
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
   closeButton.textContent = '閉じる';
@@ -81,7 +81,7 @@ export function installReorganizationPerformanceDiagnostics() {
   header.append(title, conversationFilter, copyButton, clearButton, closeButton);
   const description = document.createElement('p');
   description.className = 'description';
-  description.textContent = '時間とヒープ値を工程別に記録します。ヒープが取得できない場合は「—」で表示します。描画後の値は2フレーム後の計測で、描画中の瞬間ピークではありません。';
+  description.textContent = 'AIを使う全処理のAPI呼び出しと、再編の工程別時間・ヒープ値を記録します。入力文やAIの返答本文は記録しません。ヒープが取得できない場合は「—」で表示します。';
   const tableWrap = document.createElement('div');
   tableWrap.className = 'table-wrap';
   const table = document.createElement('table');
@@ -170,6 +170,9 @@ export function installReorganizationPerformanceDiagnostics() {
     }
   };
   const diagnostics = {
+    currentConversationKey: null,
+    setConversationKey(key) { this.currentConversationKey = key ?? null; },
+    getConversationKey() { return this.currentConversationKey; },
     record(input) {
       const { conversationKey, ...safeValues } = input || {};
       const record = { ...numericRecord(safeValues), conversationNumber: conversationNumberFor(conversationKey) };

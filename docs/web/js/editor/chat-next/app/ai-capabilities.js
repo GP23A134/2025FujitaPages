@@ -14,11 +14,11 @@ import { createReorganizationStructureInputCandidates } from '../proposals/reorg
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-plan-request-v1';
 import { getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-structure-category-validation-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-destination-grouped-additions-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-parent-layer-grouping-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
-import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-post-classification-reasons-v1';
+import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 4;
@@ -49,6 +49,29 @@ const REORGANIZATION_HOLD_REASONS = Object.freeze({
 });
 const sameIdSets = (left, right) => Array.isArray(left) && Array.isArray(right)
   && [...left].sort().join('\n') === [...right].sort().join('\n');
+
+function summarizeWorkOutcome({ targetCount, targetReviews = [], proposals = [], blockedCount = 0, unprocessedCount = 0 }) {
+  const counts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
+  targetReviews.forEach((review) => {
+    if (Object.hasOwn(counts, review.disposition)) counts[review.disposition] += 1;
+  });
+  const operations = proposals.flatMap((item) => item.operations || item.proposal?.operations || []);
+  const additions = operations.filter((operation) => operation.type === 'addClass').length;
+  const moves = operations.filter((operation) => operation.type === 'moveClass').length;
+  const lines = [];
+  if (proposals.length) {
+    lines.push(`適用前の変更案を${proposals.length}件作成しました（移動操作${moves}件、新設クラス${additions}件）。データはまだ変更していません。`);
+  } else if (blockedCount || unprocessedCount) {
+    lines.push('安全確認または未処理の対象が残っています。');
+  } else {
+    lines.push('変更案はありませんでした。');
+  }
+  if (targetReviews.length) {
+    lines.push(`対象${targetCount}件：移動判定${counts.move}件、現状維持${counts.unchanged}件、保留${counts.hold}件、未処理${Math.max(counts.unprocessed, unprocessedCount)}件。`);
+  }
+  if (blockedCount) lines.push(`安全確認で${blockedCount}件を除外しました。除外分はプレビューに含めていません。`);
+  return lines.join('\n');
+}
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
   .find((item) => item.type === 'output_text')?.text;
@@ -801,24 +824,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
       });
     }
-    const targetReviewCounts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
-    result.targetReviews?.forEach((review) => {
-      if (Object.hasOwn(targetReviewCounts, review.disposition)) targetReviewCounts[review.disposition] += 1;
+    const targetReviewSummary = summarizeWorkOutcome({
+      targetCount: result.targetReviews?.length || 0,
+      targetReviews: result.targetReviews || [],
+      proposals: result.proposals || [],
+      blockedCount: result.blocked?.length || 0
     });
-    const targetReviewSummary = (() => {
-      if (!result.targetReviews?.length) return '';
-      const parts = [`選択範囲${result.targetReviews.length}件の判定：移動案${targetReviewCounts.move}件、現在の配置が適切${targetReviewCounts.unchanged}件、判断保留${targetReviewCounts.hold}件。`];
-      const holds = result.targetReviews.filter((review) => review.disposition === 'hold');
-      if (holds.length) {
-        const examples = holds.slice(0, 3).map((review) => review.targetLabel);
-        const remaining = holds.length - examples.length;
-        parts.push(`判断保留の例：${examples.join('、')}${remaining ? `、ほか${remaining}件` : ''}。`);
-      }
-      return parts.join('\n');
-    })();
-    const validationNotice = result.blocked?.length
-      ? `安全確認で${result.blocked.length}件の提案または対象判定を除外しました。除外した案はプレビューに含めていません。`
-      : '';
     const proposalItems = result.proposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
       operations: item.operations,
@@ -844,13 +855,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       targetIds: [...snapshot.editableIds],
       referenceIds: [...snapshot.referenceIds],
       allowedOperations: [...plan.effectiveOperations],
-      structureProposalIds: proposals.filter((item) => item.stage === 'structure').map((item) => item.proposal.id),
-      structureOperationIds: proposals.filter((item) => item.stage === 'structure')
-        .flatMap((item) => item.proposal.operations.map((_, index) => `${item.proposal.id}:operation-${index}`)),
+      structureProposalIds: proposals.filter((item) => item.stage === 'structure'
+        || item.proposal.operations.some((operation) => operation.type === 'addClass')).map((item) => item.proposal.id),
+      structureOperationIds: proposals.filter((item) => item.stage === 'structure'
+        || item.proposal.operations.some((operation) => operation.type === 'addClass'))
+        .flatMap((item) => item.proposal.operations
+          .map((operation, index) => ({ operation, index }))
+          .filter(({ operation }) => operation.type === 'addClass' || item.stage === 'structure')
+          .map(({ index }) => `${item.proposal.id}:operation-${index}`)),
       structureAlternativeGroups: alternativeGroups
-        .map((group) => group.proposalIds.filter((id) => proposals.some((item) => item.stage === 'structure' && item.proposal.id === id)))
+        .map((group) => group.proposalIds.filter((id) => proposals.some((item) =>
+          (item.stage === 'structure' || item.proposal.operations.some((operation) => operation.type === 'addClass'))
+          && item.proposal.id === id)))
         .filter((ids) => ids.length > 1),
-      moveDependencies: proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId)
+      moveDependencies: proposals.filter((item) => item.structureDependencyId)
         .map((item) => ({
           movementProposalId: item.proposal.id,
           structureProposalId: item.structureDependencyId,
@@ -886,7 +904,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       };
       return {
         status: 'completed',
-        message: [agentResult.message || '評価の結果、変更案はありません。', includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
+        message: includeTargetReviewSummary ? targetReviewSummary : (agentResult.message || '変更案はありませんでした。'),
         targetReviews: result.targetReviews,
         structureAssessment: result.structureAssessment,
         ...(structurePlan ? { structurePlan } : {}),
@@ -906,7 +924,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     };
     return {
       status: 'proposal_review',
-      message: [result.message, includeTargetReviewSummary ? targetReviewSummary : '', validationNotice].filter(Boolean).join('\n\n'),
+      message: includeTargetReviewSummary ? targetReviewSummary : (result.message || '変更案を作成しました。'),
       proposals, alternativeGroups, targetReviews: result.targetReviews, blocked: result.blocked, scopeRequests: result.scopeRequests,
       structureAssessment: result.structureAssessment,
       ...(structurePlan ? { structurePlan } : {}),
@@ -1347,7 +1365,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const prepareReviewableProposals = (combined) => {
         const connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
         return prepareReviewableReorganizationProposals(
-          connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
+          connected.proposals, connected.alternativeGroups, editorContext.editor, work.id, fixedStructurePlan
         );
       };
       for (let offset = 0; offset < pageQueue.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
@@ -1524,7 +1542,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       let connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
       const stageCombined = () => stageReorganizationProposals(
-        connected.proposals, connected.alternativeGroups, editorContext.editor, work.id
+        connected.proposals, connected.alternativeGroups, editorContext.editor, work.id, fixedStructurePlan
       );
       let staged;
       try {
@@ -1677,9 +1695,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               .filter(({ operation }) => item.stage === 'structure' || operation.type === 'addClass')
               .map(({ index }) => `${item.proposal.id}:operation-${index}`)),
           structureAlternativeGroups: staged.alternativeGroups
-            .map((group) => group.proposalIds.filter((id) => finalProposals.some((item) => item.stage === 'structure' && item.proposal.id === id)))
+            .map((group) => group.proposalIds.filter((id) => finalProposals.some((item) =>
+              (item.stage === 'structure' || item.proposal.operations.some((operation) => operation.type === 'addClass'))
+              && item.proposal.id === id)))
             .filter((ids) => ids.length > 1),
-          moveDependencies: finalProposals.filter((item) => item.stage === 'movement' && item.structureDependencyId)
+          moveDependencies: finalProposals.filter((item) => item.structureDependencyId)
             .map((item) => ({ movementProposalId: item.proposal.id, structureProposalId: item.structureDependencyId,
               requiredStructureProposalIds: item.structureGateIds || [], structureAlternativeGroups: item.structureGateGroups || [] })),
           iterationCount: revisionCount,
@@ -1691,44 +1711,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           pageSummaries: combined.pageSummaries,
           fixedStructurePlan
       };
-      const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
-      combined.targetReviews.forEach((review) => { if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1; });
       const remainingTargetIds = new Set(combined.targetReviews
         .filter((review) => review.disposition === 'unprocessed')
         .map((review) => review.targetId));
       const unprocessedCount = remainingTargetIds.size;
       const hasUnprocessedTargets = unprocessedCount > 0;
-      const holdReasonCounts = new Map();
-      combined.targetReviews.filter((review) => review.disposition === 'hold' && String(review.reason || '').trim())
-        .forEach((review) => {
-          const reason = String(review.reason).trim().slice(0, 160);
-          holdReasonCounts.set(reason, (holdReasonCounts.get(reason) || 0) + 1);
-        });
-      const holdReasonSummary = [...holdReasonCounts.entries()]
-        .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
-        .slice(0, 3)
-        .map(([reason, count]) => `「${reason}」${count}件`)
-        .join('、');
-      const outcome = finalProposals.length
-        ? `移動案を${finalProposals.length}件作成しました。`
-        : combined.blocked.length || hasUnprocessedTargets
-          ? '安全確認または未処理の対象があるため、移動案を完成できませんでした。'
-          : '評価の結果、変更案はありません。';
-      const resultReport = [
-        outcome,
-        `対象${orderedTargetIds.length}件：移動${reviewCounts.move}件、現状維持${reviewCounts.unchanged}件、保留${reviewCounts.hold}件、未処理${unprocessedCount}件。`,
-        totalMetrics.validationExclusionCount
-          ? `安全確認で提案または対象判定を延べ${totalMetrics.validationExclusionCount}件除外しました。除外分はプレビューに含めていません。`
-          : '',
-        holdReasonSummary ? `保留理由の上位：${holdReasonSummary}` : '',
-        explicitHoldIds.length
-          ? `初回保留${explicitHoldIds.length}件をまとめて再検討しました${unreconsideredHoldIds.size
-            ? `。${unreconsideredHoldIds.size}件は初回保留のままです` : ''}。`
-          : '',
-        fixedStructurePlan.rejectedCategories.length
-          ? `安全確認で構造案から除外した分類先：${fixedStructurePlan.rejectedCategories.map((item) => item.label).join('、')}。`
-          : ''
-      ].filter(Boolean).join('\n');
+      const resultReport = summarizeWorkOutcome({
+        targetCount: orderedTargetIds.length,
+        targetReviews: combined.targetReviews,
+        proposals: finalProposals,
+        blockedCount: totalMetrics.validationExclusionCount,
+        unprocessedCount
+      });
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
       }
@@ -1740,6 +1734,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         proposals: finalProposals.map((item) => ({
           type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
           stage: item.stage || null, structurePlanId: item.structurePlanId || null,
+          alternativeGroupId: item.alternativeGroupId || null,
           structureDependencyId: item.structureDependencyId || null, structureGateIds: item.structureGateIds || [],
           structureGateGroups: item.structureGateGroups || [], resolvedTemporaryIds: item.resolvedTemporaryIds || {},
           excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,
@@ -1822,7 +1817,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const targetReviews = [];
     const blocked = [];
     const scopeRequests = new Map();
-    const messages = [];
     const batchProgressMetrics = { apiCalls: 0, totalTokens: 0, usageReportedCalls: 0, completedUnits: 0 };
     const referenceHierarchy = fullSnapshot.context?.referenceHierarchy === true;
 
@@ -1926,7 +1920,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       if (!outcome) continue;
       const unitResult = outcome.unitResult;
-      if (unitResult.message) messages.push(unitResult.message);
       targetReviews.push(...(unitResult.targetReviews || []));
       blocked.push(...(unitResult.blocked || []));
       (unitResult.scopeRequests || []).forEach((request) => {
@@ -1958,20 +1951,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       summary.validationExclusionCount += metrics.validationExclusionCount || 0;
       return summary;
     }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, elapsedMs: 0, requestElapsedMs: 0, validationExclusionCount: 0 });
-    const reviewCounts = { move: 0, unchanged: 0, hold: 0 };
-    targetReviews.forEach((review) => {
-      if (Object.hasOwn(reviewCounts, review.disposition)) reviewCounts[review.disposition] += 1;
-    });
     const unprocessedCount = targetReviews.filter((review) => review.disposition === 'unprocessed').length;
-    const targetReviewSummary = targetReviews.length
-      ? `選択範囲${targetIds.length}件：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件、未処理${unprocessedCount}件。`
-      : '';
-    const validationNotice = blocked.length
-      ? `安全確認で${blocked.length}件の提案または処理単位を除外しました。除外した案はプレビューに含めていません。`
-      : '';
-    const combinedMessage = [...new Set(messages)].filter(Boolean)
-      .concat(targetReviewSummary ? [targetReviewSummary] : [])
-      .concat(validationNotice ? [validationNotice] : []).join('\n\n');
+    const combinedMessage = summarizeWorkOutcome({
+      targetCount: targetIds.length,
+      targetReviews,
+      proposals: groups,
+      blockedCount: blocked.length,
+      unprocessedCount
+    });
     if (!groups.length && !blocked.length && !scopeRequestList.length) return {
       status: 'completed', message: combinedMessage || '評価の結果、変更案はありません。', targetReviews,
       checkpoint: { stage: 'completed_no_changes', cursor: targetIds.length, completedIds: targetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' },

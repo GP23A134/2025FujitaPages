@@ -20,20 +20,77 @@ function explicitlyAllowsClassAddition(message) {
     || /(?:追加|新設|作成)(?:を|も)?許可/u.test(text);
 }
 
-export function normalizeMoveRequestPlan(message, plan) {
-  if (!isMoveRequest(message) || plan?.status !== 'ready' || plan.turnDisposition !== 'start_work') return plan;
+function explicitlyChoosesExistingDestination(message) {
+  const text = normalizeMessage(message);
+  return /(?:最も近い|一番近い|近い既存|既存の分類先).{0,20}(?:推定|選|判断|分類)|(?:名称|名前).{0,20}(?:最も近い|一番近い).{0,20}(?:推定|分類)/u.test(text)
+    || /(?:既存クラスだけ|新しいクラスは追加しない|追加なしで)/u.test(text);
+}
 
-  const operations = Array.isArray(plan.changeOperations) ? plan.changeOperations : [];
-  const requestedMoves = operations.filter((operation) => MOVE_OPERATIONS.has(operation));
+function isAmbiguityOnlyQuestion(plan) {
+  const questions = Array.isArray(plan?.questions) ? plan.questions : [];
+  if (!questions.length) return false;
+  return questions.every((question) => {
+    const text = typeof question === 'string' ? question : `${question?.text || ''} ${question?.question || ''}`;
+    return /判断に迷|判断が割れ|クラス名だけ|名称から|判断保留|保留として/u.test(text)
+      && !/(?:追加|新設|作成).{0,12}(?:許可|よい|いい|確認)/u.test(text);
+  });
+}
+
+function getMoveOperations(plan) {
+  const operations = Array.isArray(plan?.changeOperations) ? plan.changeOperations : [];
+  const moves = operations.filter((operation) => MOVE_OPERATIONS.has(operation));
+  if (moves.length) return [...new Set(moves)];
+  const targetTypeToOperation = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
+  return [...new Set((Array.isArray(plan?.targetTypes) ? plan.targetTypes : [])
+    .map((type) => targetTypeToOperation[type]).filter(Boolean))];
+}
+
+export function normalizeMoveRequestPlan(message, plan, conversationMessages = []) {
+  const priorUserMessages = (Array.isArray(conversationMessages) ? conversationMessages : [])
+    .filter((item) => item?.role === 'user' && typeof item.text === 'string')
+    .map((item) => item.text)
+    .filter((text) => normalizeMessage(text) !== normalizeMessage(message));
+  const originalMoveRequest = [...priorUserMessages].reverse().find((text) => isMoveRequest(text));
+  const currentIsMoveRequest = isMoveRequest(message);
+  if (!originalMoveRequest && !currentIsMoveRequest) return plan;
+  const intentText = [originalMoveRequest || '', String(message || '')].filter(Boolean).join('\n');
+
+  const operations = Array.isArray(plan?.changeOperations) ? plan.changeOperations : [];
+  const requestedMoves = getMoveOperations(plan);
   if (!requestedMoves.length) return plan;
 
-  const hasStructuralPlan = plan.structureMode === 'design'
-    || plan.reorganizationStyle === 'rebuild_subclasses'
+  // A question about how to handle individually ambiguous names should not
+  // interrupt a move request. Prefer the closest existing destination and
+  // keep uncertainty with the resulting proposal.
+  const ambiguityOnly = plan?.status === 'needs_clarification' && isAmbiguityOnlyQuestion(plan);
+  const workingPlan = ambiguityOnly ? {
+    ...plan,
+    status: 'ready',
+    turnDisposition: 'start_work',
+    taskType: 'change',
+    questions: []
+  } : plan;
+
+  if (workingPlan?.status !== 'ready' || workingPlan.turnDisposition !== 'start_work') return workingPlan;
+
+  const hasStructuralPlan = workingPlan.structureMode === 'design'
+    || workingPlan.reorganizationStyle === 'rebuild_subclasses'
     || operations.some((operation) => CLASS_ADDITION_OPERATIONS.has(operation));
-  const allowsAddition = explicitlyAllowsClassAddition(message);
+  const allowsAddition = explicitlyAllowsClassAddition(intentText);
+  const choosesExisting = explicitlyChoosesExistingDestination(intentText);
   if (hasStructuralPlan && !allowsAddition) {
+    if (choosesExisting) {
+      return {
+        ...workingPlan,
+        taskType: 'change',
+        structureMode: 'existing',
+        reorganizationStyle: 'targeted_adjustment',
+        changeOperations: requestedMoves,
+        questions: []
+      };
+    }
     return {
-      ...plan,
+      ...workingPlan,
       status: 'needs_clarification',
       taskType: 'change',
       structureMode: 'existing',
@@ -51,11 +108,11 @@ export function normalizeMoveRequestPlan(message, plan) {
   }
 
   return {
-    ...plan,
+    ...workingPlan,
     taskType: 'change',
     structureMode: 'existing',
     reorganizationStyle: 'targeted_adjustment',
-    changeOperations: allowsAddition
+    changeOperations: allowsAddition && hasStructuralPlan
       ? operations.filter((operation) => MOVE_OPERATIONS.has(operation) || CLASS_ADDITION_OPERATIONS.has(operation))
       : requestedMoves
   };

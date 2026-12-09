@@ -1,7 +1,7 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
-import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261208-reorg-target-policy-v2';
+import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -114,6 +114,38 @@ function explicitlyDeclinesOperation(message, operation) {
     && /(?:なし|抜き|しない|しなくて|ではなく|含めない|含めず|不要|いらない)/u.test(text));
 }
 
+function isConsultationOnlyRequest(message) {
+  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  if (!text) return false;
+  const asksForExplanation = /(?:どうなる|どう思う|どうしたら|何が起きる|なぜ|どうして|教えて|説明して|評価して|分析して|傾向|どんな|どこがいい|可能ですか|できますか|できるの|できるか|でしょうか|かな\s*[？?]?$)/u.test(text);
+  if (!asksForExplanation) return false;
+  const explicitlyRequestsProposal = /(?:移動先を提案(?:して|してください)|移動案を(?:出して|作って|提案して)|変更案を(?:出して|作って|提案して)|(?:移動|移して|振り分け|再編|整理|追加|改名|削除)(?:案)?(?:を)?(?:提案|作成|作|出|実行)?して(?:ください)?|プレビュー(?:を)?(?:作って|出して|表示して))/u.test(text);
+  return !explicitlyRequestsProposal;
+}
+
+function convertAccidentalChangePlanToConsultation(plan) {
+  return {
+    ...plan,
+    turnDisposition: 'respond',
+    status: 'ready',
+    taskType: 'read_only',
+    structureMode: 'existing',
+    reorganizationStyle: 'targeted_adjustment',
+    reply: '選択範囲の情報を確認して回答します。',
+    changeOperations: [],
+    questions: [],
+    unsupportedParts: [],
+    dataNeeds: {
+      ...(plan?.dataNeeds || {}),
+      hierarchyIndex: true,
+      selectedClassDetails: true,
+      parentContext: 'ancestor_chain',
+      instanceContext: 'none'
+    },
+    scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
+  };
+}
+
 function explicitlyRequestsRemainingOperation(message, operation) {
   if (operation.startsWith('delete_') || operation.startsWith('rename_')) {
     return explicitlyRequestsOperation(message, operation);
@@ -166,9 +198,11 @@ export function createHandleTurn({
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     const conversationState = await getConversationState({ conversationId });
+    const consultationOnly = !conversationState.activeWork && !conversationState.pendingInteraction
+      && isConsultationOnlyRequest(message);
     const revisingPendingStructure = conversationState.activeWork?.status === 'awaiting_user'
       && conversationState.pendingInteraction?.id === 'reorganization-structure-approval';
-    if (!revisingPendingStructure && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
+    if (!consultationOnly && !revisingPendingStructure && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
           conversationId, message, signal, uiSnapshot, conversationState, onProgress,
@@ -193,7 +227,10 @@ export function createHandleTurn({
     const selectedPlan = !conversationState.activeWork && !conversationState.pendingInteraction
       ? createToolSelectedPlan(message, toolSelectedPlan)
       : null;
-    const receivedPlan = selectedPlan || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const rawPlan = selectedPlan || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const receivedPlan = consultationOnly && rawPlan?.turnDisposition === 'start_work'
+      ? convertAccidentalChangePlanToConsultation(rawPlan)
+      : rawPlan;
     const pendingQuestion = String(conversationState.pendingInteraction?.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
     const normalizedMessage = message.normalize('NFKC').replace(/\s+/gu, ' ').trim();
     const quotesPendingQuestion = pendingQuestion.length > 0 && normalizedMessage.includes(pendingQuestion);
@@ -224,7 +261,7 @@ export function createHandleTurn({
     } : routedPlan;
     const selectedMoveOperationByType = { top: 'move_top_class', middle: 'move_middle_class', class: 'move_target_class' };
     const moveOperations = new Set(Object.values(selectedMoveOperationByType));
-    const movePolicyPlan = normalizeMoveRequestPlan(message, mixedRoutedPlan);
+    const movePolicyPlan = normalizeMoveRequestPlan(message, mixedRoutedPlan, conversationState.relevantMessages);
     mixedRoutedPlan = normalizeReorganizationTargetPlan(movePolicyPlan);
     const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
       && mixedRoutedPlan.targetTypes.length > 0
@@ -374,7 +411,8 @@ export function createHandleTurn({
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
     if (plan.status === 'ready' && ['start_work', 'continue_work'].includes(plan.turnDisposition)
       && plan.reply.trim() && typeof onProgress === 'function') {
-      await onProgress({ type: 'work_acknowledgement', text: plan.reply.trim(), plan });
+      await onProgress({ type: 'work_introduction', text: plan.reply.trim(), plan });
+      await onProgress({ type: 'work_acknowledgement', plan });
     }
 
     if (plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails

@@ -11,6 +11,7 @@ const source = fs.readFileSync(sourcePath, 'utf8')
 test('uses the combined preview path first and falls back to staged proposals when it cannot combine', () => {
   const calls = [];
   const combined = [{ stage: 'combined', proposal: { id: 'combined' } }];
+  combined.alternativeGroups = [{ id: 'new-alt', proposalIds: ['combined'] }];
   const staged = { proposals: [{ stage: 'structure', proposal: { id: 'structure' } }], alternativeGroups: [] };
   const pipeline = new Function('stageDesignProposals', 'createCombinedReorganizationPreviews', 'groupValidatedMovesByParent',
     `${source}\nreturn { stageReorganizationProposals };`)(
@@ -19,7 +20,7 @@ test('uses the combined preview path first and falls back to staged proposals wh
     (items) => items
   );
   const result = pipeline.stageReorganizationProposals(['p'], [], {}, 'work');
-  assert.deepEqual(result, { proposals: combined, alternativeGroups: [] });
+  assert.deepEqual(result, { proposals: combined, alternativeGroups: combined.alternativeGroups });
   assert.deepEqual(calls.map(([kind]) => kind), ['combine']);
 
   const fallback = new Function('stageDesignProposals', 'createCombinedReorganizationPreviews', 'groupValidatedMovesByParent',
@@ -54,7 +55,7 @@ test('attaches structure gates and groups movement proposals through the shared 
   assert.equal(result.alternativeGroups, staged.alternativeGroups);
 });
 
-test('preserves destination groups and add-class dependencies through reviewable staging', () => {
+test('groups all operations into one proposal when the total stays within 100', () => {
   const combinedSource = fs.readFileSync(path.join(__dirname,
     '../web/js/editor/chat-next/proposals/combined-reorganization-preview.js'), 'utf8')
     .replace(/^export function /gm, 'function ');
@@ -69,21 +70,22 @@ test('preserves destination groups and add-class dependencies through reviewable
   const operations = [
     { type: 'addClass', temporaryId: 'reorg:parent', classType: 'middle', label: '親', parentId: 'top-1' },
     { type: 'addClass', temporaryId: 'reorg:child', classType: 'middle', label: '子', parentId: 'reorg:parent' },
-    { type: 'moveClass', classId: 'class-a', destinationId: 'reorg:child' }
+    { type: 'moveClass', classId: 'class-a', destinationId: 'reorg:child' },
+    { type: 'addClass', temporaryId: 'reorg:grandchild', classType: 'middle', label: '孫', parentId: 'reorg:child' },
+    { type: 'moveClass', classId: 'class-b', destinationId: 'reorg:grandchild' }
   ];
   const workItem = {
     proposal: { id: 'source', title: 'source', summary: 'source', operations, reason: '', uncertainties: [] },
-    operations, editableIds: ['class-a'], availableIds: ['top-1'], operationPolicy: { allowMove: true },
+    operations, editableIds: ['class-a', 'class-b'], availableIds: ['top-1'], operationPolicy: { allowMove: true },
     baseFingerprint: 'fp', baseDataHash: 'hash', status: 'pending'
   };
   const result = pipeline.stageReorganizationProposals([workItem], [], {
     getState: () => ({ classes: [{ id: 'top-1', type: 'top', label: '上位' }], relations: [] }),
     applyOperations: () => ({})
   }, 'work');
-  assert.equal(result.proposals.length, 2);
-  const parent = result.proposals.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:parent'));
-  const child = result.proposals.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:child'));
-  assert.ok(parent && child);
-  assert.equal(child.structureDependencyId, parent.proposal.id);
-  assert.equal(child.status, 'waiting_structure');
+  assert.equal(result.proposals.length, 1);
+  assert.deepEqual(result.proposals[0].operations.map((operation) => operation.temporaryId || operation.classId),
+    ['reorg:parent', 'reorg:child', 'reorg:grandchild', 'class-a', 'class-b']);
+  assert.equal(result.proposals[0].structureDependencyId, null);
+  assert.equal(result.proposals[0].status, 'pending');
 });

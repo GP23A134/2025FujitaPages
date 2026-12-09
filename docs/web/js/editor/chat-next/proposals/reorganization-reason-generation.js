@@ -1,11 +1,5 @@
 const REASON_FALLBACK = '共通する説明を生成できませんでした。';
 
-function destinationFor(item) {
-  const moves = (item?.operations || []).filter((operation) => operation?.type === 'moveClass');
-  const destinations = [...new Set(moves.map((operation) => operation.destinationId).filter(Boolean))];
-  return destinations.length === 1 ? destinations[0] : null;
-}
-
 export function buildReorganizationReasonGroups(proposals, classes = [], structurePlan = null, maxExamples = 16) {
   const classById = new Map(classes.map((item) => [item.id, item]));
   const additionsById = new Map();
@@ -17,28 +11,28 @@ export function buildReorganizationReasonGroups(proposals, classes = [], structu
   const categories = structurePlan?.categories || [];
   const groups = new Map();
   for (const item of proposals || []) {
-    const destinationId = destinationFor(item);
-    if (!destinationId) continue;
-    let group = groups.get(destinationId);
-    if (!group) {
-      const addition = additionsById.get(destinationId);
-      const existing = classById.get(destinationId);
-      const category = categories.find((entry) => entry.kind === 'existing_middle'
-        ? entry.classId === destinationId
-        : entry.label === (addition?.label || existing?.label));
-      group = {
-        destinationId,
-        label: String(addition?.label || existing?.label || category?.label || '').slice(0, 160),
-        criteria: String(addition?.description || category?.criteria || existing?.description || existing?.criteria || '').slice(0, 300),
-        targetLabels: [],
-        targetCount: 0,
-        proposalIds: new Set()
-      };
-      groups.set(destinationId, group);
-    }
-    group.proposalIds.add(item.proposal?.id);
     for (const operation of item.operations || []) {
       if (operation?.type !== 'moveClass') continue;
+      const destinationId = operation.destinationId;
+      if (!destinationId) continue;
+      let group = groups.get(destinationId);
+      if (!group) {
+        const addition = additionsById.get(destinationId);
+        const existing = classById.get(destinationId);
+        const category = categories.find((entry) => entry.kind === 'existing_middle'
+          ? entry.classId === destinationId
+          : entry.tempId === destinationId || entry.label === (addition?.label || existing?.label));
+        group = {
+          destinationId,
+          label: String(addition?.label || existing?.label || category?.label || '').slice(0, 160),
+          criteria: String(addition?.description || category?.criteria || existing?.description || existing?.criteria || '').slice(0, 300),
+          targetLabels: [],
+          targetCount: 0,
+          proposalIds: new Set()
+        };
+        groups.set(destinationId, group);
+      }
+      if (item.proposal?.id) group.proposalIds.add(item.proposal.id);
       group.targetCount += 1;
       const label = classById.get(operation.classId)?.label;
       if (label && group.targetLabels.length < maxExamples && !group.targetLabels.includes(label)) {
@@ -91,14 +85,20 @@ export function parseReorganizationReasons(responseText, batch) {
 }
 
 export function applyReorganizationReasons(proposals, groups, reasonsByGroup) {
-  const reasonByProposalId = new Map();
+  const reasonsByProposalId = new Map();
   for (const group of groups || []) {
     const reason = reasonsByGroup.get(group.group) || REASON_FALLBACK;
-    for (const proposalId of group.proposalIds) reasonByProposalId.set(proposalId, reason);
+    const renderedReason = `移動先「${group.label}」：${reason}`;
+    for (const proposalId of group.proposalIds) {
+      if (!reasonsByProposalId.has(proposalId)) reasonsByProposalId.set(proposalId, []);
+      reasonsByProposalId.get(proposalId).push(renderedReason);
+    }
   }
   return (proposals || []).map((item) => {
-    const reason = reasonByProposalId.get(item.proposal?.id);
-    if (!reason || reason === item.proposal?.reason) return item;
+    const reasons = reasonsByProposalId.get(item.proposal?.id);
+    if (!reasons?.length || !(item.operations || []).some((operation) => operation.type === 'moveClass')) return item;
+    const reason = [...new Set(reasons)].join('\n\n');
+    if (reason === item.proposal?.reason) return item;
     return { ...item, proposal: { ...item.proposal, reason } };
   });
 }

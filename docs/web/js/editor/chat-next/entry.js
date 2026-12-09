@@ -1,10 +1,10 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261209-step4c-loop-profile-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261209-all-ai-request-diagnostics-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-structure-category-validation-v1';
-import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-reorg-target-policy-v2';
+import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-combined-add-dependencies-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
@@ -17,7 +17,7 @@ import { formatProposalResponse } from './ui/proposal-review/proposal-response-t
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-fingerprint-v1';
 import { reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 if (new URLSearchParams(globalThis.location?.search || '').get('dev') === '3') {
-  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261209-checkpoint-fingerprint-measurement-v1');
+  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261209-all-ai-request-diagnostics-v1');
   installReorganizationPerformanceDiagnostics();
 }
 const $ = (selector) => document.querySelector(selector);
@@ -81,16 +81,6 @@ const TOOL_PROGRESS_LABELS = Object.freeze({
   read_direct_children: '子クラスを確認中',
   search_classes_by_name: '関連クラスを検索中',
   read_class_details: 'クラス情報を確認中'
-});
-const PROGRESS_COMMENT_KEYS = Object.freeze({
-  work_acknowledgement: 'scope',
-  answer_generation: 'answer',
-  hierarchy_retrieval: 'hierarchy',
-  hierarchy_ready: 'organization',
-  proposal_generation: 'proposal',
-  proposal_research: 'research',
-  proposal_validation: 'validation',
-  proposal_repair: 'repair'
 });
 let editorContext;
 let capabilities;
@@ -423,19 +413,23 @@ function renderProcessingStatus({ announce = false } = {}) {
 }
 
 function showProcessingStage(type, plan, toolName) {
-  const commentKey = PROGRESS_COMMENT_KEYS[type];
-  const candidateComment = commentKey ? plan?.progressComments?.[commentKey]?.trim() : '';
-  const generatedComment = candidateComment
-    && candidateComment.length <= 80
-    && !/[。！？.!?]|(?:します|しています|しますね|ですね|です|ます|ください|でしょう)$/u.test(candidateComment)
-    ? candidateComment
-    : '';
-  const label = generatedComment || (type === 'tool_call'
+  const label = type === 'tool_call'
     ? TOOL_PROGRESS_LABELS[toolName] || PROCESSING_STAGE_LABELS[type]
-    : PROCESSING_STAGE_LABELS[type]);
+    : PROCESSING_STAGE_LABELS[type];
   if (!label) return;
   processingStatusText = label;
   renderProcessingStatus({ announce: true });
+}
+
+async function handleProgressEvent({ type, plan, toolName, text } = {}) {
+  if (type === 'work_introduction') {
+    const introduction = String(text || plan?.reply || '').trim();
+    if (introduction && introduction.length <= 600) {
+      await appendAssistantMessage(`これから行うこと\n${introduction}`);
+    }
+    return;
+  }
+  showProcessingStage(type, plan, toolName);
 }
 
 function setStatusMessage(text) {
@@ -584,6 +578,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
   processingTimer = setInterval(() => renderProcessingStatus(), 1000);
   let followupQuestions = null;
   let waitingStatusText = '';
+  globalThis.__chatNextReorganizationPerformanceDiagnostics?.setConversationKey?.(conversation?.id);
   try {
     const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true';
     const selectedIds = window.classEditorAI?.selectedIds || [];
@@ -620,9 +615,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
           expandedScopeSnapshot,
           selectedStructureNodes
         },
-        onProgress: async ({ type, plan, toolName }) => {
-        showProcessingStage(type, plan, toolName);
-        }
+        onProgress: handleProgressEvent
       });
     if (result?.status !== 'failed') pendingStructureNodeSelection.clear();
     if (result?.status === 'awaiting_user'
@@ -706,6 +699,7 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
       errorReporter.report(error, 'AIチャット 送信');
     }
   } finally {
+    globalThis.__chatNextReorganizationPerformanceDiagnostics?.setConversationKey?.(null);
     finishProgressIndicator();
     activeController = null;
     activeRequestText = '';
@@ -1109,7 +1103,7 @@ async function start() {
               scopeSnapshot: latestSnapshot,
               expandedScopeSnapshot: referenceSnapshot
             },
-            onProgress: async ({ type, plan, toolName }) => showProcessingStage(type, plan, toolName)
+            onProgress: handleProgressEvent
           });
           const nextText = nextResult.message || showResult(nextResult);
           await appendAssistantMessage(nextText);

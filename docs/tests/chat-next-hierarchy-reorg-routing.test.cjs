@@ -154,6 +154,62 @@ test('orchestrator exceptions fall back to the legacy planner and responder', as
   assert.equal(plannerCalls, 1);
 });
 
+test('hypothetical move questions stay read-only even if the planner proposes starting work', async () => {
+  let plannerCalls = 0;
+  let orchestratorCalls = 0;
+  let discussionCalls = 0;
+  let startedWork = false;
+  let retrievalCalls = 0;
+  const handle = createHandleTurn({
+    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
+    toolOrchestrator: { handleTurn: async () => { orchestratorCalls += 1; return { route: 'legacy' }; } },
+    planTurn: async () => { plannerCalls += 1; return mutationPlan(['move_target_class']); },
+    getConversationState: async () => ({ id: 'conversation-consult', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    retrieveContextForPlan: async ({ uiSnapshot }) => { retrievalCalls += 1; return uiSnapshot; },
+    discussionResponder: { respond: async ({ plan }) => {
+      discussionCalls += 1;
+      assert.equal(plan.taskType, 'read_only');
+      assert.deepEqual(plan.changeOperations, []);
+      return { status: 'responded', message: '移動した場合の結果を説明します。' };
+    } },
+    workCoordinator: { startWork: async () => { startedWork = true; throw new Error('consultation must not start work'); } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-consult',
+    message: '選んだクラスを別の親クラスに移したらどうなる？',
+    uiSnapshot: { scopeSnapshot: { context: { classes: [] } } }
+  });
+  assert.equal(result.status, 'responded');
+  assert.equal(plannerCalls, 1);
+  assert.equal(orchestratorCalls, 0);
+  assert.equal(discussionCalls, 1);
+  assert.equal(retrievalCalls, 1);
+  assert.equal(startedWork, false);
+});
+
+test('explicit move proposal requests are not treated as consultations', () => {
+  // The request asks for an actionable proposal and a preview, despite including
+  // explanatory wording that might otherwise look like a question.
+  const plan = mutationPlan(['move_target_class']);
+  const handle = createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-proposal', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async () => ({ scope: { editableIds: ['target-1'] } }),
+    workCoordinator: { startWork: async () => ({ status: 'proposal_review' }) }
+  });
+  return handle({
+    conversationId: 'conversation-proposal',
+    message: '選んだクラスの移動先を提案して、プレビューで確認できるようにして。',
+    uiSnapshot: { scopeSnapshot: {
+      editableIds: ['target-1'], selectedIds: ['target-1'], selectedClasses: [{ id: 'target-1' }],
+      opaqueIdByLocalId: new Map([['target-1', 'target-1']]),
+      localIdByOpaqueId: new Map([['target-1', 'target-1']]),
+      context: { classes: [{ id: 'target-1', type: 'class', access: 'editable' }] }
+    } }
+  }).then((result) => assert.equal(result.status, 'proposal_review'));
+});
+
 test('reorganization planning enables middle class additions when classification needs them', () => {
   assert.match(plannerPrompt, /add_middle_classも許可対象に含めます/u);
   assert.match(plannerPrompt, /rebuild_subclassesでは選択された上位・中間クラスを範囲の根として扱い/u);
@@ -352,6 +408,52 @@ function mutationPlan(changeOperations) {
     executionBrief: { objective: '選択範囲を整理する', successCriteria: [], expectedResult: '変更案' }
   };
 }
+
+test('a move request asks about additions instead of entering structural design directly', () => {
+  const plan = {
+    ...mutationPlan(['move_target_class', 'add_middle_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses'
+  };
+  const result = normalizeMoveRequestPlan('選んだクラスの移動先を提案して', plan);
+  assert.equal(result.status, 'needs_clarification');
+  assert.equal(result.structureMode, 'existing');
+  assert.equal(result.questions[0].id, 'move-structure-addition-approval');
+  assert.match(result.questions[0].text, /必要な上位クラスや中間クラスを追加/u);
+});
+
+test('an answer preferring the closest existing destination resumes the original move request without structure review', () => {
+  const plan = {
+    ...mutationPlan(['move_target_class', 'add_middle_class']),
+    status: 'needs_clarification', turnDisposition: 'start_work',
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+    questions: [{ id: 'hold-policy', text: '判断が割れるクラスは判断保留にしますか？', options: [] }]
+  };
+  const result = normalizeMoveRequestPlan('いいえ。名称から最も近い分類先を推定する', plan, [
+    { role: 'user', text: '選んだクラスの移動先を提案して。理由つきで分けて。' },
+    { role: 'assistant', text: '判断が割れるクラスは判断保留にしますか？' }
+  ]);
+  assert.equal(result.status, 'ready');
+  assert.equal(result.turnDisposition, 'start_work');
+  assert.equal(result.structureMode, 'existing');
+  assert.equal(result.reorganizationStyle, 'targeted_adjustment');
+  assert.deepEqual(result.changeOperations, ['move_target_class']);
+  assert.deepEqual(result.questions, []);
+});
+
+test('an explicit addition approval in the clarification answer keeps the move and approved additions without design mode', () => {
+  const plan = {
+    ...mutationPlan(['move_target_class', 'add_middle_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses'
+  };
+  const result = normalizeMoveRequestPlan('必要なら上位・中間クラスの追加を許可する', plan, [
+    { role: 'user', text: '選んだクラスの移動先を提案して。' }
+  ]);
+  assert.equal(result.status, 'ready');
+  assert.equal(result.structureMode, 'existing');
+  assert.equal(result.reorganizationStyle, 'targeted_adjustment');
+  assert.deepEqual(result.changeOperations, ['move_target_class', 'add_middle_class']);
+  assert.deepEqual(result.questions, []);
+});
 
 function createMutationHandle(plan, startWork) {
   return createHandleTurn({
