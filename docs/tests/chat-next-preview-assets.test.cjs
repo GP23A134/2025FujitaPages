@@ -50,5 +50,6 @@ test('proposal replies render the old inline review queue inside the chat messag
   assert.match(view, /ai-proposal-list-item/u);
   assert.match(view, /proposal\.summary/u);
   assert.match(view, /proposal\.reason/u);
-  assert.match(view, /onPreview\(previewableProposals\(\), item\)/u);
+  assert.match(view, /onPreview\(previewableProposals\(\), previewTarget\)/u);
+  assert.match(view, /item\.choiceBundleRootId/u);
 });

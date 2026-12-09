@@ -63,11 +63,15 @@ test('browser session storage survives repository recreation and retains convers
       targetId: 'target-1', targetLabel: '対象A', disposition: 'move', reason: '分類が適合',
       destinationId: 'middle-1', destinationLabel: '親A'
     }], proposals: [{
-      type: 'move', status: 'pending', excludedOperationIndexes: [1], selectedConflictChoices: { choice: 0 },
+      type: 'move', status: 'pending', alternativeGroupId: 'alt-1', choiceBundleId: 'bundle-1',
+      choiceBundleRootId: null, choiceBundleMemberIds: ['proposal-child'],
+      excludedOperationIndexes: Array.from({ length: 120 }, (_, index) => index), selectedConflictChoices: { choice: 0 },
       editableIds: ['target-1'], availableIds: ['target-1', 'target-2'], baseFingerprint: 'large-state-fingerprint',
-      baseDataHash: 'data-version-1', executionJob: { status: 'completed', expectedFingerprint: 'large-state-fingerprint' },
+      baseDataHash: 'data-version-1', executionJob: { status: 'partial', expectedFingerprint: 'large-state-fingerprint',
+        completedOperationIndexes: Array.from({ length: 120 }, (_, index) => index), failureReason: '途中で中断' },
       proposal: { id: 'proposal-1', title: '移動', summary: '概要', operations: [{ type: 'moveClass' }] }
-    }] }
+    }], lastFailure: { code: 'ASSEMBLY_FAILED', message: '統合に失敗', occurredAt: 123 } },
+    errorMessage: '統合に失敗'
   });
 
   const restoredConversations = createConversationRepository({ storage });
@@ -86,13 +90,19 @@ test('browser session storage survives repository recreation and retains convers
     destinationId: 'middle-1', destinationLabel: '親A'
   }]);
   assert.equal(work.checkpoint.proposals[0].baseDataHash, 'data-version-1');
-  assert.deepEqual(work.checkpoint.proposals[0].excludedOperationIndexes, [1]);
+  assert.equal(work.checkpoint.proposals[0].excludedOperationIndexes.length, 120);
+  assert.equal(work.checkpoint.proposals[0].alternativeGroupId, 'alt-1');
+  assert.equal(work.checkpoint.proposals[0].choiceBundleMemberIds[0], 'proposal-child');
   assert.deepEqual(work.checkpoint.proposals[0].selectedConflictChoices, { choice: 0 });
   assert.deepEqual(work.scope.editableIds, ['target-1']);
   assert.deepEqual(work.checkpoint.proposals[0].editableIds, ['target-1']);
   assert.deepEqual(work.checkpoint.proposals[0].availableIds, ['target-1', 'target-2']);
   assert.equal(work.checkpoint.proposals[0].baseFingerprint, 'large-state-fingerprint');
   assert.equal(work.checkpoint.proposals[0].executionJob.expectedFingerprint, 'large-state-fingerprint');
+  assert.equal(work.checkpoint.proposals[0].executionJob.completedOperationIndexes.length, 120);
+  assert.equal(work.checkpoint.proposals[0].executionJob.failureReason, '途中で中断');
+  assert.deepEqual(work.checkpoint.lastFailure, { code: 'ASSEMBLY_FAILED', message: '統合に失敗', occurredAt: 123 });
+  assert.equal(work.errorMessage, '統合に失敗');
 });
 
 test('work repository restores paged reorganization results and iteration checkpoints', async () => {

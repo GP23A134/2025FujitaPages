@@ -842,6 +842,7 @@ export const createProposalPreview = ({
     const rows = pageIndexes.map((index) => {
       const operation = proposalOperationsFor(proposalItem)[index];
       const excluded = proposalItem.excludedOperationIndexes.has(index);
+      const completed = (proposalItem.executionJob?.completedOperationIndexes || []).includes(index);
       const row = document.createElement('li');
       row.className = `ai-preview-change-item${excluded ? ' is-excluded' : ''}`;
       row.dataset.operationIndex = String(index);
@@ -853,7 +854,7 @@ export const createProposalPreview = ({
       }
       const toggle = document.createElement('input');
       toggle.type = 'checkbox'; toggle.checked = !excluded;
-      toggle.disabled = proposalItem.status === 'applied'
+      toggle.disabled = proposalItem.status === 'applied' || completed
         || index >= (proposalItem.proposal.operations || []).length;
       toggle.setAttribute('aria-label', `${operationLabel(operation)}を適用する`);
       toggle.addEventListener('change', () => updatePreviewSelection(proposalItem, () => {
@@ -1090,6 +1091,7 @@ export const createProposalPreview = ({
     selectChoice.textContent = selected ? '選択済み' : 'この候補を選択';
     selectChoice.classList.toggle('is-selected', selected);
     document.getElementById('ai-apply-proposal').disabled = !allSelected || !viewedChoiceSelected
+      || Boolean(proposalItem.choiceBundleRootId)
       || proposalOperationsFor(proposalItem).every((_, index) => proposalItem.excludedOperationIndexes?.has(index));
   };
   const updatePreviewPageChrome = (proposalItem) => {
@@ -1696,6 +1698,9 @@ export const createProposalPreview = ({
       return null;
     }
     const currentProposal = plan.proposalItem;
+    if (currentProposal.choiceBundleRootId) {
+      throw new Error('この分割案は単独適用できません。選択肢の先頭カードから一括適用してください。');
+    }
     if (currentProposal.status === 'waiting_structure' || currentProposal.structureDependencyId) {
       throw new Error('先に依存する構造変更を適用してください。');
     }
@@ -1720,7 +1725,19 @@ export const createProposalPreview = ({
       return null;
     }
     const candidateOperations = plan.operations.filter((_, index) => !currentProposal.excludedOperationIndexes.has(index));
-    const candidate = editor.applyOperations(candidateOperations, plan.expectedFingerprint, currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
+    let candidate;
+    try {
+      candidate = editor.applyOperations(candidateOperations, plan.expectedFingerprint, currentProposal.editableIds,
+        currentProposal.availableIds, currentProposal.operationPolicy);
+    } catch (error) {
+      currentProposal.executionJob = {
+        ...(currentProposal.executionJob || {}), status: 'failed',
+        failureReason: String(error?.message || '変更案の事前検証に失敗しました。').slice(0, 1200),
+        expectedFingerprint: plan.expectedFingerprint
+      };
+      await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
+      throw error;
+    }
     if (typeof currentProposal.agentApply === 'function') {
       const operationIndexes = currentProposal.proposal.operations
         .map((_, index) => index)
@@ -1820,6 +1837,7 @@ export const createProposalPreview = ({
         currentProposal.executionJob = {
           ...currentProposal.executionJob,
           status: 'interrupted',
+          failureReason: String(error?.message || '分割適用に失敗しました。').slice(0, 1200),
           completedOperationIndexes: [...completed].sort((a, b) => a - b),
           expectedFingerprint: stateFingerprint()
         };
@@ -1849,26 +1867,59 @@ export const createProposalPreview = ({
         proposalStatusesBefore
       });
     }
-    currentProposal.status = 'applied';
+    const completedOperationIndexes = new Set(currentProposal.executionJob?.completedOperationIndexes || []);
+    activeIndexes.forEach((index) => completedOperationIndexes.add(index));
+    const allOperationsApplied = currentProposal.proposal.operations.length > 0
+      && currentProposal.proposal.operations.every((_, index) => completedOperationIndexes.has(index));
     currentProposal.executionJob = {
       ...(currentProposal.executionJob || {}),
-      status: 'completed',
-      operationIndexes: activeIndexes,
-      completedOperationIndexes: activeIndexes,
-      totalOperations: activeIndexes.length,
-      expectedFingerprint: stateFingerprint()
+      status: allOperationsApplied ? 'completed' : 'partial',
+      operationIndexes: currentProposal.proposal.operations.map((_, index) => index),
+      completedOperationIndexes: [...completedOperationIndexes].sort((left, right) => left - right),
+      totalOperations: currentProposal.proposal.operations.length,
+      expectedFingerprint: stateFingerprint(),
+      failureReason: ''
     };
+    if (!allOperationsApplied) {
+      currentProposal.status = 'pending';
+      currentProposal.executionJob.completedOperationIndexes.forEach((index) => currentProposal.excludedOperationIndexes.add(index));
+      currentProposal.baseFingerprint = stateFingerprint();
+      currentProposal.baseDataHash = await currentDataHash();
+      const note = '一部の操作だけを適用しました。未適用の操作は確認待ちとして残しています。';
+      currentProposal.proposal.uncertainties ||= [];
+      if (!currentProposal.proposal.uncertainties.includes(note)) currentProposal.proposal.uncertainties.push(note);
+    } else {
+      currentProposal.status = 'applied';
+      const conversationItems = getCurrentConversation().items;
+      for (const memberId of currentProposal.choiceBundleMemberIds || []) {
+        const member = conversationItems.find((item) => item.type === 'proposal' && item.proposal?.id === memberId);
+        if (!member) continue;
+        member.status = 'applied';
+        member.executionJob = {
+          ...(member.executionJob || {}), status: 'completed',
+          operationIndexes: (member.proposal.operations || []).map((_, index) => index),
+          completedOperationIndexes: (member.proposal.operations || []).map((_, index) => index),
+          totalOperations: (member.proposal.operations || []).length,
+          expectedFingerprint: stateFingerprint(), failureReason: ''
+        };
+      }
+    }
     const proposalGroup = getCurrentConversation().items.find((item) => item.type === 'proposal'
       && (currentProposal.responseGroupId
         ? item.responseGroupId === currentProposal.responseGroupId
         : item === currentProposal));
     if (proposalGroup) proposalGroup.proposalListOpen = true;
-    conversationItems.filter((item) => item.type === 'proposal' && item !== currentProposal
+    const bundleMemberIds = new Set(currentProposal.choiceBundleMemberIds || []);
+    conversationItems.filter((item) => item.type === 'proposal' && item !== currentProposal && !bundleMemberIds.has(item.proposal.id)
       && !['applied', 'dismissed'].includes(item.status))
       .forEach((item) => {
+        if (!allOperationsApplied && item.alternativeGroupId === currentProposal.alternativeGroupId) {
+          item.status = 'stale';
+          return;
+        }
         const alternativeAlreadyChosen = item.alternativeGroupId && conversationItems.some((other) =>
           other.type === 'proposal' && other.alternativeGroupId === item.alternativeGroupId && other.status === 'applied');
-        item.status = item.alternativeGroupId && (item.alternativeGroupId === currentProposal.alternativeGroupId || alternativeAlreadyChosen)
+        item.status = allOperationsApplied && item.alternativeGroupId && (item.alternativeGroupId === currentProposal.alternativeGroupId || alternativeAlreadyChosen)
           ? 'alternative-rejected' : 'stale';
       });
     if (candidateOperations.some((operation) => operation.type === 'addClass')) {

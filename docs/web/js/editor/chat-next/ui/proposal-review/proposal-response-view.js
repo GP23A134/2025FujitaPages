@@ -32,8 +32,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
   let currentCounts = null;
   let currentPreviewAll = null;
 
-  const previewableProposals = () => currentProposals.filter((item) =>
-    !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status));
+  const previewableProposals = () => currentProposals.filter((item) => !item.choiceBundleRootId
+    && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status));
 
   function renderStatusCounts() {
     if (!currentCounts) return;
@@ -188,21 +188,42 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
       button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status);
-      button.addEventListener('click', () => void onPreview(previewableProposals(), item).catch(onError));
+      button.addEventListener('click', () => {
+        const previewTarget = item.choiceBundleRootId
+          ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item
+          : item;
+        void onPreview(previewableProposals(), previewTarget).catch(onError);
+      });
       actions.append(stateBadge, button);
       row.append(main, actions);
       currentRows.set(item.proposal.id, row);
       return row;
     };
 
+    const createRowWithBundle = (item, index) => {
+      const row = createRow(item, index);
+      const members = currentProposals.filter((candidate) => candidate.choiceBundleRootId === item.proposal.id);
+      if (!members.length) return row;
+      const bundle = document.createElement('section');
+      bundle.className = 'ai-proposal-choice-bundle';
+      const label = document.createElement('strong');
+      label.textContent = `連動する分割案（${members.length}件・先頭案から一括適用）`;
+      const memberRows = document.createElement('div');
+      memberRows.className = 'ai-proposal-list ai-proposal-choice-bundle-members';
+      members.forEach((member) => memberRows.append(createRow(member, result.proposals.indexOf(member))));
+      bundle.append(row, label, memberRows);
+      return bundle;
+    };
+
     result.proposals.forEach((item, index) => {
+      if (item.choiceBundleRootId) return;
       const group = groups.get(item.proposal.id);
-      if (!group) { list.append(createRow(item, index)); return; }
+      if (!group) { list.append(createRowWithBundle(item, index)); return; }
       if (renderedGroups.has(group.id)) return;
       renderedGroups.add(group.id);
       const alternatives = (group.proposalIds || []).map((id) => result.proposals.find((candidate) => candidate.proposal.id === id)).filter(Boolean);
       if (alternatives.length < 2) {
-        alternatives.forEach((candidate) => list.append(createRow(candidate, result.proposals.indexOf(candidate))));
+        alternatives.forEach((candidate) => list.append(createRowWithBundle(candidate, result.proposals.indexOf(candidate))));
         return;
       }
       const section = document.createElement('section');
@@ -212,7 +233,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       groupHeading.textContent = `代替案（${alternatives.length}件）`;
       const rows = document.createElement('div');
       rows.className = 'ai-proposal-list ai-proposal-alternative-options';
-      alternatives.forEach((candidate) => rows.append(createRow(candidate, result.proposals.indexOf(candidate))));
+      alternatives.forEach((candidate) => rows.append(createRowWithBundle(candidate, result.proposals.indexOf(candidate))));
       section.append(groupHeading, rows);
       list.append(section);
     });
@@ -238,5 +259,9 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     refreshProposalRows();
   }
 
-  return Object.freeze({ render, markApplied });
+  function refresh() { refreshProposalRows(); }
+
+  function getProposals() { return [...currentProposals]; }
+
+  return Object.freeze({ render, markApplied, refresh, getProposals });
 }

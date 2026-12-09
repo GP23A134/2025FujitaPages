@@ -264,12 +264,16 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
   const seenGroups = new Set();
   for (const page of pageResults || []) {
     for (const group of page?.alternativeGroups || []) {
-      const ids = [...new Set((group.proposalIds || []).flatMap((id) => groupBySource.get(id) || []))];
+      const choices = (group.proposalIds || []).map((sourceId) => ({
+        id: sourceId,
+        proposalIds: [...new Set(groupBySource.get(sourceId) || [])]
+      })).filter((choice) => choice.proposalIds.length);
+      const ids = [...new Set(choices.flatMap((choice) => choice.proposalIds))];
       if (ids.length < 2) continue;
       const key = [...ids].sort().join('|');
       if (seenGroups.has(key)) continue;
       seenGroups.add(key);
-      alternatives.push({ id: `page_alt_${alternatives.length + 1}`, proposalIds: ids.slice(0, 3) });
+      alternatives.push({ id: `page_alt_${alternatives.length + 1}`, proposalIds: ids, choices });
     }
   }
 

@@ -1,14 +1,16 @@
-import { stageDesignProposals } from './staged-reorganization.js?v=20261209-approved-parent-batch-v1';
-import { createCombinedReorganizationPreviews } from './combined-reorganization-preview.js?v=20261209-parent-layer-grouping-v1';
+import { createCombinedReorganizationPreviews } from './combined-reorganization-preview.js?v=20261209-alternative-choice-bundles-v1';
 import { groupValidatedMovesByParent } from './proposal-batching.js?v=20261207-shared-batch-size-v1';
 
 export function stageReorganizationProposals(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
   const combined = createCombinedReorganizationPreviews(
     proposals, alternativeGroups, editor, structurePlanId, structurePlan
   );
-  return combined
-    ? { proposals: combined, alternativeGroups: combined.alternativeGroups || [] }
-    : stageDesignProposals(proposals, alternativeGroups, editor, structurePlanId);
+  if (!combined) {
+    const error = new Error('変更案を一つのプレビューに統合できませんでした。元の作業データは保存されています。');
+    error.code = 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED';
+    throw error;
+  }
+  return { proposals: combined, alternativeGroups: combined.alternativeGroups || [] };
 }
 
 export function attachStructureProposalDependencies(staged) {

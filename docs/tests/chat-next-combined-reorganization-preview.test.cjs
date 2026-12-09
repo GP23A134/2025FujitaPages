@@ -147,15 +147,59 @@ test('a deeper proposal depends on the proposal that creates its parent', () => 
   assert.equal(grandchild.structureDependencyId, child.proposal.id);
 });
 
-test('preserves alternative groups through parent grouping and falls back when validation rejects', () => {
+test('preserves each alternative choice as one integrated addition-and-move proposal', () => {
   const editor = createEditor();
-  const alternatives = [item('one', [move('class-a', 'middle-a')], ['class-a']), item('two', [move('class-a', 'middle-b')], ['class-a'])];
-  const grouped = createCombinedReorganizationPreviews(alternatives, [{ id: 'alt', proposalIds: ['one', 'two'] }], editor, 'work');
+  const alternatives = [
+    item('one-structure', [add('reorg:middle-a', '分類A', 'top-1')]),
+    item('one-move', [move('class-a', 'reorg:middle-a')], ['class-a']),
+    item('two-structure', [add('reorg:middle-b', '分類B', 'top-1')]),
+    item('two-move', [move('class-a', 'reorg:middle-b')], ['class-a'])
+  ];
+  const grouped = createCombinedReorganizationPreviews(alternatives, [{ id: 'alt', proposalIds: [
+    'one-structure', 'one-move', 'two-structure', 'two-move'
+  ], choices: [
+    { id: 'option-a', proposalIds: ['one-structure', 'one-move'] },
+    { id: 'option-b', proposalIds: ['two-structure', 'two-move'] }
+  ] }], editor, 'work');
   assert.equal(grouped.length, 2);
   assert.equal(grouped.alternativeGroups.length, 1);
-  assert.deepEqual(grouped.alternativeGroups[0].proposalIds, grouped.map((proposal) => proposal.proposal.id));
-  assert.equal(grouped.every((proposal) => proposal.alternativeGroupId === grouped.alternativeGroups[0].id), true);
+  const choices = grouped.alternativeGroups[0].proposalIds.map((id) => grouped.find((proposal) => proposal.proposal.id === id));
+  assert.equal(choices.every((proposal) => proposal.operations.some((operation) => operation.type === 'addClass')
+    && proposal.operations.some((operation) => operation.type === 'moveClass')), true);
+  assert.equal(choices.every((proposal) => proposal.status === 'pending' && !proposal.structureDependencyId), true);
+  assert.equal(choices.every((proposal) => proposal.alternativeGroupId === grouped.alternativeGroups[0].id), true);
+});
+
+test('keeps over-100-operation alternative choices linked to one all-in-one apply root', () => {
+  const classes = [
+    { id: 'top-1', type: 'top', label: '上位分類' },
+    { id: 'middle-a', type: 'middle', label: '分類A' },
+    { id: 'middle-b', type: 'middle', label: '分類B' }
+  ];
+  const editor = createEditor(classes, [{ child: 'middle-a', parent: 'top-1' }, { child: 'middle-b', parent: 'top-1' }]);
+  const aMoves = Array.from({ length: 150 }, (_, index) => move(`a-${index}`, 'middle-a'));
+  const bMoves = Array.from({ length: 150 }, (_, index) => move(`b-${index}`, 'middle-b'));
+  const grouped = createCombinedReorganizationPreviews([
+    item('option-a', aMoves, aMoves.map((operation) => operation.classId)),
+    item('option-b', bMoves, bMoves.map((operation) => operation.classId))
+  ], [{ id: 'alt-large', proposalIds: ['option-a', 'option-b'] }], editor, 'work-large');
+  const roots = grouped.alternativeGroups[0].proposalIds.map((id) => grouped.find((proposal) => proposal.proposal.id === id));
+  assert.equal(roots.length, 2);
+  for (const root of roots) {
+    assert.equal(root.proposal.operations.length, 150);
+    assert.equal(root.choiceBundleMemberIds.length, 1);
+    const member = grouped.find((proposal) => proposal.proposal.id === root.choiceBundleMemberIds[0]);
+    assert.equal(member.choiceBundleRootId, root.proposal.id);
+    assert.equal(member.status, 'pending', '分割カードは閲覧可能なまま残す');
+    assert.equal(root.status, 'pending');
+    assert.equal(root.structureDependencyId, null);
+  }
+});
+
+test('throws an actionable error when combined validation rejects instead of returning a silent fallback signal', () => {
   const rejects = createEditor();
   rejects.applyOperations = () => { throw new Error('candidate rejected'); };
-  assert.equal(createCombinedReorganizationPreview([item('one', [move('class-a', 'middle-a')], ['class-a'])], [], rejects, 'work'), null);
+  assert.throws(() => createCombinedReorganizationPreview(
+    [item('one', [move('class-a', 'middle-a')], ['class-a'])], [], rejects, 'work'
+  ), { code: 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED', message: /事前検証に失敗/u });
 });

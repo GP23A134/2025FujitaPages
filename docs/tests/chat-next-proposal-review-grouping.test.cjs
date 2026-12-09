@@ -36,6 +36,33 @@ test('single-group previews do not require a parent accordion overview', () => {
 
 test('applying every proposal clears persisted pending interaction and temporary structure selection', () => {
   const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
-  assert.match(source, /\.\.\.\(allApplied \|\| partial \? \{ pendingInteraction: null \} : \{\}\)/u);
+  assert.match(source, /\.\.\.\(allApplied \? \{ pendingInteraction: null \} : \{\}\)/u);
   assert.match(source, /if \(allApplied\) \{\s*clearPendingStructureSelection\(\);\s*setStructureReviewPromptExamples\(false\);/u);
+});
+
+test('work completion requires every ordinary proposal applied and one applied choice per alternative group', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
+  const helper = source.match(/function areProposalChoicesApplied\(proposals\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(helper, 'completion predicate exists');
+  const areProposalChoicesApplied = new Function(`${helper}; return areProposalChoicesApplied;`)();
+  assert.equal(areProposalChoicesApplied([{ status: 'applied' }]), true);
+  assert.equal(areProposalChoicesApplied([{ status: 'pending' }]), false, '部分適用は未完了');
+  assert.equal(areProposalChoicesApplied([
+    { alternativeGroupId: 'alt', status: 'applied' },
+    { alternativeGroupId: 'alt', status: 'alternative-rejected' }
+  ]), true);
+  assert.equal(areProposalChoicesApplied([
+    { alternativeGroupId: 'alt', status: 'alternative-rejected' },
+    { alternativeGroupId: 'alt', status: 'alternative-rejected' }
+  ]), false, '選ばれた代替案がない場合は未完了');
+  assert.equal(areProposalChoicesApplied([{ status: 'dismissed' }]), false);
+});
+
+test('bundle split cards stay viewable but cannot be applied independently and partial operations remain pending', () => {
+  const preview = fs.readFileSync(path.join(__dirname,
+    '../web/js/editor/chat-next/ui/proposal-review/proposal-preview.js'), 'utf8');
+  assert.match(preview, /if \(currentProposal\.choiceBundleRootId\) \{\s*throw new Error/u);
+  assert.match(preview, /Boolean\(proposalItem\.choiceBundleRootId\)/u);
+  assert.match(preview, /if \(!allOperationsApplied\) \{\s*currentProposal\.status = 'pending'/u);
+  assert.match(preview, /completedOperationIndexes\.forEach\(\(index\) => currentProposal\.excludedOperationIndexes\.add\(index\)\)/u);
 });

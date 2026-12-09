@@ -6,7 +6,7 @@ import { createEditorContext } from './adapters/editor/editor-context.js?v=20261
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-structure-revision-preservation-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-single-reorganization-review-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-choice-bundle-preview-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
@@ -123,6 +123,10 @@ function serializeProposalCheckpoint(item) {
     structureDependencyId: item.structureDependencyId || null,
     structureGateIds: item.structureGateIds || [],
     structureGateGroups: item.structureGateGroups || [],
+    alternativeGroupId: item.alternativeGroupId || null,
+    choiceBundleId: item.choiceBundleId || null,
+    choiceBundleRootId: item.choiceBundleRootId || null,
+    choiceBundleMemberIds: item.choiceBundleMemberIds || [],
     resolvedTemporaryIds: item.resolvedTemporaryIds || {},
     alternativeGroupId: item.alternativeGroupId || null,
     excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
@@ -132,6 +136,18 @@ function serializeProposalCheckpoint(item) {
     baseDataHash: item.baseDataHash || '',
     executionJob: item.executionJob || null
   };
+}
+
+function areProposalChoicesApplied(proposals) {
+  const alternativeGroups = new Map();
+  for (const item of proposals) {
+    if (item.alternativeGroupId) {
+      if (!alternativeGroups.has(item.alternativeGroupId)) alternativeGroups.set(item.alternativeGroupId, []);
+      alternativeGroups.get(item.alternativeGroupId).push(item);
+    } else if (item.status !== 'applied') return false;
+  }
+  return [...alternativeGroups.values()].every((group) => group.some((item) => item.status === 'applied')
+    && group.every((item) => ['applied', 'alternative-rejected'].includes(item.status)));
 }
 
 function countInputCharacters(value) {
@@ -165,7 +181,7 @@ function attachBatchCheckpoint(proposals, workId) {
       const remainingIds = proposals.flatMap((proposal) => (proposal.proposal.operations || [])
         .flatMap((_, index) => proposal.status === 'applied'
           || proposal.executionJob?.completedOperationIndexes?.includes(index) ? [] : [`${proposal.proposal.id}:operation-${index}`]));
-      const isComplete = proposals.length > 0 && proposals.every((proposal) => proposal.status === 'applied');
+      const isComplete = proposals.length > 0 && areProposalChoicesApplied(proposals);
       const waitingForStructure = proposals.some((proposal) => proposal.status === 'waiting_structure');
       const updated = await runtime.repositories.work.update({ id: workId, patch: {
         status: isComplete ? 'completed' : 'proposal_review',
@@ -441,7 +457,7 @@ async function handleProgressEvent({ type, plan, toolName, text } = {}) {
   if (type === 'work_introduction') {
     const introduction = String(text || plan?.reply || '').trim();
     if (introduction && introduction.length <= 600) {
-      await appendAssistantMessage(`これから行うこと\n${introduction}`);
+      await appendAssistantMessage(introduction);
     }
     return;
   }
@@ -1076,7 +1092,8 @@ async function start() {
     editor: editorContext.editor,
     setStatus: setStatusMessage,
     onApplied: async ({ currentProposal } = {}) => {
-      proposalResponseView?.markApplied(currentProposal?.proposal?.id);
+      if (currentProposal?.status === 'applied') proposalResponseView?.markApplied(currentProposal?.proposal?.id);
+      else proposalResponseView?.refresh?.();
       if (!conversation?.id) return;
       const works = await runtimeReference.repositories.work.list({ conversationId: conversation.id });
       const work = works.find((item) => ['proposal_review', 'running'].includes(item.status)
@@ -1087,12 +1104,16 @@ async function start() {
         followupQuestions = null;
         questionView?.cancel?.();
       }
-      const savedProposals = (work.checkpoint?.proposals || []).map((item) => item.proposal?.id === currentProposal?.proposal?.id
-        ? serializeProposalCheckpoint({ ...currentProposal, status: 'applied' }) : item);
-      const allApplied = savedProposals.length > 0 && savedProposals.every((item) => item.status === 'applied');
+      const liveProposals = new Map((proposalResponseView?.getProposals?.() || [])
+        .map((item) => [item.proposal?.id, item]));
+      const savedProposals = (work.checkpoint?.proposals || []).map((item) => {
+        const live = liveProposals.get(item.proposal?.id);
+        return live ? serializeProposalCheckpoint(live) : item;
+      });
+      const allApplied = savedProposals.length > 0 && areProposalChoicesApplied(savedProposals);
       await runtimeReference.repositories.work.update({ id: work.id, patch: {
         status: allApplied ? 'completed' : 'proposal_review',
-        ...(allApplied || partial ? { pendingInteraction: null } : {}),
+        ...(allApplied ? { pendingInteraction: null } : {}),
         checkpoint: {
           ...(work.checkpoint || {}),
           stage: allApplied ? (partial ? 'partial_reorganization_applied' : 'completed') : 'proposal_review',

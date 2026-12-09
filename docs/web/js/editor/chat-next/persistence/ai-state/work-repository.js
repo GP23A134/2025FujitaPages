@@ -34,11 +34,15 @@ function normalizeProposalCheckpoint(item) {
     structureGateIds: safeIds(item.structureGateIds),
     structureGateGroups: Array.isArray(item.structureGateGroups)
       ? item.structureGateGroups.slice(0, 1000).map(safeIds).filter((ids) => ids.length > 1) : [],
+    alternativeGroupId: safeText(item.alternativeGroupId, 256),
+    choiceBundleId: safeText(item.choiceBundleId, 256),
+    choiceBundleRootId: safeText(item.choiceBundleRootId, 256),
+    choiceBundleMemberIds: safeIds(item.choiceBundleMemberIds),
     resolvedTemporaryIds: item.resolvedTemporaryIds && typeof item.resolvedTemporaryIds === 'object'
       ? Object.fromEntries(Object.entries(item.resolvedTemporaryIds).filter(([temporaryId, realId]) =>
         typeof temporaryId === 'string' && temporaryId.length <= 256 && typeof realId === 'string' && realId.length <= 256).slice(0, 500)) : {},
     excludedOperationIndexes: Array.isArray(item.excludedOperationIndexes)
-      ? item.excludedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
+      ? item.excludedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100000) : [],
     selectedConflictChoices: item.selectedConflictChoices && typeof item.selectedConflictChoices === 'object'
       ? item.selectedConflictChoices : {},
     editableIds: safeIds(item.editableIds),
@@ -50,11 +54,12 @@ function normalizeProposalCheckpoint(item) {
       status: safeText(job.status, 40),
       batchCount: Number.isSafeInteger(job.batchCount) ? job.batchCount : 0,
       totalOperations: Number.isSafeInteger(job.totalOperations) ? job.totalOperations : 0,
-      operationIndexes: Array.isArray(job.operationIndexes) ? job.operationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
+      operationIndexes: Array.isArray(job.operationIndexes) ? job.operationIndexes.filter(Number.isSafeInteger).slice(0, 100000) : [],
       completedOperationIndexes: Array.isArray(job.completedOperationIndexes)
-        ? job.completedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100) : [],
+        ? job.completedOperationIndexes.filter(Number.isSafeInteger).slice(0, 100000) : [],
       nextBatchIndex: Number.isSafeInteger(job.nextBatchIndex) ? job.nextBatchIndex : 0,
-      expectedFingerprint: safeText(job.expectedFingerprint, 500000)
+      expectedFingerprint: safeText(job.expectedFingerprint, 500000),
+      failureReason: safeText(job.failureReason, 1200)
     } : null
   };
 }
@@ -385,7 +390,12 @@ function normalizeWork(record) {
       proposals: (() => {
         if (!Array.isArray(record.checkpoint.proposals)) return [];
         return record.checkpoint.proposals.map(normalizeProposalCheckpoint).filter(Boolean);
-      })()
+      })(),
+      lastFailure: record.checkpoint.lastFailure && typeof record.checkpoint.lastFailure === 'object' ? {
+        code: safeText(record.checkpoint.lastFailure.code, 100),
+        message: safeText(record.checkpoint.lastFailure.message, 1200),
+        occurredAt: Number.isFinite(record.checkpoint.lastFailure.occurredAt) ? record.checkpoint.lastFailure.occurredAt : 0
+      } : null
     } : null,
     pendingInteraction: record.pendingInteraction && typeof record.pendingInteraction === 'object'
       && typeof record.pendingInteraction.question === 'string' ? {
@@ -396,6 +406,7 @@ function normalizeWork(record) {
       } : null,
     status,
     errorCode: safeText(record.errorCode, 100),
+    errorMessage: safeText(record.errorMessage, 1200),
     createdAt: Number.isFinite(record.createdAt) ? record.createdAt : Date.now(),
     updatedAt: Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now()
   };

@@ -8,7 +8,7 @@ const source = fs.readFileSync(sourcePath, 'utf8')
   .replace(/^import .*;\r?\n/gm, '')
   .replace(/^export function /gm, 'function ');
 
-test('uses the combined preview path first and falls back to staged proposals when it cannot combine', () => {
+test('uses the combined preview path and does not fall back to split structure/movement staging', () => {
   const calls = [];
   const combined = [{ stage: 'combined', proposal: { id: 'combined' } }];
   combined.alternativeGroups = [{ id: 'new-alt', proposalIds: ['combined'] }];
@@ -23,17 +23,20 @@ test('uses the combined preview path first and falls back to staged proposals wh
   assert.deepEqual(result, { proposals: combined, alternativeGroups: combined.alternativeGroups });
   assert.deepEqual(calls.map(([kind]) => kind), ['combine']);
 
-  const fallback = new Function('stageDesignProposals', 'createCombinedReorganizationPreviews', 'groupValidatedMovesByParent',
+  let stagedFallbackCalled = false;
+  const failing = new Function('stageDesignProposals', 'createCombinedReorganizationPreviews', 'groupValidatedMovesByParent',
     `${source}\nreturn { stageReorganizationProposals };`)(
-    (...args) => { calls.push(['stage', ...args]); return staged; },
+    (...args) => { stagedFallbackCalled = true; calls.push(['stage', ...args]); return staged; },
     () => null,
     (items) => items
   );
-  assert.equal(fallback.stageReorganizationProposals(['p'], [], {}, 'work'), staged);
-  assert.equal(calls.at(-1)[0], 'stage');
+  assert.throws(() => failing.stageReorganizationProposals(['p'], [], {}, 'work'), {
+    code: 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED', message: /統合できませんでした/u
+  });
+  assert.equal(stagedFallbackCalled, false);
 });
 
-test('attaches structure gates and groups movement proposals through the shared path', () => {
+test('retains the legacy dependency helper behavior without using it as a staging fallback', () => {
   const staged = {
     proposals: [
       { stage: 'structure', proposal: { id: 's1' } },
@@ -42,17 +45,15 @@ test('attaches structure gates and groups movement proposals through the shared 
     alternativeGroups: []
   };
   const pipeline = new Function('stageDesignProposals', 'createCombinedReorganizationPreviews', 'groupValidatedMovesByParent',
-    `${source}\nreturn { prepareReviewableReorganizationProposals };`)(
+    `${source}\nreturn { attachStructureProposalDependencies };`)(
     () => staged,
     () => null,
-    (items, groups, editor) => [...items, { editorSeen: editor }]
+    (items) => items
   );
-  const editor = {};
-  const result = pipeline.prepareReviewableReorganizationProposals([], [], editor, 'work');
+  const result = pipeline.attachStructureProposalDependencies(staged);
   assert.deepEqual(staged.proposals[1].structureGateIds, ['s1']);
   assert.deepEqual(staged.proposals[1].structureGateGroups, []);
-  assert.equal(result.proposals.at(-1).editorSeen, editor);
-  assert.equal(result.alternativeGroups, staged.alternativeGroups);
+  assert.equal(result, staged);
 });
 
 test('groups all operations into one proposal when the total stays within 100', () => {

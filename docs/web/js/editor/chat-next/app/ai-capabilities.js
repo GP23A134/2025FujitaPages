@@ -6,7 +6,7 @@ import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARG
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261209-approved-parent-batch-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
-import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-individual-structure-holds-v1';
+import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-alternative-choice-bundles-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reorganization-performance-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
@@ -14,7 +14,7 @@ import { createReorganizationStructureInputCandidates } from '../proposals/reorg
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-revision-preservation-v1';
 import { getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-structure-category-validation-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-parent-layer-grouping-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-alternative-choice-bundles-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -1804,6 +1804,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
           stage: item.stage || null, structurePlanId: item.structurePlanId || null,
           alternativeGroupId: item.alternativeGroupId || null,
+          choiceBundleId: item.choiceBundleId || null, choiceBundleRootId: item.choiceBundleRootId || null,
+          choiceBundleMemberIds: item.choiceBundleMemberIds || [],
           structureDependencyId: item.structureDependencyId || null, structureGateIds: item.structureGateIds || [],
           structureGateGroups: item.structureGateGroups || [], resolvedTemporaryIds: item.resolvedTemporaryIds || {},
           excludedOperationIndexes: new Set(), editableIds: item.editableIds, availableIds: item.availableIds,

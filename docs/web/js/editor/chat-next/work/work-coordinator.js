@@ -140,6 +140,10 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
           structureDependencyId: item.structureDependencyId || null,
           structureGateIds: item.structureGateIds || [],
           structureGateGroups: item.structureGateGroups || [],
+          alternativeGroupId: item.alternativeGroupId || null,
+          choiceBundleId: item.choiceBundleId || null,
+          choiceBundleRootId: item.choiceBundleRootId || null,
+          choiceBundleMemberIds: item.choiceBundleMemberIds || [],
           resolvedTemporaryIds: item.resolvedTemporaryIds || {},
           excludedOperationIndexes: [...(item.excludedOperationIndexes || [])],
           selectedConflictChoices: item.selectedConflictChoices || {},
@@ -167,10 +171,20 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
       return { ...result, workId: work.id };
     } catch (error) {
       const cancelledMove = error?.name === 'AbortError' && error?.moveToolCancelled === true;
+      const latestWork = await workRepository.get({ conversationId: work.conversationId, workId: work.id }) || work;
       await workRepository.update({ id: work.id, patch: {
         status: cancelledMove ? 'interrupted' : 'failed',
         errorCode: cancelledMove ? 'USER_CANCELLED' : typeof error?.code === 'string' ? error.code : Number.isFinite(error?.status) ? `HTTP_${error.status}` : 'WORK_FAILED',
-        ...(error?.proposalMetrics ? { checkpoint: { ...(work.checkpoint || {}), metrics: error.proposalMetrics } } : {}),
+        errorMessage: String(error?.message || '処理に失敗しました。').slice(0, 1200),
+        checkpoint: {
+          ...(latestWork.checkpoint || {}),
+          ...(error?.proposalMetrics ? { metrics: error.proposalMetrics } : {}),
+          lastFailure: {
+            code: typeof error?.code === 'string' ? error.code : 'WORK_FAILED',
+            message: String(error?.message || '処理に失敗しました。').slice(0, 1200),
+            occurredAt: now()
+          }
+        },
         updatedAt: now()
       } });
       throw error;

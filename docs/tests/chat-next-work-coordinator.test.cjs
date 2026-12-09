@@ -62,3 +62,28 @@ test('saves a cancelled move adapter run as interrupted rather than failed', asy
   assert.equal(savedWork.status, 'interrupted');
   assert.equal(savedWork.errorCode, 'USER_CANCELLED');
 });
+
+test('records integration failure details without overwriting the latest saved checkpoint', async () => {
+  let savedWork;
+  const workRepository = {
+    async create(record) { savedWork = { ...record, id: 'work-failed' }; return savedWork; },
+    async get() { return savedWork; },
+    async update({ patch }) { savedWork = { ...savedWork, ...patch }; return true; }
+  };
+  const coordinator = createWorkCoordinator({
+    workRepository,
+    buildProposal: async () => {
+      savedWork = { ...savedWork, checkpoint: { stage: 'pages_completed', pageResults: ['kept'] } };
+      throw Object.assign(new Error('統合検証に失敗しました。'), { code: 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED' });
+    }
+  });
+  await assert.rejects(coordinator.startWork({
+    conversationId: 'conversation-1', message: '再編',
+    plan: { executionBrief: { objective: '再編' }, summary: '再編', requestedOperations: [], effectiveOperations: [] },
+    workContext: { scope: { editableIds: ['a'] } }
+  }), { code: 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED' });
+  assert.equal(savedWork.status, 'failed');
+  assert.deepEqual(savedWork.checkpoint.pageResults, ['kept']);
+  assert.equal(savedWork.checkpoint.lastFailure.message, '統合検証に失敗しました。');
+  assert.equal(savedWork.errorMessage, '統合検証に失敗しました。');
+});

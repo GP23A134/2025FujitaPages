@@ -66,6 +66,24 @@ test('merges equivalent additions across pages and keeps every reviewed target',
   assert.equal(summary.categories[0].count, 2);
 });
 
+test('preserves every destination-expanded proposal ID and keeps each source as one alternative choice', () => {
+  const editor = { getState: () => ({ classes: [], relations: [] }), applyOperations: () => ({}) };
+  const source = (id, classId, destinations) => ({
+    proposal: { id, title: id, uncertainties: [] },
+    operations: destinations.map((destinationId, index) => ({ type: 'moveClass', classId: `${classId}-${index}`, destinationId })),
+    availableIds: ['top', ...destinations], editableIds: destinations.map((_, index) => `${classId}-${index}`),
+    baseFingerprint: 'f'
+  });
+  const result = mergeReorganizationPageResults([{
+    proposals: [source('option-a', 'a', ['dest-a', 'dest-b', 'dest-c', 'dest-d']), source('option-b', 'b', ['dest-e'])],
+    alternativeGroups: [{ id: 'choice', proposalIds: ['option-a', 'option-b'] }]
+  }], editor, 'plan');
+
+  assert.equal(result.alternativeGroups[0].proposalIds.length, 5);
+  assert.deepEqual(result.alternativeGroups[0].choices.map((choice) => choice.proposalIds.length), [4, 1]);
+  assert.equal(new Set(result.alternativeGroups[0].proposalIds).size, 5);
+});
+
 test('compacts structure assessment reasons across pages', () => {
   const editor = { getState: () => ({ classes: [], relations: [] }), applyOperations: () => ({}) };
   const result = mergeReorganizationPageResults([

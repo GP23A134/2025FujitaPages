@@ -1,5 +1,11 @@
 const MAX_PROPOSAL_OPERATIONS = 100;
 
+function assemblyError(message, cause) {
+  const error = new Error(message, cause ? { cause } : undefined);
+  error.code = 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED';
+  return error;
+}
+
 function uniqueOperations(operations) {
   const seen = new Set();
   return operations.filter((operation) => {
@@ -98,8 +104,8 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       status: 'pending'
     });
   }
-  if (!items.length) return null;
-  if (items.some((item) => item.proposal?.questions?.length)) return null;
+  if (!items.length) throw assemblyError('統合対象の変更案がありません。');
+  if (items.some((item) => item.proposal?.questions?.length)) throw assemblyError('未回答の確認事項があるため変更案を統合できません。');
   const base = items[0];
   const state = editor.getState();
   const classes = state.classes || [];
@@ -122,23 +128,23 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   }
 
   for (const item of items) {
-    if (item.baseFingerprint !== base.baseFingerprint) return null;
+    if (item.baseFingerprint !== base.baseFingerprint) throw assemblyError('変更案の作成時点が一致しないため統合できません。');
     for (const operation of item.operations || item.proposal?.operations || []) {
       const key = JSON.stringify(operation);
       sourceByOperationKey.set(key, item);
       if (operation.type === 'addClass') {
-        if (!operation.temporaryId) return null;
+        if (!operation.temporaryId) throw assemblyError('新設クラスの一時IDがないため統合できません。');
         const previous = additionsById.get(operation.temporaryId);
         if (previous && (previous.label !== operation.label || previous.parentId !== operation.parentId
-          || previous.classType !== operation.classType)) return null;
+          || previous.classType !== operation.classType)) throw assemblyError('同じ一時IDに異なる新設クラスが割り当てられているため統合できません。');
         if (!approvedAdditionIds.has(operation.temporaryId)) additionsById.set(operation.temporaryId, operation);
         parentById.set(operation.temporaryId, operation.parentId || '');
       } else if (operation.type === 'moveClass') {
-        if (!operation.classId || !operation.destinationId) return null;
+        if (!operation.classId || !operation.destinationId) throw assemblyError('移動元または移動先が不足しているため統合できません。');
         const previous = movesByClassId.get(operation.classId);
-        if (previous && previous.destinationId !== operation.destinationId) return null;
+        if (previous && previous.destinationId !== operation.destinationId) throw assemblyError('同じクラスに複数の移動先が指定されているため統合できません。');
         if (!previous) movesByClassId.set(operation.classId, operation);
-      } else return null;
+      } else throw assemblyError('統合に対応していない操作が含まれています。');
     }
   }
 
@@ -148,21 +154,21 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     let current = move.destinationId;
     const visiting = new Set();
     while (additionsById.has(current)) {
-      if (visiting.has(current)) return null;
+      if (visiting.has(current)) throw assemblyError('新設クラスの親子関係に循環があります。');
       visiting.add(current);
       current = additionsById.get(current).parentId || '';
     }
-    if (String(current).startsWith('reorg:')) return null;
+    if (String(current).startsWith('reorg:')) throw assemblyError('移動先の親クラスが変更案内で解決できません。');
   }
   for (const temporaryId of additionsById.keys()) {
     let current = temporaryId;
     const visiting = new Set();
     while (additionsById.has(current)) {
-      if (visiting.has(current)) return null;
+      if (visiting.has(current)) throw assemblyError('新設クラスの親子関係に循環があります。');
       visiting.add(current);
       current = additionsById.get(current).parentId || '';
     }
-    if (String(current).startsWith('reorg:')) return null;
+    if (String(current).startsWith('reorg:')) throw assemblyError('新設クラスの親クラスが変更案内で解決できません。');
   }
 
   const totalOperationCount = validAdditionIds.size + movesByClassId.size;
@@ -213,8 +219,8 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     try {
       editor.applyOperations(operations, base.baseFingerprint, editableIds,
         [...availableIds], sourceBase.operationPolicy);
-    } catch {
-      return null;
+    } catch (error) {
+      throw assemblyError('統合した変更案の事前検証に失敗しました。', error);
     }
     return [preview];
   }
@@ -243,11 +249,9 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   }
 
   const groupByParent = groups;
-  const ownerByAdditionId = new Map();
   for (const group of groupByParent.values()) {
     group.additions = uniqueOperations(group.additions);
     group.moves = uniqueOperations(group.moves);
-    group.additions.forEach((operation) => ownerByAdditionId.set(operation.temporaryId, group.parentId));
   }
 
   const orderedGroups = [...groupByParent.values()].sort((left, right) => {
@@ -268,21 +272,19 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     return depth;
   }
 
-  const proposalIdByParent = new Map();
+  const proposalIdByAdditionId = new Map();
   const result = [];
   for (const [groupIndex, group] of orderedGroups.entries()) {
     if (!group.additions.length && !group.moves.length) continue;
-    const parentAdditionOwner = ownerByAdditionId.get(group.parentId);
     const parentDependency = additionsById.has(group.parentId)
-      ? proposalIdByParent.get(parentAdditionOwner || '') || null : null;
-    if (additionsById.has(group.parentId) && !parentDependency) return null;
+      ? proposalIdByAdditionId.get(group.parentId) || null : null;
+    if (additionsById.has(group.parentId) && !parentDependency) throw assemblyError('新設クラスの親にあたる提案を特定できません。');
     const sourceItems = [...group.sourceItems];
     const sourceBase = sourceItems[0] || base;
+    const orderedOperations = [...group.additions, ...group.moves];
     const chunks = [];
-    const firstChunkCapacity = Math.max(0, MAX_PROPOSAL_OPERATIONS - group.additions.length);
-    chunks.push([...group.additions, ...group.moves.slice(0, firstChunkCapacity)]);
-    for (let offset = firstChunkCapacity; offset < group.moves.length; offset += MAX_PROPOSAL_OPERATIONS) {
-      chunks.push(group.moves.slice(offset, offset + MAX_PROPOSAL_OPERATIONS));
+    for (let offset = 0; offset < orderedOperations.length; offset += MAX_PROPOSAL_OPERATIONS) {
+      chunks.push(orderedOperations.slice(offset, offset + MAX_PROPOSAL_OPERATIONS));
     }
     const chunkCount = chunks.length;
     let previousId = null;
@@ -313,12 +315,14 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
         try {
           editor.applyOperations(operations, base.baseFingerprint, editableIds,
             [...availableIds], sourceBase.operationPolicy);
-        } catch {
-          return null;
+        } catch (error) {
+          throw assemblyError('分割した変更案の事前検証に失敗しました。', error);
         }
       }
       result.push(preview);
-      if (chunkIndex === 0) proposalIdByParent.set(group.parentId, proposalId);
+      operations.filter((operation) => operation.type === 'addClass').forEach((operation) => {
+        proposalIdByAdditionId.set(operation.temporaryId, proposalId);
+      });
       previousId = proposalId;
     }
   }
@@ -328,6 +332,11 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
 export function createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
   const items = Array.isArray(proposals) ? proposals : [];
   const alternatives = Array.isArray(alternativeGroups) ? alternativeGroups : [];
+  if (!items.length && !(structurePlan?.additions || []).length) {
+    const empty = [];
+    empty.alternativeGroups = [];
+    return empty;
+  }
   if (!alternatives.length) return buildParentGroupedProposals(items, editor, structurePlanId, structurePlan);
   const itemById = new Map(items.map((item) => [item.proposal?.id, item]));
   const alternativeSourceIds = new Set(alternatives.flatMap((group) => group.proposalIds || []));
@@ -337,30 +346,66 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
   const independentItems = items.filter((item) => !alternativeSourceIds.has(item.proposal?.id));
   if (independentItems.length) {
     const independent = buildParentGroupedProposals(independentItems, editor, structurePlanId, structurePlan);
-    if (!independent) return null;
     output.push(...independent);
   }
 
   for (const [alternativeIndex, alternative] of alternatives.entries()) {
-    const branchesByGroup = new Map();
-    for (const sourceId of alternative.proposalIds || []) {
-      const source = itemById.get(sourceId);
-      if (!source) continue;
-      const branch = buildParentGroupedProposals([source], editor, structurePlanId, structurePlan);
-      if (!branch) return null;
-      for (const proposal of branch) {
-        output.push(proposal);
-        const key = `${proposal.parentGroupKey || '*'}:${proposal.parentGroupChunkIndex || 0}`;
-        if (!branchesByGroup.has(key)) branchesByGroup.set(key, []);
-        branchesByGroup.get(key).push(proposal);
+    const choiceRoots = [];
+    const choices = Array.isArray(alternative.choices) && alternative.choices.length
+      ? alternative.choices
+      : (alternative.proposalIds || []).map((id) => ({ id, proposalIds: [id] }));
+    for (const [choiceIndex, choice] of choices.entries()) {
+      const sources = (choice.proposalIds || []).map((id) => itemById.get(id)).filter(Boolean);
+      if (!sources.length) throw assemblyError('代替案の構成要素を特定できません。');
+      if (sources.some((item) => item.baseFingerprint !== sources[0].baseFingerprint)) {
+        throw assemblyError('代替案を構成する提案の基準データが一致しません。');
       }
+      const source = sources.length === 1 ? sources[0] : {
+        ...sources[0],
+        proposal: {
+          ...sources[0].proposal,
+          id: `choice_${alternative.id || alternativeIndex}_${choice.id || choiceIndex}`,
+          title: sources[0].proposal?.title || `代替案 ${choiceIndex + 1}`,
+          reason: [...new Set(sources.map((item) => item.proposal?.reason).filter(Boolean))].join('\n\n'),
+          uncertainties: [...new Set(sources.flatMap((item) => item.proposal?.uncertainties || []))],
+          operations: uniqueOperations(sources.flatMap((item) => item.operations || item.proposal?.operations || []))
+        },
+        operations: uniqueOperations(sources.flatMap((item) => item.operations || item.proposal?.operations || [])),
+        editableIds: [...new Set(sources.flatMap((item) => item.editableIds || []))],
+        availableIds: [...new Set(sources.flatMap((item) => item.availableIds || []))]
+      };
+      const branch = buildParentGroupedProposals([source], editor, structurePlanId, structurePlan);
+      if (!branch.length) throw assemblyError('代替案の統合結果が空でした。');
+      const root = branch[0];
+      if (branch.length > 1) {
+        const memberIds = branch.slice(1).map((proposal) => proposal.proposal.id);
+        root.choiceBundleMemberIds = memberIds;
+        root.choiceBundleId = `${alternative.id || `alternative_${alternativeIndex + 1}`}:${choice.id || choiceIndex}`;
+        root.proposal.title = `代替案：${root.proposal.title || source.proposal?.title || '再編案'}`;
+        root.proposal.operations = branch.flatMap((proposal) => proposal.proposal.operations || proposal.operations || []);
+        root.operations = root.proposal.operations;
+        const additionCount = root.operations.filter((operation) => operation.type === 'addClass').length;
+        const moveCount = root.operations.filter((operation) => operation.type === 'moveClass').length;
+        root.proposal.summary = `${additionCount ? `追加${additionCount}件` : ''}${additionCount && moveCount ? '・' : ''}`
+          + `${moveCount ? `移動${moveCount}件` : ''}を連動する分割案${branch.length}件としてまとめて適用します。`;
+        root.editableIds = [...new Set(branch.flatMap((proposal) => proposal.editableIds || []))];
+        root.availableIds = [...new Set(branch.flatMap((proposal) => proposal.availableIds || []))];
+        root.structureDependencyId = null;
+        root.status = 'pending';
+        branch.slice(1).forEach((member, index) => {
+          member.choiceBundleId = root.choiceBundleId;
+          member.choiceBundleRootId = root.proposal.id;
+          member.proposal.title = `連動分割 ${index + 2}/${branch.length}：${member.proposal.title || '再編案'}`;
+          member.status = 'pending';
+        });
+      }
+      branch.forEach((proposal) => output.push(proposal));
+      choiceRoots.push(root);
     }
-    for (const [branchIndex, branchProposals] of [...branchesByGroup.values()].entries()) {
-      if (branchProposals.length < 2) continue;
-      const id = `${alternative.id || `alternative_${alternativeIndex + 1}`}_parent_${branchIndex + 1}`;
-      branchProposals.forEach((proposal) => { proposal.alternativeGroupId = id; });
-      outputAlternativeGroups.push({ id, proposalIds: branchProposals.map((proposal) => proposal.proposal.id) });
-    }
+    if (choiceRoots.length < 2) continue;
+    const id = alternative.id || `alternative_${alternativeIndex + 1}`;
+    choiceRoots.forEach((proposal) => { proposal.alternativeGroupId = id; });
+    outputAlternativeGroups.push({ id, proposalIds: choiceRoots.map((proposal) => proposal.proposal.id) });
   }
   output.alternativeGroups = outputAlternativeGroups;
   return output;
