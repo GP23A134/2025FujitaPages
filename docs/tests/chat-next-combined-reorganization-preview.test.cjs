@@ -69,6 +69,40 @@ test('groups each new middle class with moves destined for it and keeps child de
   assert.equal(parent.candidate, null, '候補グラフを提案に保持しない');
 });
 
+test('reuses an existing class with the same type, label, and parent in a fixed structure plan', () => {
+  const existing = { id: 'middle-existing', type: 'middle', label: '既存分類' };
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '上位分類' }, existing, { id: 'class-a', type: 'class', label: '対象' }
+  ], [{ child: existing.id, parent: 'top-1' }, { child: 'class-a', parent: 'top-1' }]);
+  const grouped = createCombinedReorganizationPreviews([item('reuse-existing', [
+    add('reorg:existing', '既存分類', 'top-1'), move('class-a', 'reorg:existing')
+  ], ['class-a'])], [], editor, 'work-reuse-existing', {
+    additions: [{ temporaryId: 'reorg:existing', classType: 'middle', label: '既存分類', parentId: 'top-1' }],
+    categories: [{ kind: 'new_middle', tempId: 'reorg:existing', label: '既存分類', parentId: 'top-1' }]
+  });
+  assert.equal(grouped.length, 1);
+  assert.deepEqual(grouped[0].operations, [move('class-a', 'middle-existing')]);
+  assert.deepEqual(grouped[0].availableIds.includes('middle-existing'), true);
+  assert.match(grouped[0].proposal.uncertainties.join(' '), /既存「既存分類」を再利用/u);
+});
+
+test('does not reuse a same-name class under a different parent', () => {
+  const existing = { id: 'middle-existing', type: 'middle', label: '既存分類' };
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '上位分類' }, { id: 'top-2', type: 'top', label: '別の上位分類' },
+    existing, { id: 'class-a', type: 'class', label: '対象' }
+  ], [{ child: existing.id, parent: 'top-2' }, { child: 'class-a', parent: 'top-1' }]);
+  const grouped = createCombinedReorganizationPreviews([item('do-not-reuse-other-parent', [
+    add('reorg:new', '既存分類', 'top-1'), move('class-a', 'reorg:new')
+  ], ['class-a'])], [], editor, 'work-no-reuse-other-parent', {
+    additions: [{ temporaryId: 'reorg:new', classType: 'middle', label: '既存分類', parentId: 'top-1' }],
+    categories: [{ kind: 'new_middle', tempId: 'reorg:new', label: '既存分類', parentId: 'top-1' }]
+  });
+  assert.equal(grouped[0].operations.some((operation) => operation.type === 'addClass'), true);
+  assert.equal(grouped[0].operations.some((operation) => operation.type === 'moveClass'
+    && operation.destinationId === 'middle-existing'), false);
+});
+
 test('resolves fixed structure-plan temporary parent IDs to the same canonical IDs used by paged proposals', () => {
   const editor = createEditor();
   const canonical = (label, parentId) => {

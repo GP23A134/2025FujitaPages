@@ -175,6 +175,59 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     }
   }
 
+  const parentByChild = new Map((state.relations || []).map(({ child, parent }) => [child, parent]));
+  const classById = new Map(classes.map((item) => [item.id, item]));
+  const aliases = new Map();
+  const reusedClassLabels = new Map();
+  const resolveAlias = (id) => {
+    const seen = new Set();
+    let resolved = id;
+    while (aliases.has(resolved) && !seen.has(resolved)) {
+      seen.add(resolved);
+      resolved = aliases.get(resolved);
+    }
+    return resolved;
+  };
+  // Reuse only an existing class with the same type, normalized label, and
+  // planned parent. A same-name class elsewhere is not a valid substitute.
+  let changedAliases = true;
+  while (changedAliases) {
+    changedAliases = false;
+    for (const [temporaryId, addition] of additionsById) {
+      if (aliases.has(temporaryId)) continue;
+      const parentId = resolveAlias(addition.parentId);
+      const label = String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase();
+      const matches = classes.filter((item) => item.type === addition.classType
+        && String(item.label || '').normalize('NFKC').trim().toLocaleLowerCase() === label
+        && parentByChild.get(item.id) === parentId);
+      if (matches.length > 1) throw assemblyError(`親クラス配下に同じ名称の「${addition.label}」が複数あり、再利用先を決められません。`);
+      if (matches.length === 1) {
+        aliases.set(temporaryId, matches[0].id);
+        reusedClassLabels.set(matches[0].id, matches[0].label);
+        changedAliases = true;
+      }
+    }
+  }
+  if (aliases.size) {
+    for (const [temporaryId, addition] of [...additionsById]) {
+      if (aliases.has(temporaryId)) {
+        additionsById.delete(temporaryId);
+        approvedAdditionIds.delete(temporaryId);
+      } else if (addition.parentId !== resolveAlias(addition.parentId)) {
+        additionsById.set(temporaryId, { ...addition, parentId: resolveAlias(addition.parentId) });
+      }
+    }
+    for (const [classId, move] of movesByClassId) {
+      const destinationId = resolveAlias(move.destinationId);
+      if (destinationId !== move.destinationId) movesByClassId.set(classId, { ...move, destinationId });
+    }
+    // Keep the class lookup explicit here: it documents that aliases must end
+    // at real classes before proposal grouping and validation.
+    for (const realId of aliases.values()) {
+      if (!classById.has(realId)) throw assemblyError('再利用する既存クラスを特定できません。');
+    }
+  }
+
   const validAdditionIds = new Set(additionsById.keys());
   for (const move of movesByClassId.values()) {
     let current = move.destinationId;
@@ -223,6 +276,9 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   for (const group of groupByParent.values()) {
     group.additions = uniqueOperations(group.additions);
     group.moves = uniqueOperations(group.moves);
+    if (reusedClassLabels.has(group.parentId)) {
+      group.uncertainties.add(`同じ親配下の既存「${reusedClassLabels.get(group.parentId)}」を再利用します。`);
+    }
   }
 
   const depthOfAddition = (id) => {
