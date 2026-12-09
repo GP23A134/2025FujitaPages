@@ -53,3 +53,37 @@ test('attaches structure gates and groups movement proposals through the shared 
   assert.equal(result.proposals.at(-1).editorSeen, editor);
   assert.equal(result.alternativeGroups, staged.alternativeGroups);
 });
+
+test('preserves destination groups and add-class dependencies through reviewable staging', () => {
+  const combinedSource = fs.readFileSync(path.join(__dirname,
+    '../web/js/editor/chat-next/proposals/combined-reorganization-preview.js'), 'utf8')
+    .replace(/^export function /gm, 'function ');
+  const { createCombinedReorganizationPreviews } = new Function(`${combinedSource}\nreturn { createCombinedReorganizationPreviews };`)();
+  const stagedSource = source;
+  const pipeline = new Function('stageDesignProposals', 'createCombinedReorganizationPreviews', 'groupValidatedMovesByParent',
+    `${stagedSource}\nreturn { stageReorganizationProposals };`)(
+    () => { throw new Error('combined path should be used'); },
+    createCombinedReorganizationPreviews,
+    (items) => items
+  );
+  const operations = [
+    { type: 'addClass', temporaryId: 'reorg:parent', classType: 'middle', label: '親', parentId: 'top-1' },
+    { type: 'addClass', temporaryId: 'reorg:child', classType: 'middle', label: '子', parentId: 'reorg:parent' },
+    { type: 'moveClass', classId: 'class-a', destinationId: 'reorg:child' }
+  ];
+  const workItem = {
+    proposal: { id: 'source', title: 'source', summary: 'source', operations, reason: '', uncertainties: [] },
+    operations, editableIds: ['class-a'], availableIds: ['top-1'], operationPolicy: { allowMove: true },
+    baseFingerprint: 'fp', baseDataHash: 'hash', status: 'pending'
+  };
+  const result = pipeline.stageReorganizationProposals([workItem], [], {
+    getState: () => ({ classes: [{ id: 'top-1', type: 'top', label: '上位' }], relations: [] }),
+    applyOperations: () => ({})
+  }, 'work');
+  assert.equal(result.proposals.length, 2);
+  const parent = result.proposals.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:parent'));
+  const child = result.proposals.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:child'));
+  assert.ok(parent && child);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
+  assert.equal(child.status, 'waiting_structure');
+});

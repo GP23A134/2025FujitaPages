@@ -1,5 +1,27 @@
 import { composeProposalOperations, conflictChoicesComplete } from '../../domain/proposal-engine.js';
 
+export function resolveTemporaryClassReferences(additionOperations, candidateClasses, dependentOperations) {
+  const knownTemporaryIds = new Set((additionOperations || [])
+    .filter((operation) => operation.type === 'addClass').map((operation) => operation.temporaryId));
+  const temporaryToReal = new Map();
+  for (const operation of additionOperations || []) {
+    if (operation.type !== 'addClass' || !operation.temporaryId) continue;
+    const resolved = (candidateClasses || []).find((item) => item.type === operation.classType
+      && item.label.trim() === String(operation.label || '').trim());
+    if (resolved) temporaryToReal.set(operation.temporaryId, resolved.id);
+  }
+  const operations = (dependentOperations || []).map((operation) => {
+    const next = { ...operation };
+    for (const key of ['classId', 'parentId', 'destinationId']) {
+      if (temporaryToReal.has(next[key])) next[key] = temporaryToReal.get(next[key]);
+    }
+    return next;
+  });
+  const unresolved = operations.some((operation) => ['classId', 'parentId', 'destinationId']
+    .some((key) => knownTemporaryIds.has(operation[key])));
+  return { operations, temporaryToReal, unresolved };
+}
+
 function partitionIndependentOperations(operations, relations = []) {
   if (!Array.isArray(operations) || operations.length <= 1) return [operations || []];
   const parent = operations.map((_, index) => index);
@@ -1854,16 +1876,10 @@ export const createProposalPreview = ({
         item.status = item.alternativeGroupId && (item.alternativeGroupId === currentProposal.alternativeGroupId || alternativeAlreadyChosen)
           ? 'alternative-rejected' : 'stale';
       });
-    if (currentProposal.stage === 'structure') {
-      const temporaryToReal = new Map();
-      const knownTemporaryIds = new Set((currentProposal.proposal.operations || [])
-        .filter((operation) => operation.type === 'addClass').map((operation) => operation.temporaryId));
-      for (const operation of candidateOperations) {
-        if (operation.type !== 'addClass') continue;
-        const resolved = candidate.classes.find((item) => item.type === operation.classType
-          && item.label.trim() === String(operation.label || '').trim());
-        if (resolved) temporaryToReal.set(operation.temporaryId, resolved.id);
-      }
+    if (candidateOperations.some((operation) => operation.type === 'addClass')) {
+      const { temporaryToReal, unresolved: unresolvedTemporaryReferences } = resolveTemporaryClassReferences(
+        candidateOperations, candidate.classes, []
+      );
       const currentFingerprint = stateFingerprint();
       let appliedHash = '';
       try { appliedHash = await currentDataHash(); } catch { /* Keep dependent proposals stale until the next preview can revalidate data. */ }
@@ -1872,23 +1888,16 @@ export const createProposalPreview = ({
         const dependency = conversationItems.find((item) => item.type === 'proposal'
           && item.proposal.id === dependent.structureDependencyId);
         if (dependency?.status === 'applied' && dependent.structureDependencyId === currentProposal.id) {
-          const remapped = (dependent.proposal.operations || []).map((operation) => {
-            const next = { ...operation };
-            for (const key of ['classId', 'parentId', 'destinationId']) {
-              if (temporaryToReal.has(next[key])) next[key] = temporaryToReal.get(next[key]);
-            }
-            return next;
-          });
-          const unresolved = remapped.some((operation) => ['classId', 'parentId', 'destinationId']
-            .some((key) => knownTemporaryIds.has(operation[key])));
-          if (unresolved) {
+          const remappedResult = resolveTemporaryClassReferences(candidateOperations, candidate.classes,
+            dependent.proposal.operations || []);
+          if (remappedResult.unresolved || unresolvedTemporaryReferences) {
             dependent.status = 'invalid';
             dependent.proposal.uncertainties ||= [];
             dependent.proposal.uncertainties.push('依存する一時IDを実IDへ解決できなかったため、移動案を停止しました。');
             continue;
           }
-          dependent.proposal.operations = remapped;
-          dependent.operations = remapped;
+          dependent.proposal.operations = remappedResult.operations;
+          dependent.operations = remappedResult.operations;
           dependent.resolvedTemporaryIds = {
             ...(dependent.resolvedTemporaryIds || {}), ...Object.fromEntries(temporaryToReal)
           };

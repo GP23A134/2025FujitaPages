@@ -7,140 +7,177 @@ function readAdditionChain(destinationId, additionsById) {
     visiting.add(currentId);
     const addition = additionsById.get(currentId);
     chain.push(addition);
-    currentId = addition.parentId || '';
+    currentId = addition.operation.parentId || '';
   }
   if (String(currentId).startsWith('reorg:')) return null;
   if (destinationId && !chain.length && String(destinationId).startsWith('reorg:')) return null;
   return chain.reverse();
 }
 
-/**
- * Build one preview proposal for each independently applicable middle-class
- * destination. Destinations that share a newly-created ancestor stay together
- * so the ancestor is never duplicated across proposals.
- */
+function uniqueOperations(operations) {
+  const seen = new Set();
+  return operations.filter((operation) => {
+    const key = JSON.stringify(operation);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Build review proposals by destination, keeping each new destination's add and moves together. */
 export function createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId) {
   const items = Array.isArray(proposals) ? proposals : [];
   if (!items.length || (alternativeGroups || []).length) return null;
   if (items.some((item) => item.proposal?.questions?.length)) return null;
 
+  const base = items[0];
   const additionsById = new Map();
   const movesByTarget = new Map();
-  const sourceByTarget = new Map();
-  const reasons = new Set();
-  const uncertainties = new Set();
-  const groupByKey = new Map();
-  const base = items[0];
+  const groupByDestination = new Map();
+
+  const ensureGroup = (destinationId) => {
+    if (!groupByDestination.has(destinationId)) groupByDestination.set(destinationId, {
+      destinationId, moves: [], addition: null, sourceItems: new Set(), reasons: new Set(), uncertainties: new Set()
+    });
+    return groupByDestination.get(destinationId);
+  };
 
   for (const item of items) {
     if (item.baseFingerprint !== base.baseFingerprint) return null;
-    if (item.proposal?.reason) reasons.add(item.proposal.reason);
-    (item.proposal?.uncertainties || []).forEach((text) => uncertainties.add(text));
-
     for (const operation of item.operations || item.proposal?.operations || []) {
       if (operation.type === 'addClass') {
         if (!operation.temporaryId) return null;
         const previous = additionsById.get(operation.temporaryId);
-        if (previous && JSON.stringify(previous) !== JSON.stringify(operation)) return null;
-        additionsById.set(operation.temporaryId, operation);
+        if (previous && JSON.stringify(previous.operation) !== JSON.stringify(operation)) return null;
+        additionsById.set(operation.temporaryId, { operation, item });
+        const group = ensureGroup(operation.temporaryId);
+        group.sourceItems.add(item);
+        if (item.proposal?.reason) group.reasons.add(item.proposal.reason);
+        (item.proposal?.uncertainties || []).forEach((text) => group.uncertainties.add(text));
         continue;
       }
       if (operation.type !== 'moveClass' || !operation.classId || !operation.destinationId) return null;
       const previous = movesByTarget.get(operation.classId);
-      if (previous && previous.destinationId !== operation.destinationId) return null;
-      movesByTarget.set(operation.classId, operation);
-      sourceByTarget.set(operation.classId, item);
+      if (previous && previous.operation.destinationId !== operation.destinationId) return null;
+      if (!previous) movesByTarget.set(operation.classId, { operation, item });
+      const group = ensureGroup(operation.destinationId);
+      if (!previous) group.moves.push(operation);
+      group.sourceItems.add(item);
+      if (item.proposal?.reason) group.reasons.add(item.proposal.reason);
+      (item.proposal?.uncertainties || []).forEach((text) => group.uncertainties.add(text));
     }
   }
-  if (!movesByTarget.size) return null;
 
-  for (const move of movesByTarget.values()) {
-    const chain = readAdditionChain(move.destinationId, additionsById);
-    if (!chain) return null;
-    const root = chain[0];
-    const key = root ? `added-tree:${root.temporaryId}` : `existing:${move.destinationId}`;
-    if (!groupByKey.has(key)) groupByKey.set(key, { key, root, moves: [], additions: new Map() });
-    const group = groupByKey.get(key);
-    group.moves.push(move);
-    chain.forEach((addition) => group.additions.set(addition.temporaryId, addition));
+  for (const [temporaryId, addition] of additionsById) {
+    const group = ensureGroup(temporaryId);
+    if (group.addition && JSON.stringify(group.addition.operation) !== JSON.stringify(addition.operation)) return null;
+    group.addition = addition;
+    group.sourceItems.add(addition.item);
   }
 
   const state = editor.getState();
   const classById = new Map((state.classes || []).map((item) => [item.id, item]));
-  const groups = [...groupByKey.values()].sort((left, right) => {
-    const leftLabel = left.root?.label || classById.get(left.moves[0]?.destinationId)?.label || left.key;
-    const rightLabel = right.root?.label || classById.get(right.moves[0]?.destinationId)?.label || right.key;
-    return leftLabel.localeCompare(rightLabel, 'ja');
-  });
+  const pendingGroups = [...groupByDestination.values()];
+  const groupDepth = (destinationId) => {
+    const chain = readAdditionChain(destinationId, additionsById);
+    return chain ? chain.length : Number.MAX_SAFE_INTEGER;
+  };
+  pendingGroups.sort((left, right) => groupDepth(left.destinationId) - groupDepth(right.destinationId)
+    || String(left.destinationId).localeCompare(String(right.destinationId)));
 
-  const previews = [];
-  for (const [groupIndex, group] of groups.entries()) {
-    const orderedAdditions = [];
-    const visiting = new Set();
-    const visited = new Set();
-    const visitAddition = (id) => {
-      if (visited.has(id)) return true;
-      if (visiting.has(id)) return false;
-      const operation = group.additions.get(id);
-      if (!operation) return false;
-      visiting.add(id);
-      if (operation.parentId && group.additions.has(operation.parentId)
-        && !visitAddition(operation.parentId)) return false;
-      visiting.delete(id);
-      visited.add(id);
-      orderedAdditions.push(operation);
-      return true;
-    };
-    for (const id of group.additions.keys()) if (!visitAddition(id)) return null;
-
-    const moves = group.moves;
-    const operations = [...orderedAdditions, ...moves];
-    const groupItems = moves.map((operation) => sourceByTarget.get(operation.classId)).filter(Boolean);
-    const groupEditableIds = [...new Set(moves.map((operation) => operation.classId))];
-    const groupAvailableIds = new Set(groupItems.flatMap((item) => item.availableIds || []));
-    for (const operation of operations) {
-      for (const id of [operation.classId, operation.destinationId, operation.parentId]) {
-        if (id) groupAvailableIds.add(id);
+  const previewGroups = [];
+  const proposalIdByDestination = new Map();
+  for (const [groupIndex, group] of pendingGroups.entries()) {
+    const addition = group.addition?.operation || null;
+    const parentId = addition?.parentId || null;
+    const hasNewParent = Boolean(parentId && additionsById.has(parentId));
+    const sourceItems = [...group.sourceItems];
+    if (!sourceItems.length) return null;
+    const destination = classById.get(group.destinationId);
+    const destinationLabel = addition?.label || destination?.label || '分類先';
+    const title = addition
+      ? `再編案（新設「${destinationLabel}」）`
+      : `移動案（${destinationLabel}）`;
+    const maxMoves = 100 - (addition ? 1 : 0);
+    if (maxMoves < 1) return null;
+    const moveChunks = [];
+    for (let offset = 0; offset < group.moves.length; offset += maxMoves) {
+      moveChunks.push(group.moves.slice(offset, offset + maxMoves));
+    }
+    if (!moveChunks.length) moveChunks.push([]);
+    let previousChunkProposalId = null;
+    for (const [chunkIndex, moves] of moveChunks.entries()) {
+      const chunkAddition = chunkIndex === 0 ? addition : null;
+      const sourceBase = sourceItems[0];
+      const operations = uniqueOperations([...(chunkAddition ? [chunkAddition] : []), ...moves]);
+      const editableIds = [...new Set(moves.map((operation) => operation.classId))];
+      const availableIds = new Set(sourceItems.flatMap((item) => item.availableIds || []));
+      for (const operation of operations) {
+        for (const id of [operation.classId, operation.destinationId, operation.parentId]) {
+          if (id) availableIds.add(id);
+        }
       }
+      const proposalId = `hierarchy_reorganization_${structurePlanId || 'combined'}_${groupIndex + 1}_${chunkIndex + 1}`;
+      const summary = chunkAddition
+        ? `新設クラス1件と、移動${moves.length}件をまとめます。`
+        : addition
+          ? `新設「${destinationLabel}」への移動${moves.length}件`
+          : `移動先「${destinationLabel}」への変更 ${moves.length}件`;
+      const preview = {
+        ...sourceBase,
+        proposal: {
+          ...sourceBase.proposal,
+          id: proposalId,
+          title: `${title}${moveChunks.length > 1 ? ` ${chunkIndex + 1}` : ''}`,
+          summary,
+          reason: [...group.reasons].join('\n\n') || '確定した構造案に沿って対象クラスを移動します。',
+          uncertainties: [...group.uncertainties],
+          operations
+        },
+        operations,
+        editableIds,
+        availableIds: [...availableIds],
+        candidate: null,
+        stage: 'combined',
+        structurePlanId,
+        structureDependencyId: null,
+        structureGateIds: [],
+        structureGateGroups: [],
+        status: 'pending'
+      };
+      const dependencyDestination = chunkIndex > 0
+        ? (addition ? group.destinationId : null)
+        : hasNewParent ? parentId : null;
+      const dependencyId = dependencyDestination
+        ? (chunkIndex > 0 ? previousChunkProposalId : proposalIdByDestination.get(dependencyDestination))
+        : null;
+      if (dependencyDestination && !dependencyId) return null;
+      if (dependencyId) {
+        preview.structureDependencyId = dependencyId;
+        preview.status = 'waiting_structure';
+      }
+      if (chunkIndex === 0 && addition) proposalIdByDestination.set(addition.temporaryId, proposalId);
+      if (chunkIndex === 0 && !proposalIdByDestination.has(group.destinationId)) {
+        proposalIdByDestination.set(group.destinationId, proposalId);
+      }
+      if (!dependencyId) {
+        try {
+          // Validate, but do not retain the candidate graph in the preview result.
+          editor.applyOperations(operations, base.baseFingerprint,
+            editableIds, [...availableIds], sourceBase.operationPolicy);
+        } catch {
+          return null;
+        }
+      }
+      previewGroups.push(preview);
+      previousChunkProposalId = proposalId;
     }
-    try {
-      editor.applyOperations(operations, base.baseFingerprint,
-        groupEditableIds, [...groupAvailableIds], base.operationPolicy);
-    } catch {
-      return null;
-    }
-
-    const { candidate: _candidate, ...proposalBase } = base;
-    const destinationLabel = group.root?.label
-      || classById.get(moves[0]?.destinationId)?.label
-      || '中間クラス';
-    previews.push({
-      ...proposalBase,
-      proposal: {
-        ...base.proposal,
-        id: `hierarchy_reorganization_${structurePlanId || 'combined'}${groupIndex ? `_${groupIndex + 1}` : ''}`,
-        title: `再編案（${destinationLabel}）`,
-        summary: `中間クラスの追加${orderedAdditions.length}件と対象クラスの移動${moves.length}件をまとめます。`,
-        reason: [...reasons].join('\n\n') || '確定した構造案に沿って対象クラスを移動します。',
-        uncertainties: [...uncertainties],
-        operations
-      },
-      operations,
-      editableIds: groupEditableIds,
-      availableIds: [...groupAvailableIds],
-      stage: 'combined',
-      structurePlanId,
-      structureDependencyId: null,
-      structureGateIds: [],
-      structureGateGroups: [],
-      status: 'pending'
-    });
   }
-  return previews;
+
+  return previewGroups.length ? previewGroups : null;
 }
 
-// Kept for callers that require a single safe combined preview.
 export function createCombinedReorganizationPreview(proposals, alternativeGroups, editor, structurePlanId) {
-  const previews = createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId);
-  return previews?.length === 1 ? previews[0] : null;
+  const combined = createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId);
+  return combined?.length === 1 ? combined[0] : null;
 }
