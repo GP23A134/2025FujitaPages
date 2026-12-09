@@ -37,7 +37,7 @@ test('single-group previews do not require a parent accordion overview', () => {
 test('applying every proposal clears persisted pending interaction and temporary structure selection', () => {
   const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
   assert.match(source, /\.\.\.\(allApplied \? \{ pendingInteraction: null \} : \{\}\)/u);
-  assert.match(source, /if \(allApplied\) \{\s*clearPendingStructureSelection\(\);/u);
+  assert.match(source, /if \(allApplied\) \{\s*clearPendingStructureSelection\(\);\s*setStructureReviewPromptExamples\(false\);/u);
 });
 
 test('work completion requires every ordinary proposal applied and one applied choice per alternative group', () => {

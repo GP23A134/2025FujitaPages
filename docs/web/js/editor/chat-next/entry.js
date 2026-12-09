@@ -91,6 +91,17 @@ let proposalResponseView;
 let questionView;
 let usageSummary;
 
+const STRUCTURE_REVIEW_PROMPT_EXAMPLES = Object.freeze([
+  { id: 'structure-review-continue', category: '構造案の確認', title: 'この構造案で続ける', prompt: 'この構造案で続ける', showWhen: { always: true } },
+  { id: 'structure-review-replan', category: '構造案の確認', title: '編集したラベルで再計画', prompt: '編集したラベルで再計画', showWhen: { always: true } },
+  { id: 'structure-review-cancel', category: '構造案の確認', title: '再編を中止する', prompt: '再編を中止する', showWhen: { always: true } }
+]);
+
+function setStructureReviewPromptExamples(enabled) {
+  if (typeof composer?.setExamples !== 'function') return;
+  composer.setExamples(enabled ? STRUCTURE_REVIEW_PROMPT_EXAMPLES : configuredPromptExamples);
+}
+
 function clearPendingStructureSelection() {
   pendingStructureNodeSelection.clear();
   pendingStructureNodeSelectionWorkId = null;
@@ -302,6 +313,7 @@ function appendReorganizationStructureCard(result) {
   clearPendingStructureSelection();
   pendingStructureNodeSelectionWorkId = result?.workId || null;
   pendingStructureSelectionSourceIds = getCurrentSelectionRoots();
+  setStructureReviewPromptExamples(true);
   const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
   const childrenByKey = new Map();
   const roots = [];
@@ -656,6 +668,7 @@ function cancelRequest() {
   activeController = null;
   activeRequestText = '';
   clearPendingStructureSelection();
+  setStructureReviewPromptExamples(false);
   composer.restoreInput(request);
   finishProgressIndicator();
   setStatusMessage('処理を中止しました。依頼文を入力欄に戻しました。');
@@ -758,8 +771,15 @@ async function sendMessage(message, {
       });
     if (result?.status === 'cancelled' || result?.status === 'completed' || result?.status === 'stale') {
       clearPendingStructureSelection();
+      setStructureReviewPromptExamples(false);
     } else if (result?.status !== 'failed' && !result?.pendingWorkPreserved) {
       clearPendingStructureSelection();
+    }
+    if (result?.status === 'awaiting_user'
+      && result.pendingInteraction?.id === 'reorganization-structure-approval') {
+      setStructureReviewPromptExamples(true);
+    } else if (result?.status !== 'failed' && !result?.pendingWorkPreserved) {
+      setStructureReviewPromptExamples(false);
     }
     if (result?.status === 'awaiting_user') {
       waitingStatusText = result.pendingInteraction?.id === 'reorganization-structure-approval'
@@ -1219,6 +1239,7 @@ async function start() {
       } });
       if (allApplied) {
         clearPendingStructureSelection();
+        setStructureReviewPromptExamples(false);
       }
       if (allApplied && partial?.remainingIds?.length) {
         const remainingIds = partial.remainingIds;
