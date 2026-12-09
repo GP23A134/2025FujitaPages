@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-reorg-destination-grouping-v2';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-structure-category-validation-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261208-reorg-target-policy-v2';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-combined-add-dependencies-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261208-target-review-reason-counts-v1';

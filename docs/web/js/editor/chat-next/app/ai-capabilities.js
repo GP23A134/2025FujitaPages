@@ -12,6 +12,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reo
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-plan-request-v1';
+import { getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-structure-category-validation-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-destination-grouped-additions-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
@@ -1145,7 +1146,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const parentClassId = item.parentKey
               ? (temporaryClassIds.get(item.parentKey) || null)
               : fullSnapshot.localIdByOpaqueId.get(item.parentId);
-            const validKey = typeof item.key === 'string' && /^[A-Za-z0-9_-]{1,40}$/u.test(item.key);
             const validExistingParent = !item.parentKey && eligibleParentIds.has(item.parentId);
             const validNestedParent = typeof item.parentKey === 'string'
               && /^[A-Za-z0-9_-]{1,40}$/u.test(item.parentKey)
@@ -1160,9 +1160,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               continue;
             }
             const categorySignature = JSON.stringify([item.kind, item.label.normalize('NFKC').trim().toLocaleLowerCase(), parentClassId]);
-            if (item.classId !== null || !validKey || !item.tempId || item.tempId.startsWith('@')
-              || temporaryClassIds.has(item.key)) {
-              return { status: 'failed', message: `新設分類先「${item.label}」の親クラスが許可範囲外です。`, metrics: totalMetrics };
+            const identityError = getNewStructureCategoryIdentityError(item, temporaryClassIds);
+            if (identityError) {
+              return { status: 'failed', message: `新設分類先「${item.label}」の${identityError}。`, metrics: totalMetrics };
             }
             if (categorySignatures.has(categorySignature)) return { status: 'failed', message: `新設分類先「${item.label}」が重複しています。`, metrics: totalMetrics };
             categorySignatures.add(categorySignature);
