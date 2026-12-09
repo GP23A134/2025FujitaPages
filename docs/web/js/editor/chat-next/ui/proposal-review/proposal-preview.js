@@ -2019,29 +2019,36 @@ export const createProposalPreview = ({
         && (item.structureDependencyId || item.structureGateIds?.length || item.structureGateGroups?.length))) {
         const dependency = conversationItems.find((item) => item.type === 'proposal'
           && item.proposal.id === dependent.structureDependencyId);
-        if (dependency?.status === 'applied') {
+        if (dependency || dependent.structureDependencyId) {
           const dependencyMappings = new Map(Object.entries(dependent.resolvedTemporaryIds || {}));
-          Object.entries(dependency.resolvedTemporaryIds || {}).forEach(([temporaryId, realId]) =>
+          Object.entries(dependency?.resolvedTemporaryIds || {}).forEach(([temporaryId, realId]) =>
             dependencyMappings.set(temporaryId, realId));
           temporaryToReal.forEach((realId, temporaryId) => dependencyMappings.set(temporaryId, realId));
           const remappedResult = resolveTemporaryClassReferences(allProposalAdditions, candidate.classes,
             dependent.proposal.operations || [], dependencyMappings, allProposalTemporaryIds);
-          if (remappedResult.unresolved) {
-            dependent.status = 'invalid';
-            dependent.proposal.uncertainties ||= [];
-            dependent.proposal.uncertainties.push('依存する一時IDを実IDへ解決できなかったため、移動案を停止しました。');
-            continue;
+          const currentClassIds = new Set(candidate.classes.map((item) => item.id));
+          const destinationsExist = remappedResult.operations.every((operation) => {
+            const destinationId = operation.type === 'moveClass' ? operation.destinationId
+              : operation.type === 'moveChildren' ? operation.to : null;
+            return !destinationId || currentClassIds.has(destinationId);
+          });
+          const moveSourcesExist = remappedResult.operations.every((operation) => {
+            const sourceId = operation.type === 'moveClass' ? operation.classId
+              : operation.type === 'moveChildren' ? operation.from : null;
+            return !sourceId || currentClassIds.has(sourceId);
+          });
+          if (!remappedResult.unresolved && destinationsExist && moveSourcesExist) {
+            dependent.proposal.operations = remappedResult.operations;
+            dependent.operations = remappedResult.operations;
+            dependent.resolvedTemporaryIds = {
+              ...(dependent.resolvedTemporaryIds || {}), ...Object.fromEntries(remappedResult.temporaryToReal)
+            };
+            dependent.editableIds = [...new Set([...(dependent.editableIds || []), ...temporaryToReal.values()])];
+            dependent.availableIds = [...new Set([...(dependent.availableIds || []), ...temporaryToReal.values()])];
+            dependent.baseFingerprint = currentFingerprint;
+            dependent.baseDataHash = appliedHash;
+            dependent.structureDependencyId = null;
           }
-          dependent.proposal.operations = remappedResult.operations;
-          dependent.operations = remappedResult.operations;
-          dependent.resolvedTemporaryIds = {
-            ...(dependent.resolvedTemporaryIds || {}), ...Object.fromEntries(remappedResult.temporaryToReal)
-          };
-          dependent.editableIds = [...new Set([...(dependent.editableIds || []), ...temporaryToReal.values()])];
-          dependent.availableIds = [...new Set([...(dependent.availableIds || []), ...temporaryToReal.values()])];
-          dependent.baseFingerprint = currentFingerprint;
-          dependent.baseDataHash = appliedHash;
-          dependent.structureDependencyId = null;
         }
         const required = dependent.structureGateIds || [];
         const groups = dependent.structureGateGroups || [];

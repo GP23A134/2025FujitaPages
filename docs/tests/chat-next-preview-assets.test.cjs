@@ -54,11 +54,13 @@ test('proposal replies render the old inline review queue inside the chat messag
   assert.match(view, /item\.choiceBundleRootId/u);
 });
 
-test('applying a structure proposal releases dependent movement proposals by proposal id', () => {
+test('applying a proposal releases dependent movement when its current source and destination classes exist', () => {
   const preview = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview.js');
   assert.match(preview, /item\.structureDependencyId === currentProposal\.proposal\.id/u);
-  assert.match(preview, /if \(dependency\?\.status === 'applied'\)/u);
-  assert.match(preview, /Object\.entries\(dependency\.resolvedTemporaryIds \|\| \{\}\)/u);
+  assert.match(preview, /const currentClassIds = new Set\(candidate\.classes\.map\(\(item\) => item\.id\)\)/u);
+  assert.match(preview, /const destinationsExist = remappedResult\.operations\.every/u);
+  assert.match(preview, /const moveSourcesExist = remappedResult\.operations\.every/u);
+  assert.match(preview, /Object\.entries\(dependency\?\.resolvedTemporaryIds \|\| \{\}\)/u);
 });
 
 test('temporary class references use persisted real IDs and do not guess by duplicate labels', () => {
