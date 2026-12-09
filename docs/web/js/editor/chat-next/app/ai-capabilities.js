@@ -14,6 +14,7 @@ import { createReorganizationStructureInputCandidates } from '../proposals/reorg
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-revision-preservation-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-direct-structure-approval-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
+import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-approved-addition-validation-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -1056,6 +1057,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         : createReorganizationPages(orderedTargetIds, pageSize).map((page) => ({ ...page, status: 'pending', result: null }));
       const pageResultMap = new Map(pages.filter((page) => page.status === 'completed' && page.result)
         .map((page) => [page.id, page.result]));
+      if (directLabelApproval && fixedStructurePlan && savedStructure) {
+        rebaseFixedReorganizationPageResults(pageResultMap, savedStructure, fixedStructurePlan);
+      }
       let revisionCount = canResume ? Math.min(savedPages.revisionCount || 0, MAX_REORGANIZATION_REVISIONS) : 0;
       let structureApproval = canReuseStructure && savedPages?.structureApproval === 'approved' ? 'approved' : 'pending';
       let preservedPreviousStructureCount = 0;
