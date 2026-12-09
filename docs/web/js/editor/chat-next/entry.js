@@ -141,6 +141,9 @@ function serializeProposalCheckpoint(item) {
 function areProposalChoicesApplied(proposals) {
   const alternativeGroups = new Map();
   for (const item of proposals) {
+    // Linked split cards inherit completion from their choice root. An unchosen
+    // bundle can be stale after another choice is applied and must not block work completion.
+    if (item.choiceBundleRootId) continue;
     if (item.alternativeGroupId) {
       if (!alternativeGroups.has(item.alternativeGroupId)) alternativeGroups.set(item.alternativeGroupId, []);
       alternativeGroups.get(item.alternativeGroupId).push(item);

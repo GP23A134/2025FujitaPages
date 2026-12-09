@@ -55,6 +55,12 @@ test('work completion requires every ordinary proposal applied and one applied c
     { alternativeGroupId: 'alt', status: 'alternative-rejected' },
     { alternativeGroupId: 'alt', status: 'alternative-rejected' }
   ]), false, '選ばれた代替案がない場合は未完了');
+  assert.equal(areProposalChoicesApplied([
+    { alternativeGroupId: 'alt', status: 'applied', choiceBundleMemberIds: ['a-2'] },
+    { alternativeGroupId: 'alt', status: 'alternative-rejected', choiceBundleMemberIds: ['b-2'] },
+    { choiceBundleRootId: 'a-1', status: 'applied' },
+    { choiceBundleRootId: 'b-1', status: 'stale' }
+  ]), true, '選ばれなかった連動分割カードは完了判定を妨げない');
   assert.equal(areProposalChoicesApplied([{ status: 'dismissed' }]), false);
 });
 
