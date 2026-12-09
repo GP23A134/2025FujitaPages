@@ -1922,7 +1922,11 @@ export const createProposalPreview = ({
         item.status = allOperationsApplied && item.alternativeGroupId && (item.alternativeGroupId === currentProposal.alternativeGroupId || alternativeAlreadyChosen)
           ? 'alternative-rejected' : 'stale';
       });
-    if (candidateOperations.some((operation) => operation.type === 'addClass')) {
+    const unlocksStructureDependents = conversationItems.some((item) => item.type === 'proposal'
+      && (item.structureDependencyId === currentProposal.proposal.id
+        || item.structureGateIds?.includes(currentProposal.proposal.id)
+        || item.structureGateGroups?.some((ids) => ids.includes(currentProposal.proposal.id))));
+    if (candidateOperations.some((operation) => operation.type === 'addClass') || unlocksStructureDependents) {
       const { temporaryToReal, unresolved: unresolvedTemporaryReferences } = resolveTemporaryClassReferences(
         candidateOperations, candidate.classes, []
       );

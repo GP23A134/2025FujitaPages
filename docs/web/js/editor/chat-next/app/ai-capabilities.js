@@ -1296,7 +1296,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const structureParentIds = [
         ...fixedStructurePlan.additions.map((item) => item.parentId),
         ...fixedStructurePlan.categories.filter((item) => item.kind === 'existing_middle')
-          .flatMap((item) => [item.classId, item.parentId])
+          .flatMap((item) => [item.classId, item.parentId]),
+        classes.find((item) => item.type === 'top' && item.label === '未分類')?.id
         ].filter((id) => id && classes.some((item) => item.id === id));
       let checkpointWrite = Promise.resolve();
       const persistPageState = async (stage, lastFailure = null) => {
@@ -1537,6 +1538,36 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             new Set(explicitHoldIds), unreconsideredHoldIds))
         ];
       }
+      const unclassified = classes.find((item) => item.type === 'top' && item.label === '未分類');
+      if (!unclassified) return { status: 'failed', message: '未分類クラスが見つからないため、保留・現状維持の対象を安全に退避できません。', metrics: totalMetrics };
+      pageResults = pageResults.map((result, pageIndex) => {
+        const fallbackReviews = (result.targetReviews || []).filter((review) =>
+          ['hold', 'unchanged'].includes(review.disposition));
+        if (!fallbackReviews.length) return result;
+        const fallbackIds = new Set(fallbackReviews.map((review) => review.targetId));
+        const base = result.proposals?.[0] || {
+          proposal: { id: `unclassified-fallback-${pageIndex + 1}`, title: '未分類への移動', reason: '' },
+          editableIds: [], availableIds: fullSnapshot.referenceIds,
+          operationPolicy: { allowedTypes: ['moveClass'], moveSourceTypes: ['class'], allowDelete: false }
+        };
+        const operations = fallbackReviews.map((review) => ({
+          type: 'moveClass', classId: review.targetId, destinationId: unclassified.id
+        }));
+        return {
+          ...result,
+          targetReviews: (result.targetReviews || []).map((review) => fallbackIds.has(review.targetId)
+            ? { ...review, disposition: 'move', destinationId: unclassified.id,
+              reason: `分類先を確定できないため「未分類」へ移動します（元判定: ${review.disposition}）。` }
+            : review),
+          proposals: [...(result.proposals || []), {
+            ...base, proposal: { ...base.proposal, id: `unclassified-fallback-${pageIndex + 1}`,
+              title: '未分類への移動', summary: `未分類へ移動 ${operations.length}件`,
+              reason: '分類先を確定できなかった対象を未分類へ移動します。', operations },
+            operations, editableIds: [...fallbackIds], baseFingerprint: base.baseFingerprint || fullSnapshot.fingerprint,
+            availableIds: [...new Set([...(base.availableIds || []), unclassified.id])], status: 'pending'
+          }]
+        };
+      });
       const assemblyMeasurement = startReorganizationMeasurement(work.conversationId);
       const assemblyRequestElapsedStartMs = totalMetrics.requestElapsedMs;
       let combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
@@ -1590,6 +1621,35 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (revisedSignature === signature) break;
         signature = revisedSignature;
         await persistPageState('reorganization_revision_completed');
+      }
+      if (pageResults.some((result) => (result.targetReviews || []).some((review) =>
+        ['hold', 'unchanged'].includes(review.disposition)))) {
+        pageResults = pageResults.map((result, pageIndex) => {
+          const fallbackReviews = (result.targetReviews || []).filter((review) =>
+            ['hold', 'unchanged'].includes(review.disposition));
+          if (!fallbackReviews.length) return result;
+          const ids = new Set(fallbackReviews.map((review) => review.targetId));
+          const base = result.proposals?.[0] || {
+            proposal: { id: `unclassified-fallback-revised-${pageIndex + 1}`, title: '未分類への移動', reason: '' },
+            editableIds: [], availableIds: fullSnapshot.referenceIds,
+            operationPolicy: { allowedTypes: ['moveClass'], moveSourceTypes: ['class'], allowDelete: false }
+          };
+          const operations = fallbackReviews.map((review) => ({ type: 'moveClass', classId: review.targetId, destinationId: unclassified.id }));
+          return {
+            ...result,
+            targetReviews: (result.targetReviews || []).map((review) => ids.has(review.targetId)
+              ? { ...review, disposition: 'move', destinationId: unclassified.id,
+                reason: `未分類へ移動します（元判定: ${review.disposition}）。` } : review),
+            proposals: [...(result.proposals || []), {
+              ...base, proposal: { ...base.proposal, id: `unclassified-fallback-revised-${pageIndex + 1}`,
+                title: '未分類への移動', summary: `未分類へ移動 ${operations.length}件`,
+                reason: '分類先を確定できなかった対象を未分類へ移動します。', operations },
+              operations, editableIds: [...ids], baseFingerprint: base.baseFingerprint || fullSnapshot.fingerprint,
+              availableIds: [...new Set([...(base.availableIds || []), unclassified.id])], status: 'pending'
+            }]
+          };
+        });
+        combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
       }
       let unresolvedStructureReview = false;
       if (combined.structureAssessment?.needsRevision) {
@@ -1684,6 +1744,69 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       attachStructureProposalDependencies(staged);
       const { proposals: groupedProposals } = groupReorganizationReviewProposals(staged, editorContext.editor);
       let finalProposals = groupedProposals;
+      const selectedTargetIdSet = new Set(orderedTargetIds);
+      const movedIds = new Set(combined.targetReviews.filter((review) => review.disposition === 'move').map((review) => review.targetId));
+      const oldMiddleIds = new Set(fixedStructurePlan.excludedOldMiddleIds || []);
+      const state = editorContext.editor.getState();
+      const classesById = new Map((state.classes || []).map((item) => [item.id, item]));
+      const childrenByParent = new Map();
+      const parentByChild = new Map();
+      for (const relation of state.relations || []) {
+        if (!childrenByParent.has(relation.parent)) childrenByParent.set(relation.parent, []);
+        childrenByParent.get(relation.parent).push(relation.child);
+        parentByChild.set(relation.child, relation.parent);
+      }
+      const descendantsOf = (root) => {
+        const descendants = []; const seen = new Set(); const queue = [...(childrenByParent.get(root) || [])];
+        while (queue.length) {
+          const id = queue.pop();
+          if (seen.has(id)) continue;
+          seen.add(id); descendants.push(id); queue.push(...(childrenByParent.get(id) || []));
+        }
+        return descendants;
+      };
+      const deletableOldMiddles = [...oldMiddleIds].filter((id) => {
+        const descendants = descendantsOf(id);
+        const targets = descendants.filter((childId) => classesById.get(childId)?.type === 'class');
+        return targets.length > 0 && targets.every((targetId) => selectedTargetIdSet.has(targetId) && movedIds.has(targetId))
+          && descendants.filter((childId) => classesById.get(childId)?.type === 'middle')
+            .every((childId) => oldMiddleIds.has(childId));
+      }).sort((left, right) => {
+        const depth = (id) => {
+          let value = 0; let current = id; const seen = new Set();
+          while (parentByChild.has(current) && !seen.has(current)) {
+            seen.add(current); current = parentByChild.get(current); value += 1;
+          }
+          return value;
+        };
+        return depth(right) - depth(left);
+      });
+      if (deletableOldMiddles.length) {
+        const alternativeIds = new Set(staged.alternativeGroups.flatMap((group) => group.proposalIds || []));
+        const moveGates = finalProposals.filter((item) => item.operations?.some((operation) => operation.type === 'moveClass'));
+        const gateIds = moveGates.filter((item) => !alternativeIds.has(item.proposal.id) && !item.choiceBundleRootId)
+          .map((item) => item.proposal.id);
+        const gateGroups = staged.alternativeGroups.map((group) => (group.proposalIds || []).filter((id) =>
+          moveGates.some((item) => item.proposal.id === id))).filter((ids) => ids.length);
+        let previousCleanupId = null;
+        for (let offset = 0, part = 1; offset < deletableOldMiddles.length; offset += 100, part += 1) {
+          const ids = deletableOldMiddles.slice(offset, offset + 100);
+          const operations = ids.map((classId) => ({ type: 'deleteClass', classId }));
+          const id = `reorganization_cleanup_${work.id}_${part}`;
+          finalProposals.push({
+            type: 'proposal', stage: 'cleanup', structurePlanId: work.id, status: 'waiting_structure',
+            proposal: { id, title: '旧中間クラスの削除', summary: `空になった旧構造を削除 ${ids.length}件`,
+              reason: '配下の対象を移動した後、空になった旧中間クラスを削除します。', operations },
+            operations, editableIds: deletableOldMiddles, availableIds: (state.classes || []).map((item) => item.id),
+            operationPolicy: { allowedTypes: ['deleteClass'], moveSourceTypes: ['middle'], allowDelete: true,
+              requireAllDescendantsEditableForDelete: true, reparentDescendantsOnDelete: false },
+            baseFingerprint: fullSnapshot.fingerprint, baseDataHash: work.scope?.dataVersion || '',
+            structureGateIds: [...gateIds, ...(previousCleanupId ? [previousCleanupId] : [])],
+            structureGateGroups: gateGroups
+          });
+          previousCleanupId = id;
+        }
+      }
       const reasonGroups = buildReorganizationReasonGroups(
         groupedProposals, classes, fixedStructurePlan
       );
@@ -1776,8 +1899,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         proposalCount: finalProposals.length,
         revisionCount,
         aiRequestElapsedMs: Math.round(totalMetrics.requestElapsedMs - assemblyRequestElapsedStartMs),
-        nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
-          - assemblyMeasurement.startedAt - (totalMetrics.requestElapsedMs - assemblyRequestElapsedStartMs)))
+        nonAiElapsedMs: assemblyMeasurement
+          ? Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
+            - assemblyMeasurement.startedAt - (totalMetrics.requestElapsedMs - assemblyRequestElapsedStartMs)))
+          : null
       });
       const structurePlan = {
           id: work.id,

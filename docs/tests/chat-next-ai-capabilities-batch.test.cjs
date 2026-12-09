@@ -14,7 +14,7 @@ function load(relativePath, names, dependencies = {}) {
     isReorganizationDiagnosticsEnabled: () => false,
     recordReorganizationPerformanceValues: () => {},
     reportReorganizationMeasurement: () => {},
-    startReorganizationMeasurement: () => ({ startedAt: Date.now(), heapBeforeBytes: null })
+    startReorganizationMeasurement: () => null
   };
   return new Function(...Object.keys({ ...diagnosticDependencies, ...dependencies }), `${source}\nreturn { ${names.join(', ')} };`)(...Object.values({ ...diagnosticDependencies, ...dependencies }));
 }
@@ -66,6 +66,7 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(source, /assemblyError\?\.cause\?\.message/u);
   assert.match(source, /既存クラスを使う場合は、そのクラスを選択範囲または共有範囲に含めてから再依頼してください/u);
   assert.match(source, /checkpoint\.lastFailure = \{/u);
+  assert.match(source, /nonAiElapsedMs: assemblyMeasurement\s*\?[^:]+:\s*null/u);
   assert.match(source, /message: actionableReason \|\| reason/u);
   assert.match(source, /duplicateWarnings: duplicateMatches\.map/u);
   assert.match(source, /applyDirectStructureLabelOverrides\(structureCategories, selectedStructureNodes, previousStructure\)/u);
@@ -76,6 +77,7 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(entry, /この構造案で続ける/u);
   assert.match(entry, /編集したラベルで再計画/u);
   assert.match(entry, /labelInput\.addEventListener\('keydown'/u);
+  assert.match(entry, /labelInput\.select\(\)/u);
   assert.match(entry, /labelValidation\.textContent/u);
   assert.doesNotMatch(entry, /continueButton|replanButton|ai-structure-plan-replan/u);
   assert.match(source, /directStructureLabelAction === 'continue'/u);
@@ -167,6 +169,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     { id: 'top-1', type: 'top', label: '分類領域' },
     { id: 'middle-1', type: 'middle', label: '旧分類', parentId: 'top-1' },
     { id: 'top-2', type: 'top', label: '別分類領域' },
+    { id: 'unclassified', type: 'top', label: '未分類' },
     { id: 'middle-2', type: 'middle', label: '既存の受け皿', parentId: 'top-2' },
     { id: 'class-a', type: 'class', label: '対象A'.padEnd(240, 'A') },
     { id: 'class-b', type: 'class', label: '対象B' }
@@ -180,7 +183,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
   const fingerprint = JSON.stringify({ classes: classes.map(({ id, type, label }) => ({ id, type, label })), relations });
   const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
   const snapshot = (ids, referenceHierarchy = true) => {
-    const localIds = [...new Set([...ids, 'middle-1', 'middle-2', 'top-1', 'top-2'])];
+    const localIds = [...new Set([...ids, 'middle-1', 'middle-2', 'top-1', 'top-2', 'unclassified'])];
     const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
     const parentByChild = new Map(relations.map(({ child, parent }) => [child, parent]));
     return {
@@ -291,6 +294,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     { id: 'top-source', type: 'top', label: '元の分類' },
     { id: 'middle-old', type: 'middle', label: '旧分類', parentId: 'top-source' },
     { id: 'top-destination', type: 'top', label: '受け皿分類' },
+    { id: 'unclassified', type: 'top', label: '未分類' },
     { id: 'middle-destination', type: 'middle', label: '受け皿', parentId: 'top-destination' },
     { id: 'class-a', type: 'class', label: '対象A' },
     { id: 'class-b', type: 'class', label: '対象B' }
@@ -304,7 +308,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const fingerprint = JSON.stringify({ classes, relations });
   const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
   const snapshot = (ids, referenceHierarchy = true) => {
-    const localIds = [...new Set([...ids, 'middle-old', 'middle-destination', 'top-source', 'top-destination'])];
+    const localIds = [...new Set([...ids, 'middle-old', 'middle-destination', 'top-source', 'top-destination', 'unclassified'])];
     const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
     const parentByChild = new Map(relations.map(({ child, parent }) => [child, parent]));
     return {
@@ -411,6 +415,7 @@ test('continues through every target even when the first 200 have a high hold ra
     { id: 'top-1', type: 'top', label: '元の分類' },
     { id: 'middle-1', type: 'middle', label: '旧分類', parentId: 'top-1' },
     { id: 'top-2', type: 'top', label: '別の分類' },
+    { id: 'unclassified', type: 'top', label: '未分類' },
     { id: 'middle-2', type: 'middle', label: '既存の受け皿', parentId: 'top-2' },
     ...targets.map((id, index) => ({ id, type: 'class', label: `対象${index + 1}`, parentId: 'middle-1' }))
   ];
@@ -514,16 +519,23 @@ test('continues through every target even when the first 200 have a high hold ra
   const result = confirmed;
 
   assert.equal(structureCalls, 1);
-  assert.equal(pageCalls, 6, '初回3ページと再判定2ページに加え、確定結果の全体説明を1回生成する');
+  assert.equal(pageCalls, 6, '初回3ページ、再判定2ページ、全体説明を評価する');
   assert.deepEqual(pageCallTargetIds.slice(3).map((ids) => ids.length), [100, 100],
     '保留対象を元ページごとではなく全体から集約して再判定する');
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined);
-  assert.equal(result.proposals.length, 1, '全ページの判定後に有効な移動を提案する');
-  assert.equal(result.proposals[0].proposal.operations.filter((item) => item.type === 'moveClass').length, 1);
+  assert.equal(result.proposals.length, 4, '移動先ごとに分割し、最後に依存する旧構造削除案を出す');
   assert.equal(result.targetReviews.length, 201);
-  assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 1);
-  assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 200);
+  assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 201);
+  assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 0);
+  const fallbackMoves = result.proposals.flatMap((item) => item.proposal.operations)
+    .filter((operation) => operation.type === 'moveClass' && operation.destinationId === 'unclassified');
+  assert.equal(fallbackMoves.length, 200, '保留対象は未分類へ移動する');
+  const cleanup = result.proposals.find((item) => item.stage === 'cleanup');
+  assert.ok(cleanup);
+  assert.equal(cleanup.status, 'waiting_structure');
+  assert.ok(cleanup.structureGateIds.length, '旧構造の削除は移動案の適用後に解放する');
+  assert.ok(result.proposals.every((item) => item.proposal.operations.length <= 100));
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 0);
 });

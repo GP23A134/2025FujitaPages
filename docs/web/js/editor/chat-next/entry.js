@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-structure-label-actions-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-null-safe-assembly-timing-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-single-reorganization-review-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-choice-bundle-preview-v1';
@@ -381,6 +381,7 @@ function appendReorganizationStructureCard(result) {
       editLabelButton.addEventListener('click', () => {
         labelInput.hidden = false;
         editLabelButton.hidden = true;
+        name.hidden = true;
         labelInput.focus();
         labelInput.select();
       });
@@ -391,12 +392,14 @@ function appendReorganizationStructureCard(result) {
           labelValidation.hidden = false;
           labelInput.value = item.label || '';
           name.textContent = item.label || '名称未設定';
+          name.hidden = false;
           labelInput.hidden = true;
           editLabelButton.hidden = false;
           return;
         }
         item.label = label;
         name.textContent = label;
+        name.hidden = false;
         labelInput.hidden = true;
         editLabelButton.hidden = false;
         content.querySelectorAll('[data-duplicate-label]').forEach((warning) => {
@@ -476,12 +479,12 @@ function appendReorganizationStructureCard(result) {
     if (select) itemHeader.append(select);
     itemHeader.append(name);
     if (editLabelButton) itemHeader.append(editLabelButton);
-    if (labelInput) itemHeader.append(labelInput);
-    if (labelValidation) itemHeader.append(labelValidation);
     itemHeader.append(kind, childCount);
     const content = document.createElement('div');
     content.className = 'ai-structure-plan-node-content';
     content.append(itemHeader);
+    if (labelInput) content.append(labelInput);
+    if (labelValidation) content.append(labelValidation);
     if (!item.readOnly && item.criteria) {
       const criteria = document.createElement('p');
       criteria.className = 'ai-structure-plan-criteria-text';
