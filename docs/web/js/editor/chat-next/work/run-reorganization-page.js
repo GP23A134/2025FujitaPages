@@ -37,7 +37,9 @@ export function createReorganizationPageRunner({
     }
     await onProgress?.({ type: 'reorganization_page' });
     const pageMeasurement = startReorganizationMeasurement(work.conversationId);
-    const pageNumber = Math.max(1, getPages().findIndex((item) => item.id === page.id) + 1);
+    const pageNumber = Number.isInteger(page.diagnosticPageNumber)
+      ? page.diagnosticPageNumber
+      : Math.max(1, getPages().findIndex((item) => item.id === page.id) + 1);
     try {
       const pagePlan = structurePlan.additions.length
         ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, 'add_middle_class'])] }

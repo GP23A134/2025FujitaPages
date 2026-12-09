@@ -35,7 +35,8 @@ test('combines additions and moves into one preview item and orders nested addit
   ]);
   assert.deepEqual(combined.editableIds, ['class-a', 'class-b']);
   assert.equal(applied.length, 1, '候補全体を一度のプレビュー検証に渡す');
-  assert.equal(combined.candidate.candidate, true);
+  assert.equal(combined.candidate, undefined,
+    'preview results retain operations but do not keep a second full candidate graph in memory');
 });
 
 test('keeps alternate or conflicting destinations out of the combined preview', () => {

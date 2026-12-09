@@ -104,6 +104,38 @@ test('reevaluates only unresolved target IDs and preserves the first-pass valid 
   ]);
 });
 
+test('defers explicit holds for aggregated review but still retries unprocessed targets', async () => {
+  const calls = [];
+  const generated = await generateProposalWithSingleRepair({
+    reevaluateHolds: true,
+    deferExplicitHolds: true,
+    generate: async (input) => {
+      calls.push(input || null);
+      return { id: calls.length === 1 ? 'first' : 'repair' };
+    },
+    validate: (response) => response.id === 'first' ? {
+      proposals: [], alternativeGroups: [], blocked: [], scopeRequests: [],
+      targetReviews: [
+        { targetId: 'held', disposition: 'hold', reason: '個別の意味が曖昧' },
+        { targetId: 'missing', disposition: 'unprocessed', reason: '判定が返らなかった' }
+      ],
+      reevaluateTargetIds: ['held', 'missing'], reevaluateTargetCount: 2
+    } : {
+      proposals: [{ proposal: { id: 'move-missing' }, operations: [
+        { type: 'moveClass', classId: 'missing', destinationId: 'middle' }
+      ] }],
+      alternativeGroups: [], blocked: [], scopeRequests: [],
+      targetReviews: [{ targetId: 'missing', disposition: 'move', destinationId: 'middle' }]
+    }
+  });
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].retryTargetIds, ['missing']);
+  assert.deepEqual(generated.validation.targetReviews.map((review) => [review.targetId, review.disposition]), [
+    ['held', 'hold'], ['missing', 'move']
+  ]);
+});
+
 test('rejects retry judgments for a confirmed target and leaves the retry target unprocessed', async () => {
   const generated = await generateProposalWithSingleRepair({
     reevaluateHolds: true,

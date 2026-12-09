@@ -14,9 +14,9 @@ const sourcePath = path.join(__dirname, '../web/js/editor/chat-next/proposals/pa
 const source = fs.readFileSync(sourcePath, 'utf8')
   .replace(/^import .*;\r?\n/m, '')
   .replace(/^export function /gm, 'function ');
-const { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, summarizeReorganizationPage } = new Function(
+const { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage } = new Function(
   'splitTargetIds', 'TARGET_BATCH_SIZE',
-  `${source}\nreturn { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, summarizeReorganizationPage };`
+  `${source}\nreturn { createReorganizationPages, verifyPageCoverage, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage };`
 )(splitTargetIds, TARGET_BATCH_SIZE);
 
 test('creates stable pages and verifies exact, duplicate-free target coverage', () => {
@@ -64,4 +64,53 @@ test('merges equivalent additions across pages and keeps every reviewed target',
   const summary = summarizeReorganizationPage(result, []);
   assert.equal(summary.dispositionCounts.move, 2);
   assert.equal(summary.categories[0].count, 2);
+});
+
+test('compacts structure assessment reasons across pages', () => {
+  const editor = { getState: () => ({ classes: [], relations: [] }), applyOperations: () => ({}) };
+  const result = mergeReorganizationPageResults([
+    { structureAssessment: { needsRevision: true, reason: '共通する不足はありません。', affectedTargetIds: ['a'] } },
+    { structureAssessment: { needsRevision: true, reason: '共通する不足はありません。', affectedTargetIds: ['b'] } },
+    { structureAssessment: { needsRevision: true, reason: '個別対象を保留します。', affectedTargetIds: ['c'] } },
+    { structureAssessment: { needsRevision: true, reason: '別の分類先が不足しています。', affectedTargetIds: ['d'] } },
+    { structureAssessment: { needsRevision: true, reason: '追加の重複理由です。', affectedTargetIds: ['e'] } }
+  ], editor, 'plan');
+
+  assert.equal(result.structureAssessment.reason,
+    '共通する不足はありません。、個別対象を保留します。、別の分類先が不足しています。、ほか1件');
+  assert.deepEqual(result.structureAssessment.affectedTargetIds, ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('keeps unaffected moves and marks unresolved structure targets as individual holds', () => {
+  const combined = {
+    proposals: [
+      { proposal: { id: 'move-a' }, operations: [{ type: 'moveClass', classId: 'a', destinationId: 'existing' }], editableIds: ['a'] },
+      { proposal: { id: 'move-b' }, operations: [
+        { type: 'addClass', temporaryId: 'new-target', label: '追加先' },
+        { type: 'moveClass', classId: 'b', destinationId: 'new-target' }
+      ], editableIds: ['b'] }
+    ],
+    targetReviews: [
+      { targetId: 'a', disposition: 'move', reason: '' },
+      { targetId: 'b', disposition: 'move', reason: '' },
+      { targetId: 'c', disposition: 'hold', reason: '意味を特定できません。' }
+    ],
+    structureAssessment: {
+      needsRevision: true, reason: '個別対象の情報が不足しています。', affectedTargetIds: ['b', 'c']
+    }
+  };
+
+  const resolved = resolveUnresolvedStructureTargets(combined);
+  assert.ok(resolved);
+  assert.equal(resolved.structureAssessment.needsRevision, false);
+  assert.equal(resolved.structureAssessment.unresolved, true);
+  assert.deepEqual(resolved.structureAssessment.affectedTargetIds, ['b', 'c']);
+  assert.deepEqual(resolved.proposals.map((item) => item.proposal.id), ['move-a']);
+  assert.equal(resolved.targetReviews.find((review) => review.targetId === 'a').disposition, 'move');
+  assert.equal(resolved.targetReviews.find((review) => review.targetId === 'b').disposition, 'hold');
+  assert.equal(resolved.targetReviews.find((review) => review.targetId === 'c').disposition, 'hold');
+  assert.equal(combined.targetReviews.find((review) => review.targetId === 'b').disposition, 'move',
+    '元の結果オブジェクトは変更しない');
+  assert.equal(resolveUnresolvedStructureTargets({ structureAssessment: { affectedTargetIds: [] } }), null,
+    '影響対象が分からない場合は部分確定しない');
 });

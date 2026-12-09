@@ -27,8 +27,8 @@ const { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGE
 const { generateProposalWithSingleRepair } = load('proposals/generate-with-repair.js', ['generateProposalWithSingleRepair']);
 const { expandCompactProposalOperations } = load('proposals/compact-proposal-operations.js', ['expandCompactProposalOperations']);
 const { stageDesignProposals } = load('proposals/staged-reorganization.js', ['stageDesignProposals']);
-const { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } = load('proposals/paged-reorganization.js', [
-  'createReorganizationPages', 'mergeReorganizationPageResults', 'summarizeReorganizationPage', 'verifyPageCoverage'
+const { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } = load('proposals/paged-reorganization.js', [
+  'createReorganizationPages', 'mergeReorganizationPageResults', 'resolveUnresolvedStructureTargets', 'summarizeReorganizationPage', 'verifyPageCoverage'
 ], { splitTargetIds, TARGET_BATCH_SIZE });
 const { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } = load('proposals/reorganization-loop.js', [
   'createReorganizationFeedback', 'getReorganizationSignature', 'MAX_REORGANIZATION_REVISIONS'
@@ -196,7 +196,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     createReorganizationPageRunner,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
-    createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
+    createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
@@ -322,7 +322,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     createReorganizationPageRunner,
     createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
-    createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
+    createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
@@ -435,7 +435,7 @@ test('continues through every target even when the first 200 have a high hold ra
     requestReorganizationStructurePlan,
     createReorganizationPageRunner,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair, createReorganizationPages,
-    mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
+    mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
@@ -484,7 +484,9 @@ test('continues through every target even when the first 200 have a high hold ra
   const result = confirmed;
 
   assert.equal(structureCalls, 1);
-  assert.equal(pageCalls, 6, '各ページでAIが返した保留を一度だけ再判定する');
+  assert.equal(pageCalls, 5, '初回3ページの後、200件の保留を2ページに集約して再判定する');
+  assert.deepEqual(pageCallTargetIds.slice(3).map((ids) => ids.length), [100, 100],
+    '保留対象を元ページごとではなく全体から集約して再判定する');
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined);

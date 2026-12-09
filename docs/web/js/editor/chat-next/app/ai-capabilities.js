@@ -6,7 +6,7 @@ import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARG
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261209-approved-parent-batch-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
-import { createReorganizationPages, mergeReorganizationPageResults, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261208-reorg-shared-additions-v1';
+import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-individual-structure-holds-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reorganization-performance-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
@@ -19,7 +19,7 @@ import { createReorganizationPageRunner } from '../work/run-reorganization-page.
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
-const REORGANIZATION_PAGE_CONCURRENCY = 2;
+const REORGANIZATION_PAGE_CONCURRENCY = 4;
 const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
@@ -579,6 +579,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       generated = await generateProposalWithSingleRepair({
         generate: requestProposal,
         reevaluateHolds: isFixedReorganizationPage,
+        deferExplicitHolds: isFixedReorganizationPage,
         validate: async (response) => {
           await onProgress?.({ type: 'proposal_validation', plan });
           const raw = JSON.parse(requireText(response.response));
@@ -1388,9 +1389,62 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           };
         }
       }
+      let pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
+      const explicitHoldIds = [...new Set(pageResults.flatMap((result) => result.targetReviews || [])
+        .filter((review) => review.disposition === 'hold'
+          && ['ai_explicit', 'repair_explicit'].includes(review.holdSource)
+          && !String(review.reason || '').includes('旧中間クラス'))
+        .map((review) => review.targetId))];
+      const holdReviewResults = [];
+      const holdReviewPages = createReorganizationPages(explicitHoldIds, pageSize)
+        .map((page, index) => ({ ...page, id: `hold-review-${index + 1}`, diagnosticPageNumber: pages.length + index + 1 }));
+      const holdReviewFeedback = 'これは全ページの初回判定後に集約した明示的な保留対象だけの再検討です。承認済みの構造案と分類先を変更せず、この入力に含まれる対象だけを再判定してください。分類先を根拠をもって特定できる場合だけ移動案を返し、決められない場合は保留を維持してください。';
+      for (let offset = 0; offset < holdReviewPages.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
+        const batch = holdReviewPages.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
+        const outcomes = await Promise.all(batch.map((page) => runPage(page, holdReviewFeedback)));
+        for (let index = 0; index < outcomes.length; index += 1) {
+          const outcome = outcomes[index];
+          if (outcome.terminal) return outcome.terminal;
+          if (outcome.failed || !outcome.result) {
+            continue;
+          }
+          holdReviewResults.push(outcome.result);
+        }
+      }
+      const reconsideredHoldIds = new Set(holdReviewResults.flatMap((result) =>
+        (result.targetReviews || []).filter((review) => review.disposition !== 'unprocessed')
+          .map((review) => review.targetId)));
+      const unreconsideredHoldIds = new Set(explicitHoldIds.filter((id) => !reconsideredHoldIds.has(id)));
+      if (reconsideredHoldIds.size) {
+        const retainMovesFor = (result, allowedMoveIds, excludedReviewIds = new Set()) => ({
+          ...result,
+          targetReviews: (result.targetReviews || []).filter((review) => !excludedReviewIds.has(review.targetId)),
+          proposals: (result.proposals || []).map((item) => {
+            const operations = (item.operations || []).filter((operation) =>
+              operation.type !== 'moveClass' || allowedMoveIds.has(operation.classId));
+            if (!operations.some((operation) => operation.type === 'moveClass')) return null;
+            const movedIds = new Set(operations.filter((operation) => operation.type === 'moveClass')
+              .map((operation) => operation.classId));
+            return { ...item, operations, editableIds: (item.editableIds || []).filter((id) => movedIds.has(id)),
+              proposal: { ...item.proposal, operations } };
+          }).filter(Boolean),
+          alternativeGroups: (result.alternativeGroups || []).map((group) => ({
+            ...group,
+            proposalIds: (group.proposalIds || []).filter((id) => (result.proposals || [])
+              .some((item) => item.proposal?.id === id && (item.operations || []).some((operation) =>
+                operation.type === 'moveClass' && allowedMoveIds.has(operation.classId))))
+          })).filter((group) => group.proposalIds.length > 1)
+        });
+        pageResults = [
+          ...pageResults.map((result) => retainMovesFor(result,
+            new Set((result.targetReviews || []).filter((review) => !reconsideredHoldIds.has(review.targetId))
+              .map((review) => review.targetId)), reconsideredHoldIds)),
+          ...holdReviewResults.map((result) => retainMovesFor(result,
+            new Set(explicitHoldIds), unreconsideredHoldIds))
+        ];
+      }
       const assemblyMeasurement = startReorganizationMeasurement(work.conversationId);
       const assemblyRequestElapsedStartMs = totalMetrics.requestElapsedMs;
-      let pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
       let combined = mergeReorganizationPageResults(pageResults, editorContext.editor, work.id);
       let coverage = verifyPageCoverage(orderedTargetIds, pageResults);
       if (!coverage.valid) return {
@@ -1401,7 +1455,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       while (combined.structureAssessment?.needsRevision
         && revisionCount < MAX_REORGANIZATION_REVISIONS) {
         const affectedIds = new Set(combined.structureAssessment.affectedTargetIds || []);
-        const affectedPages = pages.filter((page) => page.targetIds.some((id) => affectedIds.has(id)));
+        const reviewsById = new Map(combined.targetReviews.map((review) => [review.targetId, review]));
+        const revisionTargetIds = new Set([...affectedIds].filter((id) => reviewsById.get(id)?.disposition !== 'hold'));
+        const affectedPages = pages.filter((page) => page.targetIds.some((id) => revisionTargetIds.has(id)));
         if (!affectedPages.length) break;
         await onProgress?.({ type: 'reorganization_revision' });
         let pageFailure = null;
@@ -1441,22 +1497,28 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         signature = revisedSignature;
         await persistPageState('reorganization_revision_completed');
       }
+      let unresolvedStructureReview = false;
       if (combined.structureAssessment?.needsRevision) {
-        const reason = combined.structureAssessment.reason || '再評価後も構造上の不足が残っています。';
-        await persistPageState('reorganization_revision_required');
-        return {
-          status: 'awaiting_user',
-          message: `構造案を${revisionCount}回見直しましたが、分類先を確定できない対象が残っています。${reason}`,
-          pendingInteraction: { question: `構造案を${revisionCount}回見直しましたが確定できませんでした。${reason} 分類方針を追加してから再依頼してください。`, options: [] },
-          structurePlan: {
-            id: work.id, sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
-            iterationCount: revisionCount, maxRevisions: MAX_REORGANIZATION_REVISIONS,
-            converged: false, revisionReason: reason, affectedTargetIds: combined.structureAssessment.affectedTargetIds
-          },
-          targetReviews: combined.targetReviews,
-          checkpoint: { stage: 'structure_revision_required', cursor: combined.targetReviews.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' },
-          metrics: totalMetrics
-        };
+        const partial = resolveUnresolvedStructureTargets(combined);
+        if (!partial) {
+          const reason = combined.structureAssessment.reason || '再評価後も構造上の不足が残っています。';
+          await persistPageState('reorganization_revision_required');
+          return {
+            status: 'awaiting_user',
+            message: `構造案を${revisionCount}回見直しましたが、影響対象を特定できませんでした。${reason}`,
+            pendingInteraction: { question: `構造案を${revisionCount}回見直しましたが確定できませんでした。${reason} 分類方針を追加してから再依頼してください。`, options: [] },
+            structurePlan: {
+              id: work.id, sourceFingerprint: fullSnapshot.fingerprint, targetIds: orderedTargetIds,
+              iterationCount: revisionCount, maxRevisions: MAX_REORGANIZATION_REVISIONS,
+              converged: false, revisionReason: reason, affectedTargetIds: combined.structureAssessment.affectedTargetIds
+            },
+            targetReviews: combined.targetReviews,
+            checkpoint: { stage: 'structure_revision_required', cursor: combined.targetReviews.length, completedIds: orderedTargetIds, remainingIds: [], dataVersion: work.scope?.dataVersion || '' },
+            metrics: totalMetrics
+          };
+        }
+        combined = partial;
+        unresolvedStructureReview = true;
       }
       let connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
       const stageCombined = () => stageReorganizationProposals(
@@ -1552,9 +1614,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               requiredStructureProposalIds: item.structureGateIds || [], structureAlternativeGroups: item.structureGateGroups || [] })),
           iterationCount: revisionCount,
           maxRevisions: MAX_REORGANIZATION_REVISIONS,
-          converged: true,
-          revisionReason: '',
-          affectedTargetIds: [],
+          converged: !unresolvedStructureReview,
+          revisionReason: unresolvedStructureReview ? combined.structureAssessment.reason : '',
+          affectedTargetIds: unresolvedStructureReview ? combined.structureAssessment.affectedTargetIds : [],
           categorySummary: combined.categorySummary,
           pageSummaries: combined.pageSummaries,
           fixedStructurePlan
@@ -1584,9 +1646,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const incompleteNotice = unprocessedCount
         ? `\n再判定後も判定が返らなかった${unprocessedCount}件は、保留ではなく未処理として残しました。`
         : '';
+      const holdReviewNotice = explicitHoldIds.length
+        ? `\n初回判定で保留となった${explicitHoldIds.length}件をまとめて再検討しました。${unreconsideredHoldIds.size
+          ? `うち${unreconsideredHoldIds.size}件は再検討結果が確定せず、初回保留を保持しています。` : ''}`
+        : '';
+      const unresolvedStructureNotice = unresolvedStructureReview
+        ? `\n構造案の見直し後も分類先を確定できない${combined.structureAssessment.affectedTargetIds.length}件は個別に保留とし、ほかの判定結果をプレビューします。`
+        : '';
       const mergedMessage = hasUnprocessedTargets && !finalProposals.length
-        ? `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}`
-        : [combined.message, `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}`].filter(Boolean).join('\n\n');
+        ? `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}${holdReviewNotice}${unresolvedStructureNotice}`
+        : [combined.message, `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}${holdReviewNotice}${unresolvedStructureNotice}`].filter(Boolean).join('\n\n');
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
       }

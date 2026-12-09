@@ -34,6 +34,65 @@ export function verifyPageCoverage(targetIds, pageResults) {
   return { valid: !missing.length && !duplicates.length && !outOfScope.length, missing, duplicates, outOfScope };
 }
 
+function compactReasons(reasons, maxItems = 3, maxLength = 180) {
+  const unique = [...new Set((reasons || []).map((reason) => String(reason || '').trim()).filter(Boolean))];
+  const visible = unique.slice(0, maxItems).map((reason) =>
+    reason.length > maxLength ? `${reason.slice(0, maxLength - 1)}…` : reason);
+  if (unique.length > maxItems) visible.push(`ほか${unique.length - maxItems}件`);
+  return visible.join('、');
+}
+
+export function resolveUnresolvedStructureTargets(combined) {
+  const reviewedIds = new Set((combined?.targetReviews || []).map((review) => review.targetId));
+  const affectedIds = new Set((combined?.structureAssessment?.affectedTargetIds || [])
+    .filter((id) => reviewedIds.has(id)));
+  if (!affectedIds.size) return null;
+  const targetReviews = (combined.targetReviews || []).map((review) => affectedIds.has(review.targetId)
+    ? { ...review, disposition: 'hold', reason: String(review.reason || '').trim()
+      || '構造案の見直し後も分類先を確定できないため、個別に判断保留としました。' }
+    : review);
+  const proposals = (combined.proposals || []).map((item) => {
+    const operations = (item.operations || []).filter((operation) =>
+      operation.type !== 'moveClass' || !affectedIds.has(operation.classId));
+    if (!operations.some((operation) => operation.type === 'moveClass')) return null;
+    const movedIds = new Set(operations.filter((operation) => operation.type === 'moveClass')
+      .map((operation) => operation.classId));
+    return {
+      ...item,
+      operations,
+      editableIds: (item.editableIds || []).filter((id) => movedIds.has(id)),
+      proposal: { ...item.proposal, operations }
+    };
+  }).filter(Boolean);
+  const proposalIds = new Set(proposals.map((item) => item.proposal?.id));
+  const alternativeGroups = (combined.alternativeGroups || []).map((group) => ({
+    ...group,
+    proposalIds: (group.proposalIds || []).filter((id) => proposalIds.has(id))
+  })).filter((group) => group.proposalIds.length > 1);
+  const moveCounts = new Map();
+  for (const item of proposals) {
+    for (const operation of item.operations) {
+      if (operation.type !== 'moveClass') continue;
+      moveCounts.set(operation.destinationId, (moveCounts.get(operation.destinationId) || 0) + 1);
+    }
+  }
+  return {
+    ...combined,
+    proposals,
+    alternativeGroups,
+    targetReviews,
+    categorySummary: (combined.categorySummary || []).filter((item) => moveCounts.has(item.destinationId))
+      .map((item) => ({ ...item, count: moveCounts.get(item.destinationId) })),
+    structureAssessment: {
+      ...combined.structureAssessment,
+      needsRevision: false,
+      unresolved: true,
+      reason: compactReasons([combined.structureAssessment.reason]),
+      affectedTargetIds: [...affectedIds]
+    }
+  };
+}
+
 export function summarizeReorganizationPage(result, classes = []) {
   const labelById = new Map(classes.map((item) => [item.id, item.label]));
   const categories = new Map();
@@ -223,7 +282,7 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
     message: [...new Set((pageResults || []).map((result) => result?.message).filter(Boolean))].join('\n\n'),
     structureAssessment: {
       needsRevision: (pageResults || []).some((result) => result?.structureAssessment?.needsRevision),
-      reason: [...new Set((pageResults || []).map((result) => result?.structureAssessment?.reason).filter(Boolean))].join('、'),
+      reason: compactReasons((pageResults || []).map((result) => result?.structureAssessment?.reason)),
       affectedTargetIds: [...new Set((pageResults || []).flatMap((result) =>
         result?.structureAssessment?.needsRevision ? result.structureAssessment.affectedTargetIds || [] : []))]
     },

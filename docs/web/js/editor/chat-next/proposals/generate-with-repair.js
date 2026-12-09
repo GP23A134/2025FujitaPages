@@ -102,7 +102,7 @@ function mergeReevaluatedResult(firstResult, retryResult, retryTargetIds) {
   };
 }
 
-export async function generateProposalWithSingleRepair({ generate, validate, reevaluateHolds = false }) {
+export async function generateProposalWithSingleRepair({ generate, validate, reevaluateHolds = false, deferExplicitHolds = false }) {
   if (typeof generate !== 'function' || typeof validate !== 'function') {
     throw new TypeError('提案生成と検証の関数が必要です。');
   }
@@ -116,7 +116,9 @@ export async function generateProposalWithSingleRepair({ generate, validate, ree
   const reevaluateIds = Array.isArray(firstResult?.reevaluateTargetIds)
     ? new Set(firstResult.reevaluateTargetIds) : null;
   const unresolvedReviews = (firstResult?.targetReviews || []).filter((review) =>
-    ['hold', 'unprocessed'].includes(review.disposition) && (!reevaluateIds || reevaluateIds.has(review.targetId)));
+    ['hold', 'unprocessed'].includes(review.disposition)
+    && !(deferExplicitHolds && review.disposition === 'hold')
+    && (!reevaluateIds || reevaluateIds.has(review.targetId)));
   const retryTargetIds = unresolvedReviews.map((review) => review.targetId);
   const needsHoldReevaluation = reevaluateHolds && retryTargetIds.length > 0;
   if (firstResult?.scopeRequests?.length
