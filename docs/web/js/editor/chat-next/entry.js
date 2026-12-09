@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-structure-revision-preservation-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-assembly-failure-details-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-single-reorganization-review-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-choice-bundle-preview-v1';
@@ -398,6 +398,14 @@ function appendReorganizationStructureCard(result) {
       criteria.className = 'ai-structure-plan-criteria-text';
       criteria.textContent = item.criteria;
       content.append(criteria);
+    }
+    for (const duplicate of item.duplicateWarnings || []) {
+      const warning = document.createElement('p');
+      warning.className = 'ai-structure-plan-duplicate-warning';
+      warning.textContent = `同名の既存中間クラスがあります（${duplicate.parentLabel}配下）。`
+        + (duplicate.inScope ? '現在の選択・共有範囲内です。構造案の修正時に再利用できるか確認してください。'
+          : '現在の選択・共有範囲外です。使う場合は範囲に含めてください。');
+      content.append(warning);
     }
     card.append(content);
     if (children.length) {

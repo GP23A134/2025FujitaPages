@@ -1293,7 +1293,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           .flatMap((item) => [item.classId, item.parentId])
         ].filter((id) => id && classes.some((item) => item.id === id));
       let checkpointWrite = Promise.resolve();
-      const persistPageState = async (stage) => {
+      const persistPageState = async (stage, lastFailure = null) => {
         const saveMeasurement = startReorganizationMeasurement(work.conversationId);
         const buildStartedAt = saveMeasurement ? globalThis.performance?.now?.() ?? Date.now() : null;
         const checkpoint = buildPagedReorganizationCheckpoint({
@@ -1302,6 +1302,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           sourceStateSignature: fullSnapshot?.scope?.stateSignature || '', pageSize, revisionCount,
           structurePlan: fixedStructurePlan, structureApproval, pages
         }, work.conversationId);
+        if (lastFailure) checkpoint.lastFailure = {
+          code: String(lastFailure.code || 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED').slice(0, 100),
+          message: String(lastFailure.message || '').slice(0, 1200),
+          occurredAt: Date.now()
+        };
         const checkpointBuildMs = saveMeasurement
           ? (globalThis.performance?.now?.() ?? Date.now()) - buildStartedAt : null;
         checkpointWrite = checkpointWrite.then(() => onCheckpoint?.(checkpoint));
@@ -1357,6 +1362,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           });
           const structureItems = [...upperStructureItems, ...fixedStructurePlan.categories.map((category) => {
             const parentId = category.kind === 'new_middle' ? category.parentId : parentByChild.get(category.classId);
+            const duplicateMatches = category.kind === 'new_middle'
+              ? classes.filter((item) => item.type === 'middle'
+                && String(item.label || '').trim() === String(category.label || '').trim())
+              : [];
+            const availableClassIds = new Set([...(fullSnapshot.editableIds || []), ...(fullSnapshot.referenceIds || [])]);
             return {
               key: structureNodeKey(category),
               selectionId: category.kind === 'new_middle'
@@ -1365,7 +1375,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               parentKey: categoryKeyByParentId.get(parentId) || null,
               label: category.label,
               kind: category.kind === 'new_middle' ? '新設' : '既存',
-              criteria: category.criteria
+              criteria: category.criteria,
+              duplicateWarnings: duplicateMatches.map((item) => ({
+                label: item.label,
+                parentLabel: classes.find((candidate) => candidate.id === parentByChild.get(item.id))?.label || '上位不明',
+                inScope: availableClassIds.has(item.id)
+              }))
             };
           })];
           const rejectedLabels = (fixedStructurePlan.rejectedCategories || []).map((item) => item.label).filter(Boolean);
@@ -1599,10 +1614,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       } catch (assemblyError) {
         console.error('[AIチャット 再編案の組み立て失敗]', assemblyError);
         const pauseWithSavedPages = async (reason) => {
-          await persistPageState('reorganization_proposal_repair_unresolved');
+          const causeMessage = String(assemblyError?.cause?.message || assemblyError?.message || '').slice(0, 1200);
+          const duplicateOutOfScope = causeMessage.includes('選択範囲または共有範囲に含まれていません');
+          const actionableReason = duplicateOutOfScope
+            ? `${causeMessage} 既存クラスを使う場合は、そのクラスを選択範囲または共有範囲に含めてから再依頼してください。`
+            : causeMessage;
+          await persistPageState('reorganization_proposal_repair_unresolved', {
+            code: assemblyError?.code,
+            message: actionableReason || reason
+          });
           return {
             status: 'interrupted',
-            message: `再編案の修復を完了できませんでした。ページ判定結果は保存されています。${reason}`,
+            message: `再編案の修復を完了できませんでした。${actionableReason ? `詳細: ${actionableReason} ` : ''}ページ判定結果は保存されています。${reason}`,
             targetReviews: combined.targetReviews,
             checkpoint: work.checkpoint,
             metrics: totalMetrics

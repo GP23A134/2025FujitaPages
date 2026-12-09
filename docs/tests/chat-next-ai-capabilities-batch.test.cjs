@@ -59,6 +59,18 @@ const noReasonGeneration = {
   createReorganizationReasonBatches: () => [],
   parseReorganizationReasons: () => new Map()
 };
+
+test('reorganization assembly failures surface and persist the underlying validation reason', () => {
+  const source = fs.readFileSync(path.join(root, 'app/ai-capabilities.js'), 'utf8');
+  const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
+  assert.match(source, /assemblyError\?\.cause\?\.message/u);
+  assert.match(source, /既存クラスを使う場合は、そのクラスを選択範囲または共有範囲に含めてから再依頼してください/u);
+  assert.match(source, /checkpoint\.lastFailure = \{/u);
+  assert.match(source, /message: actionableReason \|\| reason/u);
+  assert.match(source, /duplicateWarnings: duplicateMatches\.map/u);
+  assert.match(entry, /ai-structure-plan-duplicate-warning/u);
+});
+
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '既存の親' },
