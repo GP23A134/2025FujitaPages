@@ -260,6 +260,36 @@ test('structure revision feedback is routed by the turn planner instead of keywo
   assert.equal(result.status, 'awaiting_user');
 });
 
+test('direct structure label edits resume the pending plan without asking the turn planner for new operations', async () => {
+  let plannerCalls = 0;
+  let receivedPendingAnswer;
+  const pendingInteraction = { id: 'reorganization-structure-approval', question: '構造案を確認してください。' };
+  const handle = createHandleTurn({
+    planTurn: async () => { plannerCalls += 1; throw new Error('direct label edits should bypass turn planning'); },
+    getConversationState: async () => ({
+      id: 'conversation-direct-label-edit', activeWorkId: 'work-label-edit',
+      activeWork: { status: 'awaiting_user', targetTypes: ['class'] }, pendingInteraction
+    }),
+    pendingAnswerHandler: { answer: async (input) => {
+      receivedPendingAnswer = input;
+      return { status: 'awaiting_user', pendingInteraction };
+    } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-direct-label-edit',
+    message: '編集したラベルで再計画',
+    uiSnapshot: {
+      directStructureLabelReplan: true,
+      selectedStructureNodes: [{ key: 'new:N1', label: '重複しない分類', directLabelOverride: true }]
+    }
+  });
+  assert.equal(result.status, 'awaiting_user');
+  assert.equal(plannerCalls, 0);
+  assert.equal(receivedPendingAnswer.plan.turnDisposition, 'answer_pending');
+  assert.deepEqual(receivedPendingAnswer.plan.changeOperations, []);
+  assert.equal(receivedPendingAnswer.uiSnapshot.directStructureLabelReplan, true);
+});
+
 test('an unrelated question during addition approval preserves the pending confirmation', async () => {
   let continuationCalls = 0;
   const pendingInteraction = {

@@ -444,6 +444,12 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-node-content { display: grid; gap: 0.4rem; min-width: 0; padding: 0.65rem 0.75rem; border: 1px solid #cfe2e4; border-left: 3px solid #0f766e; border-radius: 10px; background: #f4faf9; }
 .ai-structure-plan-criteria-text { margin: 0 0 0 1.5rem; padding: 0.28rem 0.45rem; border-left: 1px dotted #94a3b8; color: #64748b; background: rgba(255, 255, 255, 0.58); font-size: 0.75rem; line-height: 1.4; overflow-wrap: anywhere; }
 .ai-structure-plan-duplicate-warning { margin: 0 0 0 1.5rem; padding: 0.35rem 0.5rem; border-left: 2px solid #d97706; color: #92400e; background: #fffbeb; font-size: 0.75rem; line-height: 1.45; overflow-wrap: anywhere; }
+.ai-structure-plan-label-input { min-width: 0; flex: 1 1 auto; padding: 0.28rem 0.45rem; border: 1px solid #94a3b8; border-radius: 5px; color: #1e293b; background: #fff; font: inherit; font-size: 0.88rem; }
+.ai-structure-plan-label-input:focus { border-color: #2563eb; outline: 2px solid rgba(37, 99, 235, 0.18); }
+.ai-structure-plan-edit-label { flex: 0 0 auto; padding: 0.22rem 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; color: #475569; background: #fff; font: inherit; font-size: 0.68rem; cursor: pointer; }
+.ai-structure-plan-edit-label:hover { border-color: #60a5fa; color: #1d4ed8; background: #eff6ff; }
+.ai-structure-plan-replan { justify-self: start; padding: 0.4rem 0.7rem; border: 1px solid #2563eb; border-radius: 7px; color: #1d4ed8; background: #eff6ff; font: inherit; font-size: 0.78rem; font-weight: 650; cursor: pointer; }
+.ai-structure-plan-replan:hover { background: #dbeafe; }
 .ai-structure-plan-node.is-context > .ai-structure-plan-node-content { gap: 0; padding: 0.3rem 0.65rem; border-color: #e2e8f0; border-left-width: 2px; border-left-color: #94a3b8; border-radius: 7px; background: #f8fafc; }
 .ai-structure-plan-node.is-context .ai-structure-plan-name { color: #64748b; font-size: 0.78rem; font-weight: 600; }
 .ai-structure-plan-node.is-context .ai-structure-plan-kind { padding: 0; color: #94a3b8; background: transparent; font-size: 0.6rem; }

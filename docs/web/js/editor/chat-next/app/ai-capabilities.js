@@ -12,7 +12,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reo
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261209-structure-revision-preservation-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-revision-preservation-v1';
-import { getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-structure-category-validation-v1';
+import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-direct-structure-approval-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-alternative-choice-bundles-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
@@ -1000,7 +1000,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const savedPages = work.checkpoint?.pagedReorganization;
       const savedStructure = savedPages?.structurePlan;
       const structureAnswer = String(message || '').normalize('NFKC').trim();
-      const approvesStructure = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureAnswer);
+      const directLabelApproval = workContext.directStructureLabelReplan === true
+        && workContext.directStructureLabelAction === 'continue'
+        && Array.isArray(workContext.selectedStructureNodes)
+        && workContext.selectedStructureNodes.some((item) => item?.directLabelOverride === true);
+      const approvesStructure = directLabelApproval
+        || /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureAnswer);
       const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
       const reviseStructure = work.pendingInteraction?.id === 'reorganization-structure-approval'
         && savedPages?.structureApproval !== 'approved' && !approvesStructure && !cancelsStructure;
@@ -1023,7 +1028,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         && Array.isArray(savedStructure.categories)
         && Array.isArray(savedStructure.additions)
         && Array.isArray(savedStructure.excludedOldMiddleIds);
+      if (directLabelApproval && !canReuseStructure) {
+        return {
+          status: 'stale',
+          message: '保存済み構造案を現在の対象範囲で復元できないため、編集した名称は反映できません。最新状態で構造案を作り直してください。'
+        };
+      }
       let fixedStructurePlan = canReuseStructure ? savedStructure : null;
+      if (directLabelApproval && fixedStructurePlan) {
+        fixedStructurePlan = applyDirectStructurePlanLabelOverrides(
+          fixedStructurePlan, workContext.selectedStructureNodes
+        );
+      }
       const savedPagesStateMatches = savedPages?.sourceStateSignature
         ? savedPages.sourceStateSignature === fullSnapshot?.scope?.stateSignature
         : savedPages?.sourceFingerprint === fullSnapshot?.fingerprint || savedScopeIdentityMatches;
@@ -1178,6 +1194,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             }
           }
         }
+        if (reviseStructure) {
+          structureCategories = applyDirectStructureLabelOverrides(structureCategories, selectedStructureNodes, previousStructure);
+        }
         const categoryIds = new Set();
         const categorySignatures = new Set();
         const temporaryClassIds = new Map();
@@ -1261,18 +1280,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }
           categories.push(category);
         }
-        if (!categories.length && !rejectedCategories.length) {
-          return {
-            status: 'awaiting_user',
-            message: '中間クラスを含む構造案を作成できませんでした。再編したい分類先や分類の軸を入力してください。',
-            pendingInteraction: {
-              id: 'reorganization-structure-empty',
-              question: '再編対象を分類する中間クラスの方針を指定してください。',
-              options: []
-            },
-            metrics: totalMetrics
-          };
-        }
         const additions = categories.filter((item) => item.kind === 'new_middle').map((item) => ({
           temporaryId: item.tempId, label: item.label, parentId: item.parentId, classType: 'middle', description: item.criteria
         }));
@@ -1284,7 +1291,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           excludedOldMiddleIds: [...excludedOldMiddleIds].sort(),
           categories, additions, rejectedCategories
         };
-        if (!categories.length && rejectedCategories.length) structureApproval = 'approved';
       }
       fixedStructurePlan.rejectedCategories ||= [];
       const structureParentIds = [
@@ -1402,7 +1408,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               ? `修正結果が空だったため、現在の構造案（${previousStructure.length}件）を維持しました。具体的な変更対象や方針を指定して再度お試しください。\n\n`
               : `修正応答で省略された未選択カテゴリ${preservedPreviousStructureCount}件は前回案のまま維持しました。\n\n`
             : '';
-          const question = `${preservedStructureNotice}${scopeNotice}再編後の中間クラス案を確認してください。${rejectedNote}`;
+          const emptyStructureNotice = fixedStructurePlan.categories.length
+            ? '' : '利用可能な分類先が0件でした。空の案は承認せず、再試行または確認が必要です。分類方針を入力して再計画してください。\n\n';
+          const question = fixedStructurePlan.categories.length
+            ? `${preservedStructureNotice}${scopeNotice}再編後の中間クラス案を確認してください。${rejectedNote}`
+            : `${emptyStructureNotice}${rejectedNote}`;
           await persistPageState('reorganization_structure_awaiting_approval');
           return {
             status: 'awaiting_user',

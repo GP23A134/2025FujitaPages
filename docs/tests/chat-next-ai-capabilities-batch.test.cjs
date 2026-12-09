@@ -68,7 +68,16 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(source, /checkpoint\.lastFailure = \{/u);
   assert.match(source, /message: actionableReason \|\| reason/u);
   assert.match(source, /duplicateWarnings: duplicateMatches\.map/u);
+  assert.match(source, /applyDirectStructureLabelOverrides\(structureCategories, selectedStructureNodes, previousStructure\)/u);
   assert.match(entry, /ai-structure-plan-duplicate-warning/u);
+  assert.match(entry, /ai-structure-plan-label-input/u);
+  assert.match(entry, /ai-structure-plan-edit-label/u);
+  assert.match(entry, /名称を編集/u);
+  assert.match(entry, /この構造案で続ける/u);
+  assert.match(entry, /編集したラベルで再計画/u);
+  assert.match(source, /directStructureLabelAction === 'continue'/u);
+  assert.match(source, /利用可能な分類先が0件でした/u);
+  assert.doesNotMatch(source, /if \(!categories\.length && rejectedCategories\.length\) structureApproval = 'approved'/u);
 });
 
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {

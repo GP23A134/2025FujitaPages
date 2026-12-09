@@ -241,9 +241,20 @@ export function createHandleTurn({
       return { status: 'responded', message: '中止処理を実行できませんでした。作業状態は保持されています。', workId: conversationState.activeWorkId };
     }
     if (structureApprovalPending && !isExplicitCancellation(message)) {
-      plannedTurn = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      const directStructureLabelReplan = uiSnapshot?.directStructureLabelReplan === true
+        && Array.isArray(uiSnapshot?.selectedStructureNodes)
+        && uiSnapshot.selectedStructureNodes.some((item) => item?.directLabelOverride === true);
+      plannedTurn = directStructureLabelReplan ? {
+        turnDisposition: 'answer_pending', status: 'ready', taskType: 'change',
+        targetTypes: conversationState.activeWork?.targetTypes?.length
+          ? conversationState.activeWork.targetTypes : ['class'],
+        summary: '構造案カードで編集された新設クラス名を反映して再計画する。', reply: '',
+        changeOperations: [], questions: [], unsupportedParts: [],
+        dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
+        scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
+      } : await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
       pendingAnswer = plannedTurn?.turnDisposition === 'answer_pending';
-      pendingQuestion = plannedTurn?.turnDisposition === 'respond';
+      pendingQuestion = !directStructureLabelReplan && plannedTurn?.turnDisposition === 'respond';
       if (!pendingAnswer && !pendingQuestion) {
         return {
           status: conversationState.activeWork.status === 'proposal_review' ? 'proposal_review' : 'awaiting_user',
