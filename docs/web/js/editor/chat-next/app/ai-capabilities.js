@@ -50,7 +50,7 @@ const REORGANIZATION_HOLD_REASONS = Object.freeze({
 const sameIdSets = (left, right) => Array.isArray(left) && Array.isArray(right)
   && [...left].sort().join('\n') === [...right].sort().join('\n');
 
-function summarizeWorkOutcome({ targetCount, targetReviews = [], proposals = [], blockedCount = 0, unprocessedCount = 0 }) {
+function summarizeWorkOutcome({ targetCount, targetReviews = [], proposals = [], blockedCount = 0, unprocessedCount = 0, rationale = '' }) {
   const counts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
   targetReviews.forEach((review) => {
     if (Object.hasOwn(counts, review.disposition)) counts[review.disposition] += 1;
@@ -66,11 +66,23 @@ function summarizeWorkOutcome({ targetCount, targetReviews = [], proposals = [],
   } else {
     lines.push('変更案はありませんでした。');
   }
+  if (rationale) lines.push(rationale);
   if (targetReviews.length) {
     lines.push(`対象${targetCount}件：移動判定${counts.move}件、現状維持${counts.unchanged}件、保留${counts.hold}件、未処理${Math.max(counts.unprocessed, unprocessedCount)}件。`);
+    if (counts.hold) lines.push('判断材料が足りない対象は、無理に移動先を決めず保留にしています。');
   }
   if (blockedCount) lines.push(`安全確認で${blockedCount}件を除外しました。除外分はプレビューに含めていません。`);
   return lines.join('\n');
+}
+
+function readGeneratedOutcomeSummary(responseText) {
+  try {
+    const value = JSON.parse(responseText);
+    const summary = typeof value?.overallSummary === 'string' ? value.overallSummary.trim() : '';
+    return summary.length >= 20 && summary.length <= 240 ? summary : '';
+  } catch {
+    return '';
+  }
 }
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
@@ -828,7 +840,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       targetCount: result.targetReviews?.length || 0,
       targetReviews: result.targetReviews || [],
       proposals: result.proposals || [],
-      blockedCount: result.blocked?.length || 0
+      blockedCount: result.blocked?.length || 0,
+      rationale: agentResult.message || ''
     });
     const proposalItems = result.proposals.map((item) => ({
       type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: 'pending',
@@ -1607,7 +1620,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       );
       const requestableReasonGroups = reasonGroups.filter((group) =>
         group.label && group.criteria && group.targetLabels.length);
-      if (reasonGroups.length) {
+      let generatedOutcomeSummary = '';
+      if (reasonGroups.length || finalProposals.length) {
         const reasonMetrics = {
           apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0,
           inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0,
@@ -1615,10 +1629,25 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         };
         const generatedReasons = new Map();
         const reasonBatches = createReorganizationReasonBatches(requestableReasonGroups);
+        if (!reasonBatches.length) reasonBatches.push([]);
+        const reviewCountsForSummary = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
+        combined.targetReviews.forEach((review) => {
+          if (Object.hasOwn(reviewCountsForSummary, review.disposition)) reviewCountsForSummary[review.disposition] += 1;
+        });
+        const summaryContext = {
+          resultCounts: reviewCountsForSummary,
+          proposedGroupCount: groupedProposals.length,
+          destinationGroups: reasonGroups.slice(0, 40).map(({ label, criteria, targetCount }) => ({
+            destination: label, classificationCriteria: criteria, targetCount
+          })),
+          approvedStructureRationale: String(fixedStructurePlan.rationale || '').slice(0, 240)
+        };
         const config = getApiRequestConfig();
-        const reasonSchema = {
+        const createReasonSchema = (includeOverallSummary) => ({
           type: 'object', additionalProperties: false,
-          properties: { reasons: { type: 'array', items: {
+          properties: {
+            ...(includeOverallSummary ? { overallSummary: { type: 'string', minLength: 20, maxLength: 240 } } : {}),
+            reasons: { type: 'array', items: {
             type: 'object', additionalProperties: false,
             properties: {
               group: { type: 'integer' },
@@ -1626,9 +1655,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             },
             required: ['group', 'reason']
           } } },
-          required: ['reasons']
-        };
-        for (const batch of reasonBatches) {
+          required: includeOverallSummary ? ['overallSummary', 'reasons'] : ['reasons']
+        });
+        for (const [batchIndex, batch] of reasonBatches.entries()) {
+          const includeOverallSummary = batchIndex === 0;
           const requestGroups = batch.map(({ group, label, criteria, targetCount, targetLabels }) => ({
             group, destination: label, criteria, targetCount, targetExamples: targetLabels
           }));
@@ -1636,11 +1666,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const result = await runScopedAgentLoop({
               client, apiKey: config.apiKey, model: config.model, signal,
               input: [
-                { role: 'system', content: 'あなたは確定済みのクラス移動案に表示する理由文だけを作ります。移動先や操作は決定・変更しません。各グループについて、提示された移動先の分類基準と対象例の具体的な共通点を結び付けて日本語で説明してください。「分類基準に合致します」などの定型句だけは禁止です。対象例からグループ全体に共通する根拠を説明できない場合はreasonをnullにしてください。入力情報にない事実を補わず、簡潔な一文にしてください。' },
-                { role: 'user', content: JSON.stringify({ groups: requestGroups }) }
+                { role: 'system', content: `あなたは確定済みのクラス変更案について、利用者向けの短い説明を作ります。移動先や操作は決定・変更しません。${includeOverallSummary ? 'overallSummaryは確定結果と提示された分類基準から、全体としてどの考え方で案をまとめたかを1〜2文で説明します。内部の思考過程や推測は書かず、結果にない内容を加えません。' : ''} reasonsは各グループについて、移動先の分類基準と対象例の具体的な共通点を結び付けて説明してください。「分類基準に合致します」などの定型句だけは禁止です。対象例から根拠を説明できない場合はreasonをnullにしてください。入力情報にない事実を補わず、簡潔にしてください。` },
+                { role: 'user', content: JSON.stringify({ ...(includeOverallSummary ? { outcome: summaryContext } : {}), groups: requestGroups }) }
               ],
               tools: [], executeTool: async () => ({}), allowTools: false,
-              textFormat: { type: 'json_schema', name: 'reorganization_group_reasons', strict: true, schema: reasonSchema },
+              textFormat: { type: 'json_schema', name: 'reorganization_group_reasons', strict: true, schema: createReasonSchema(includeOverallSummary) },
               maxOutputTokens: Math.min(Number(config.maxOutputTokens) || 1600, 2000),
               maxRequestBytes: 30_000,
               onRequest: ({ requestBytes, attempt }) => {
@@ -1660,7 +1690,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                     + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
               }
             });
-            const parsed = parseReorganizationReasons(requireText(result.response), batch);
+            const responseText = requireText(result.response);
+            if (includeOverallSummary) generatedOutcomeSummary = readGeneratedOutcomeSummary(responseText);
+            const parsed = parseReorganizationReasons(responseText, batch);
             for (const [group, reason] of parsed) generatedReasons.set(group, reason);
           } catch {
             // Rationale generation is optional; validated operations remain unchanged.
@@ -1721,7 +1753,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         targetReviews: combined.targetReviews,
         proposals: finalProposals,
         blockedCount: totalMetrics.validationExclusionCount,
-        unprocessedCount
+        unprocessedCount,
+        rationale: generatedOutcomeSummary
       });
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
@@ -1952,12 +1985,68 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return summary;
     }, { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, elapsedMs: 0, requestElapsedMs: 0, validationExclusionCount: 0 });
     const unprocessedCount = targetReviews.filter((review) => review.disposition === 'unprocessed').length;
+    const outcomeMetrics = {
+      apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0,
+      inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0,
+      elapsedMs: 0, requestElapsedMs: 0, validationExclusionCount: 0
+    };
+    let generatedOutcomeSummary = '';
+    try {
+      const config = getApiRequestConfig();
+      const outcomeResult = await runScopedAgentLoop({
+        client, apiKey: config.apiKey, model: config.model, signal,
+        input: [
+          { role: 'system', content: 'あなたはクラス変更案の最終報告文を作ります。提示された集計と提案概要から、どの基準・考え方で変更案をまとめたかを日本語で1〜2文にしてください。内部の思考過程は書かず、根拠のない解釈や個別の理由を加えず、結果に含まれる分類基準と提案概要を要約してください。' },
+          { role: 'user', content: JSON.stringify({
+            outcome: {
+              targetCount: targetIds.length,
+              dispositions: { move: targetReviews.filter((item) => item.disposition === 'move').length,
+                unchanged: targetReviews.filter((item) => item.disposition === 'unchanged').length,
+                hold: targetReviews.filter((item) => item.disposition === 'hold').length,
+                unprocessed: unprocessedCount },
+              proposals: groups.slice(0, 20).map((item) => ({ title: item.proposal?.title, summary: item.proposal?.summary }))
+            }
+          }) }
+        ],
+        tools: [], executeTool: async () => ({}), allowTools: false,
+        textFormat: { type: 'json_schema', name: 'work_outcome_summary', strict: true, schema: {
+          type: 'object', additionalProperties: false,
+          properties: { overallSummary: { type: 'string', minLength: 20, maxLength: 240 } },
+          required: ['overallSummary']
+        } },
+        maxOutputTokens: Math.min(Number(config.maxOutputTokens) || 350, 400),
+        maxRequestBytes: 20_000,
+        onRequest: ({ requestBytes, attempt }) => {
+          outcomeMetrics.apiCalls += 1;
+          if (attempt > 0) outcomeMetrics.retries += 1;
+          outcomeMetrics.requestBytes += requestBytes;
+          outcomeMetrics.largestRequestBytes = Math.max(outcomeMetrics.largestRequestBytes, requestBytes);
+        },
+        onRequestTiming: ({ elapsedMs }) => { outcomeMetrics.requestElapsedMs += elapsedMs; },
+        onRequestUsage: ({ usage }) => {
+          if (Number.isSafeInteger(usage?.total_tokens) || Number.isSafeInteger(usage?.input_tokens)
+            || Number.isSafeInteger(usage?.output_tokens)) outcomeMetrics.usageReportedCalls += 1;
+          outcomeMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
+          outcomeMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
+          outcomeMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens) ? usage.total_tokens
+            : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
+              + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
+        }
+      });
+      generatedOutcomeSummary = readGeneratedOutcomeSummary(requireText(outcomeResult.response));
+    } catch {
+      // The outcome summary is supplementary; validated proposals remain available.
+    }
+    Object.keys(outcomeMetrics).forEach((key) => {
+      if (typeof requestMetrics[key] === 'number') requestMetrics[key] += outcomeMetrics[key];
+    });
     const combinedMessage = summarizeWorkOutcome({
       targetCount: targetIds.length,
       targetReviews,
       proposals: groups,
       blockedCount: blocked.length,
-      unprocessedCount
+      unprocessedCount,
+      rationale: generatedOutcomeSummary
     });
     if (!groups.length && !blocked.length && !scopeRequestList.length) return {
       status: 'completed', message: combinedMessage || '評価の結果、変更案はありません。', targetReviews,
