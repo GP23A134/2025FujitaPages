@@ -1,6 +1,6 @@
 const statusOf = (item) => {
   if (item.status === 'applied') return { key: 'applied', label: '適用済み' };
-  if (item.status === 'waiting_structure') return { key: 'unjudged', label: '構造変更待ち' };
+  if (item.status === 'waiting_structure') return { key: 'unjudged', label: '未判断' };
   if (item.status === 'dismissed' || item.status === 'alternative-rejected') return { key: 'dismissed', label: '見送り' };
   if (item.status === 'invalid') return { key: 'unjudged', label: '適用不可' };
   return { key: 'unjudged', label: '未判断' };
@@ -33,7 +33,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
   let currentPreviewAll = null;
 
   const previewableProposals = () => currentProposals.filter((item) => !item.choiceBundleRootId
-    && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status));
+    && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status));
 
   function renderStatusCounts() {
     if (!currentCounts) return;
@@ -59,7 +59,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       if (badge) { badge.className = `ai-proposal-status-badge is-${state.key}`; badge.textContent = state.label; }
       const button = row.querySelector('.ai-proposal-preview');
       if (button) {
-        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers', 'waiting_structure'].includes(item.status);
+        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers'].includes(item.status);
         button.disabled = disabled;
         button.textContent = state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
       }
@@ -187,7 +187,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.type = 'button';
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
-      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status);
+      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status);
       button.addEventListener('click', () => {
         const previewTarget = item.choiceBundleRootId
           ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item

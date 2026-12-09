@@ -1289,9 +1289,78 @@ export const createProposalPreview = ({
       ? `・確認事項${questionCount}件` : '';
     document.getElementById('ai-preview-proposal-heading').textContent = `変更案（${operationsCount}件・${status}${questionStatus}）`;
   };
+  const resolveStructureDependentProposal = async (proposalItem) => {
+    if (!proposalItem.structureDependencyId) return false;
+    const conversationItems = getCurrentConversation().items.filter((item) => item.type === 'proposal');
+    const additions = conversationItems.flatMap((item) => item.proposal.operations || [])
+      .filter((operation) => operation.type === 'addClass');
+    const additionsByTemporaryId = new Map(additions.filter((operation) => operation.temporaryId)
+      .map((operation) => [operation.temporaryId, operation]));
+    const knownMappings = new Map();
+    conversationItems.forEach((item) => Object.entries(item.resolvedTemporaryIds || {})
+      .forEach(([temporaryId, realId]) => knownMappings.set(temporaryId, realId)));
+    const state = editor.getState();
+    const classesById = new Map(state.classes.map((item) => [item.id, item]));
+    const parentByChild = new Map(state.relations.map(({ child, parent }) => [child, parent]));
+    const resolveExistingTemporaryId = (temporaryId, visiting = new Set()) => {
+      if (knownMappings.has(temporaryId)) return knownMappings.get(temporaryId);
+      const addition = additionsByTemporaryId.get(temporaryId);
+      if (!addition || visiting.has(temporaryId)) return null;
+      const nextVisiting = new Set(visiting).add(temporaryId);
+      const parentId = additionsByTemporaryId.has(addition.parentId)
+        ? resolveExistingTemporaryId(addition.parentId, nextVisiting) : addition.parentId;
+      if (!parentId) return null;
+      const normalizedLabel = String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase();
+      const matches = state.classes.filter((item) => item.type === addition.classType
+        && String(item.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel
+        && parentByChild.get(item.id) === parentId);
+      if (matches.length !== 1) return null;
+      knownMappings.set(temporaryId, matches[0].id);
+      return matches[0].id;
+    };
+    const operations = proposalOperationsFor(proposalItem);
+    const temporaryReferences = operations.flatMap((operation) =>
+      ['classId', 'parentId', 'destinationId', 'from', 'to'].map((key) => operation[key]))
+      .filter((id) => additionsByTemporaryId.has(id));
+    const requiredTemporaryIds = new Set();
+    const collectTemporaryAncestors = (temporaryId) => {
+      if (requiredTemporaryIds.has(temporaryId)) return;
+      requiredTemporaryIds.add(temporaryId);
+      const parentId = additionsByTemporaryId.get(temporaryId)?.parentId;
+      if (additionsByTemporaryId.has(parentId)) collectTemporaryAncestors(parentId);
+    };
+    temporaryReferences.forEach(collectTemporaryAncestors);
+    requiredTemporaryIds.forEach((id) => resolveExistingTemporaryId(id));
+    const resolved = resolveTemporaryClassReferences(additions, state.classes, operations,
+      knownMappings, additions.map((operation) => operation.temporaryId).filter(Boolean));
+    const existingIds = new Set(state.classes.map((item) => item.id));
+    const movesResolve = resolved.operations.every((operation) => {
+      if (operation.type === 'moveClass') return existingIds.has(operation.classId) && existingIds.has(operation.destinationId);
+      if (operation.type === 'moveChildren') return existingIds.has(operation.from) && existingIds.has(operation.to);
+      return true;
+    });
+    if (resolved.unresolved || !movesResolve) {
+      throw new Error('現在のクラス構造に移動先または親クラスがありません。構造案を先に適用してください。');
+    }
+    proposalItem.proposal.operations = resolved.operations;
+    proposalItem.operations = resolved.operations;
+    proposalItem.resolvedTemporaryIds = {
+      ...(proposalItem.resolvedTemporaryIds || {}), ...Object.fromEntries(resolved.temporaryToReal)
+    };
+    proposalItem.structureDependencyId = null;
+    if (!(proposalItem.structureGateIds?.length || proposalItem.structureGateGroups?.length)) {
+      proposalItem.status = 'pending';
+    }
+    proposalItem.baseFingerprint = stateFingerprint();
+    proposalItem.baseDataHash = await currentDataHash();
+    return true;
+  };
   const showPreview = async (proposalItem, applyRequested = false, fastUpdate = false) => {
-    if (proposalItem.status === 'waiting_structure' || proposalItem.structureDependencyId) {
-      throw new Error('構造変更の適用後に移動案を再検証します。');
+    if (proposalItem.structureDependencyId) await resolveStructureDependentProposal(proposalItem);
+    else if (proposalItem.status === 'waiting_structure') {
+      proposalItem.status = 'stale';
+      proposalItem.baseFingerprint = stateFingerprint();
+      proposalItem.baseDataHash = await currentDataHash();
     }
     const requestId = ++previewRequestId;
     const isCurrentRequest = () => requestId === previewRequestId;
@@ -1751,9 +1820,6 @@ export const createProposalPreview = ({
     const currentProposal = plan.proposalItem;
     if (currentProposal.choiceBundleRootId) {
       throw new Error('この分割案は単独適用できません。選択肢の先頭カードから一括適用してください。');
-    }
-    if (currentProposal.status === 'waiting_structure' || currentProposal.structureDependencyId) {
-      throw new Error('先に依存する構造変更を適用してください。');
     }
     const conflictGroups = currentProposal.proposal.conflictGroups || [];
     if (!conflictChoicesComplete(currentProposal.proposal, currentProposal.selectedConflictChoices)) {

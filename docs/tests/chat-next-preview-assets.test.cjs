@@ -52,6 +52,18 @@ test('proposal replies render the old inline review queue inside the chat messag
   assert.match(view, /proposal\.reason/u);
   assert.match(view, /onPreview\(previewableProposals\(\), previewTarget\)/u);
   assert.match(view, /item\.choiceBundleRootId/u);
+  assert.match(view, /const previewableProposals = \(\) => currentProposals\.filter/u);
+  assert.doesNotMatch(view, /'dismissed', 'waiting_structure'\]\)/u);
+  assert.doesNotMatch(view, /'awaiting-answers', 'waiting_structure'\]\)/u);
+  assert.match(view, /item\.status === 'waiting_structure'\) return \{ key: 'unjudged', label: '未判断' \}/u);
+});
+
+test('structure-waiting proposals can preview and rebase against current classes', () => {
+  const preview = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview.js');
+  assert.match(preview, /if \(proposalItem\.structureDependencyId\) await resolveStructureDependentProposal\(proposalItem\)/u);
+  assert.match(preview, /else if \(proposalItem\.status === 'waiting_structure'\)/u);
+  assert.doesNotMatch(preview, /if \(proposalItem\.status === 'waiting_structure' \|\| proposalItem\.structureDependencyId\)/u);
+  assert.doesNotMatch(preview, /if \(currentProposal\.status === 'waiting_structure' \|\| currentProposal\.structureDependencyId\)/u);
 });
 
 test('applying a proposal releases dependent movement when its current source and destination classes exist', () => {

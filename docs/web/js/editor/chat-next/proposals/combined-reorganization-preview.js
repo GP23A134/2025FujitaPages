@@ -109,8 +109,43 @@ function makePreview({ sourceBase, proposalId, parentId, parentLabel, operations
   };
 }
 
-/** Group each middle class with the moves destined for it. New child classes depend
- *  on the proposal that creates their parent. */
+function bundleDependentProposals(proposals, bundleIdPrefix) {
+  for (const root of proposals.filter((item) => !item.structureDependencyId && !item.choiceBundleRootId)) {
+    const members = [];
+    const collect = (parentId) => {
+      for (const item of proposals) {
+        if (item.structureDependencyId !== parentId || members.includes(item)) continue;
+        members.push(item);
+        collect(item.proposal.id);
+      }
+    };
+    collect(root.proposal.id);
+    if (!members.length) continue;
+    const bundleId = `${bundleIdPrefix}:${root.proposal.id}`;
+    root.choiceBundleId = bundleId;
+    root.choiceBundleMemberIds = members.map((item) => item.proposal.id);
+    root.structureDependencyId = null;
+    root.editableIds = [...new Set([root, ...members].flatMap((item) => item.editableIds || []))];
+    root.availableIds = [...new Set([root, ...members].flatMap((item) => item.availableIds || []))];
+    root.proposal.summary = `${root.proposal.summary} 連動する${members.length}件もまとめて確認・適用します。`;
+    members.forEach((item, index) => {
+      item.choiceBundleId = bundleId;
+      item.choiceBundleRootId = root.proposal.id;
+      item.proposal.title = `連動カード ${index + 2}/${members.length + 1}：${item.proposal.title}`;
+      item.structureDependencyId = null;
+      item.structureGateIds = [];
+      item.structureGateGroups = [];
+      item.status = 'pending';
+    });
+    root.status = 'pending';
+  }
+  if (proposals.some((item) => item.structureDependencyId)) {
+    throw assemblyError('親子の変更案を一括適用カードにまとめられませんでした。');
+  }
+  return proposals;
+}
+
+/** Group each middle class with its moves, then bundle any parent-dependent cards. */
 function buildParentGroupedProposals(proposals, editor, structurePlanId, structurePlan = null) {
   structurePlan = canonicalizeStructurePlan(structurePlan);
   const items = Array.isArray(proposals) ? [...proposals] : [];
@@ -410,7 +445,10 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     empty.alternativeGroups = [];
     return empty;
   }
-  if (!alternatives.length) return buildParentGroupedProposals(items, editor, structurePlanId, structurePlan);
+  if (!alternatives.length) return bundleDependentProposals(
+    buildParentGroupedProposals(items, editor, structurePlanId, structurePlan),
+    `reorganization:${structurePlanId || 'combined'}`
+  );
   const itemById = new Map(items.map((item) => [item.proposal?.id, item]));
   const alternativeSourceIds = new Set(alternatives.flatMap((group) => group.proposalIds || []));
   const output = [];
@@ -418,7 +456,10 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
 
   const independentItems = items.filter((item) => !alternativeSourceIds.has(item.proposal?.id));
   if (independentItems.length) {
-    const independent = buildParentGroupedProposals(independentItems, editor, structurePlanId, structurePlan);
+    const independent = bundleDependentProposals(
+      buildParentGroupedProposals(independentItems, editor, structurePlanId, structurePlan),
+      `reorganization:${structurePlanId || 'combined'}`
+    );
     output.push(...independent);
   }
 
