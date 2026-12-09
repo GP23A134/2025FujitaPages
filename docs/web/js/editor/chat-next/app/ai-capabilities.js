@@ -17,6 +17,7 @@ import { stageReorganizationProposals, attachStructureProposalDependencies, grou
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261209-linear-checkpoint-build-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
+import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-post-classification-reasons-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 4;
@@ -92,6 +93,7 @@ const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、中間クラス�
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
+- proposal.reasonは必須項目ですが、ここでは必ず「理由は判定後に作成します。」と返します。理由文は全ページの判定・移動先の集約後に別工程で作成します。
 - 移動操作は["m",対象ID,destinationId]です。destinationIdをcategoriesからそのまま使います。新設クラスのdestinationIdは"@"+tempIdです。
 - クラス追加操作は出力しません。承認済みcategoriesから、必要な追加操作はアプリが構成します。
 - allowedOperationsにmove_target_classがある場合だけ対象クラスの移動操作を出せます。
@@ -1580,7 +1582,75 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
       }
       attachStructureProposalDependencies(staged);
-      const { proposals: finalProposals } = groupReorganizationReviewProposals(staged, editorContext.editor);
+      const { proposals: groupedProposals } = groupReorganizationReviewProposals(staged, editorContext.editor);
+      let finalProposals = groupedProposals;
+      const reasonGroups = buildReorganizationReasonGroups(
+        groupedProposals, classes, fixedStructurePlan
+      );
+      const requestableReasonGroups = reasonGroups.filter((group) =>
+        group.label && group.criteria && group.targetLabels.length);
+      if (reasonGroups.length) {
+        const reasonMetrics = {
+          apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0,
+          inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0,
+          elapsedMs: 0, requestElapsedMs: 0, validationExclusionCount: 0
+        };
+        const generatedReasons = new Map();
+        const reasonBatches = createReorganizationReasonBatches(requestableReasonGroups);
+        const config = getApiRequestConfig();
+        const reasonSchema = {
+          type: 'object', additionalProperties: false,
+          properties: { reasons: { type: 'array', items: {
+            type: 'object', additionalProperties: false,
+            properties: {
+              group: { type: 'integer' },
+              reason: { type: ['string', 'null'], maxLength: 120 }
+            },
+            required: ['group', 'reason']
+          } } },
+          required: ['reasons']
+        };
+        for (const batch of reasonBatches) {
+          const requestGroups = batch.map(({ group, label, criteria, targetCount, targetLabels }) => ({
+            group, destination: label, criteria, targetCount, targetExamples: targetLabels
+          }));
+          try {
+            const result = await runScopedAgentLoop({
+              client, apiKey: config.apiKey, model: config.model, signal,
+              input: [
+                { role: 'system', content: 'あなたは確定済みのクラス移動案に表示する理由文だけを作ります。移動先や操作は決定・変更しません。各グループについて、提示された移動先の分類基準と対象例の具体的な共通点を結び付けて日本語で説明してください。「分類基準に合致します」などの定型句だけは禁止です。対象例からグループ全体に共通する根拠を説明できない場合はreasonをnullにしてください。入力情報にない事実を補わず、簡潔な一文にしてください。' },
+                { role: 'user', content: JSON.stringify({ groups: requestGroups }) }
+              ],
+              tools: [], executeTool: async () => ({}), allowTools: false,
+              textFormat: { type: 'json_schema', name: 'reorganization_group_reasons', strict: true, schema: reasonSchema },
+              maxOutputTokens: Math.min(Number(config.maxOutputTokens) || 1600, 2000),
+              maxRequestBytes: 30_000,
+              onRequest: ({ requestBytes, attempt }) => {
+                reasonMetrics.apiCalls += 1;
+                if (attempt > 0) reasonMetrics.retries += 1;
+                reasonMetrics.requestBytes += requestBytes;
+                reasonMetrics.largestRequestBytes = Math.max(reasonMetrics.largestRequestBytes, requestBytes);
+              },
+              onRequestTiming: ({ elapsedMs }) => { reasonMetrics.requestElapsedMs += elapsedMs; },
+              onRequestUsage: ({ usage }) => {
+                if (Number.isSafeInteger(usage?.total_tokens) || Number.isSafeInteger(usage?.input_tokens)
+                  || Number.isSafeInteger(usage?.output_tokens)) reasonMetrics.usageReportedCalls += 1;
+                reasonMetrics.inputTokens += Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0;
+                reasonMetrics.outputTokens += Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0;
+                reasonMetrics.totalTokens += Number.isSafeInteger(usage?.total_tokens) ? usage.total_tokens
+                  : (Number.isSafeInteger(usage?.input_tokens) ? usage.input_tokens : 0)
+                    + (Number.isSafeInteger(usage?.output_tokens) ? usage.output_tokens : 0);
+              }
+            });
+            const parsed = parseReorganizationReasons(requireText(result.response), batch);
+            for (const [group, reason] of parsed) generatedReasons.set(group, reason);
+          } catch {
+            // Rationale generation is optional; validated operations remain unchanged.
+          }
+        }
+        addMetrics(reasonMetrics);
+        finalProposals = applyReorganizationReasons(groupedProposals, reasonGroups, generatedReasons);
+      }
       reportReorganizationMeasurement('post_batch_assembly', assemblyMeasurement, {
         targetCount: orderedTargetIds.length,
         pageCount: pages.length,
@@ -1639,23 +1709,26 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .slice(0, 3)
         .map(([reason, count]) => `「${reason}」${count}件`)
         .join('、');
-      const targetReviewSummary = `選択範囲${orderedTargetIds.length}件の判定：移動案${reviewCounts.move}件、現在の配置が適切${reviewCounts.unchanged}件、判断保留${reviewCounts.hold}件${unprocessedCount ? `、未処理${unprocessedCount}件` : ''}。${holdReasonSummary ? `\n保留理由の上位：${holdReasonSummary}` : ''}`;
-      const rejectedCategoryNotice = fixedStructurePlan.rejectedCategories.length
-        ? `\n構造案から除外した分類先：${fixedStructurePlan.rejectedCategories.map((item) => item.label).join('、')}。該当する対象は再判定し、判断できない場合は保留にしています。`
-        : '';
-      const incompleteNotice = unprocessedCount
-        ? `\n再判定後も判定が返らなかった${unprocessedCount}件は、保留ではなく未処理として残しました。`
-        : '';
-      const holdReviewNotice = explicitHoldIds.length
-        ? `\n初回判定で保留となった${explicitHoldIds.length}件をまとめて再検討しました。${unreconsideredHoldIds.size
-          ? `うち${unreconsideredHoldIds.size}件は再検討結果が確定せず、初回保留を保持しています。` : ''}`
-        : '';
-      const unresolvedStructureNotice = unresolvedStructureReview
-        ? `\n構造案の見直し後も分類先を確定できない${combined.structureAssessment.affectedTargetIds.length}件は個別に保留とし、ほかの判定結果をプレビューします。`
-        : '';
-      const mergedMessage = hasUnprocessedTargets && !finalProposals.length
-        ? `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}${holdReviewNotice}${unresolvedStructureNotice}`
-        : [combined.message, `${targetReviewSummary}${rejectedCategoryNotice}${incompleteNotice}${holdReviewNotice}${unresolvedStructureNotice}`].filter(Boolean).join('\n\n');
+      const outcome = finalProposals.length
+        ? `移動案を${finalProposals.length}件作成しました。`
+        : combined.blocked.length || hasUnprocessedTargets
+          ? '安全確認または未処理の対象があるため、移動案を完成できませんでした。'
+          : '評価の結果、変更案はありません。';
+      const resultReport = [
+        outcome,
+        `対象${orderedTargetIds.length}件：移動${reviewCounts.move}件、現状維持${reviewCounts.unchanged}件、保留${reviewCounts.hold}件、未処理${unprocessedCount}件。`,
+        totalMetrics.validationExclusionCount
+          ? `安全確認で提案または対象判定を延べ${totalMetrics.validationExclusionCount}件除外しました。除外分はプレビューに含めていません。`
+          : '',
+        holdReasonSummary ? `保留理由の上位：${holdReasonSummary}` : '',
+        explicitHoldIds.length
+          ? `初回保留${explicitHoldIds.length}件をまとめて再検討しました${unreconsideredHoldIds.size
+            ? `。${unreconsideredHoldIds.size}件は初回保留のままです` : ''}。`
+          : '',
+        fixedStructurePlan.rejectedCategories.length
+          ? `安全確認で構造案から除外した分類先：${fixedStructurePlan.rejectedCategories.map((item) => item.label).join('、')}。`
+          : ''
+      ].filter(Boolean).join('\n');
       if (revisionCount) {
         structurePlan.iterationCount = revisionCount;
       }
@@ -1663,7 +1736,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ? 'reorganization_target_review_incomplete' : 'reorganization_pages_completed');
       return {
         status: finalProposals.length || combined.blocked.length || unprocessedCount ? 'proposal_review' : 'completed',
-        message: mergedMessage,
+        message: resultReport,
         proposals: finalProposals.map((item) => ({
           type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
           stage: item.stage || null, structurePlanId: item.structurePlanId || null,
