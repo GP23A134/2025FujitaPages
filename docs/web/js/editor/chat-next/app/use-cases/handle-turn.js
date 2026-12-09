@@ -114,13 +114,42 @@ function explicitlyDeclinesOperation(message, operation) {
     && /(?:なし|抜き|しない|しなくて|ではなく|含めない|含めず|不要|いらない)/u.test(text));
 }
 
+function isExplicitChangeRequest(message) {
+  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  if (!text) return false;
+  if (/(?:してもいい|してよい|していい[？?]|できますか|可能ですか|どうなる|どう思う|なぜ|どうして|でしょうか)/u.test(text)) return false;
+  return /(?:移動先を提案|移動先.{0,16}(?:選びたい|選んで|決めたい|決めて)|移動案を|変更案を|作り直し|再編|整理|整えて|構造案|クラス.{0,12}(?:追加|新設|作成|改名|削除|分け)|(?:移動|移して|振り分け|追加|新設|作成|改名|削除|分割|見直し|修正|変更).{0,20}(?:する|して|してください|作って|出して|進め(?:て|る)|お願い|提案|実行))/u.test(text);
+}
+
 function isConsultationOnlyRequest(message) {
   const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   if (!text) return false;
-  const asksForExplanation = /(?:どうなる|どう思う|どうしたら|何が起きる|なぜ|どうして|教えて|説明して|評価して|分析して|傾向|どんな|どこがいい|可能ですか|できますか|できるの|できるか|でしょうか|かな\s*[？?]?$)/u.test(text);
-  if (!asksForExplanation) return false;
-  const explicitlyRequestsProposal = /(?:移動先を提案(?:して|してください)|移動案を(?:出して|作って|提案して)|変更案を(?:出して|作って|提案して)|(?:移動|移して|振り分け|再編|整理|追加|改名|削除)(?:案)?(?:を)?(?:提案|作成|作|出|実行)?して(?:ください)?|プレビュー(?:を)?(?:作って|出して|表示して))/u.test(text);
-  return !explicitlyRequestsProposal;
+  if (isExplicitChangeRequest(text)) return false;
+  return /(?:相談|どうなる|どう思う|どうしたら|何が起きる|なぜ|どうして|教えて|知りたい|説明|評価|分析|傾向|どんな|どこがいい|可能ですか|できますか|できるの|できるか|でしょうか|かな\s*[？?]?$|[？?]$)/u.test(text);
+}
+
+function isExplicitCancellation(message) {
+  const text = String(message || '').normalize('NFKC');
+  return /^(?:(?:再編|作業|変更案|確認待ち|処理)(?:を)?)?(?:中止|キャンセル|取り消し|やめる)(?:する|して|してください)?[。.!！]*$/u.test(text.trim())
+    || /^いいえ、?(?:中止|キャンセル)(?:する|して|してください)?[。.!！]*$/u.test(text.trim());
+}
+
+function isExplicitPendingAnswer(message, pendingInteraction) {
+  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  if (!pendingInteraction || isConsultationOnlyRequest(text) || isExplicitCancellation(text)) return false;
+  if (pendingInteraction.id === 'move-structure-addition-approval') {
+    return /(?:既存クラスだけ|追加しない|追加なし|許可しない|いいえ|不要|必要なら上位・中間クラスの追加を許可|追加を許可|追加も許可|新設を許可|許可する|追加してよい|はい)/u.test(text);
+  }
+  if (pendingInteraction.id === 'move-tool-retry') return /同じ作業を再試行/u.test(text);
+  if (pendingInteraction.id === 'move-destination') return !isConsultationOnlyRequest(text);
+  if (pendingInteraction.id === 'reorganization-structure-approval') {
+    return /^(?:はい|承認|続ける|続行)[。.!！]?$/u.test(text)
+      || /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|修正|変更|追加|削除|分け|まとめ|名前|分類基準)/u.test(text);
+  }
+  const question = String(pendingInteraction.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return Boolean((question && text.includes(question))
+    || /^(?:はい|いいえ|承認|拒否|続ける|続行|許可する|許可しない|既存クラスだけ)(?:[。.!！]?|\s|$)/u.test(text)
+    || /(?:回答|選択肢|移動先は|移動先を|追加を許可)/u.test(text));
 }
 
 function convertAccidentalChangePlanToConsultation(plan) {
@@ -182,6 +211,7 @@ export function createHandleTurn({
   discussionResponder,
   pendingAnswerHandler,
   workCoordinator,
+  cancelWork = null,
   featureFlags = DEFAULT_CHAT_FEATURE_FLAGS,
   toolOrchestrator = null,
   authorizeRequestedOperations = async () => [],
@@ -198,11 +228,43 @@ export function createHandleTurn({
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     const conversationState = await getConversationState({ conversationId });
-    const consultationOnly = !conversationState.activeWork && !conversationState.pendingInteraction
-      && isConsultationOnlyRequest(message);
-    const revisingPendingStructure = conversationState.activeWork?.status === 'awaiting_user'
-      && conversationState.pendingInteraction?.id === 'reorganization-structure-approval';
-    if (!consultationOnly && !revisingPendingStructure && !skipToolOrchestration && featureFlags.toolOrchestration && toolOrchestrator) {
+    const pendingInteraction = conversationState.pendingInteraction || null;
+    const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
+    const consultationOnly = !hasPendingWork && !isExplicitChangeRequest(message) && isConsultationOnlyRequest(message);
+    const pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
+    const pendingAnswer = hasPendingWork && isExplicitPendingAnswer(message, pendingInteraction);
+    if (conversationState.activeWork && isExplicitCancellation(message)) {
+      if (typeof cancelWork === 'function') {
+        return invoke(cancelWork, 'cancel', {
+          conversationId, workId: conversationState.activeWorkId, work: conversationState.activeWork
+        });
+      }
+      return { status: 'responded', message: '中止処理を実行できませんでした。作業状態は保持されています。', workId: conversationState.activeWorkId };
+    }
+    if (pendingQuestion) {
+      const rawPlan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      const plan = convertAccidentalChangePlanToConsultation(rawPlan);
+      const needsData = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
+        || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none';
+      const responseSnapshot = needsData
+        ? await retrieveContextForPlan({ plan, uiSnapshot, message, conversationState })
+        : uiSnapshot;
+      const answer = await invoke(discussionResponder, 'respond', {
+        conversationState, message, plan, signal,
+        scopeSnapshot: responseSnapshot?.scopeSnapshot || null,
+        expandedScopeSnapshot: responseSnapshot?.expandedScopeSnapshot || null
+      });
+      return { ...answer, pendingWorkPreserved: true, pendingInteraction, workId: conversationState.activeWorkId };
+    }
+    if (hasPendingWork && !pendingAnswer) {
+      return {
+        status: conversationState.activeWork.status === 'proposal_review' ? 'proposal_review' : 'awaiting_user',
+        message: pendingInteraction.question || '保留中の確認に回答するか、中止してください。',
+        pendingInteraction, workId: conversationState.activeWorkId, pendingWorkPreserved: true
+      };
+    }
+    if (!hasPendingWork && !consultationOnly && !skipToolOrchestration
+      && featureFlags.toolOrchestration && toolOrchestrator && isExplicitChangeRequest(message)) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
           conversationId, message, signal, uiSnapshot, conversationState, onProgress,
@@ -231,14 +293,8 @@ export function createHandleTurn({
     const receivedPlan = consultationOnly && rawPlan?.turnDisposition === 'start_work'
       ? convertAccidentalChangePlanToConsultation(rawPlan)
       : rawPlan;
-    const pendingQuestion = String(conversationState.pendingInteraction?.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
-    const normalizedMessage = message.normalize('NFKC').replace(/\s+/gu, ' ').trim();
-    const quotesPendingQuestion = pendingQuestion.length > 0 && normalizedMessage.includes(pendingQuestion);
-    const answeredPendingQuestion = ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
-      && conversationState.pendingInteraction
-      && receivedPlan?.turnDisposition !== 'answer_pending'
-      && (revisingPendingStructure || quotesPendingQuestion || (receivedPlan?.turnDisposition === 'respond'
-        && Array.isArray(receivedPlan.changeOperations) && receivedPlan.changeOperations.length > 0));
+    const answeredPendingQuestion = pendingAnswer && ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
+      && conversationState.pendingInteraction && receivedPlan?.turnDisposition !== 'answer_pending';
     const routedPlan = answeredPendingQuestion
       ? {
         ...receivedPlan,

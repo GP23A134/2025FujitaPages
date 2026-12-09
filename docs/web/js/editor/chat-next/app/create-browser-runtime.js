@@ -8,7 +8,7 @@ import { createApiRequestConfig } from '../settings/api/api-settings.js?v=202612
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261209-authorized-work-boundary-v1';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
-import { createChatApplication } from './bootstrap.js?v=20261209-work-introduction-v1';
+import { createChatApplication } from './bootstrap.js?v=20261209-turn-routing-v2';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
@@ -89,6 +89,17 @@ export function createBrowserChatRuntime({
     pendingAnswerHandler,
     workCoordinator,
     cancelMoveWorkRef: async (workId) => toolAdaptersPromise ? (await toolAdaptersPromise).cancel(workId) : false,
+    cancelWork: async ({ conversationId, workId }) => {
+      if (typeof workId !== 'string' || !workId) return { status: 'responded', message: '中止する作業がありません。' };
+      if (toolAdaptersPromise) await (await toolAdaptersPromise).cancel(workId);
+      const work = await workRepository.get({ conversationId, workId });
+      if (!work) return { status: 'responded', message: '中止する作業が見つかりません。' };
+      const saved = await workRepository.update({ id: workId, patch: {
+        status: 'cancelled', pendingInteraction: null, updatedAt: Date.now()
+      } });
+      if (!saved) throw new Error('作業を中止状態として保存できませんでした。');
+      return { status: 'cancelled', message: '作業を中止しました。変更案は適用していません。', workId };
+    },
     featureFlags,
     toolOrchestrator: resolvedToolOrchestrator,
     authorizeRequestedOperations,

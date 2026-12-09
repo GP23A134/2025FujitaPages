@@ -1,5 +1,6 @@
 export const DEFAULT_PROMPT_EXAMPLES = Object.freeze([
-  { id: 'selected-target-move-shortcut', category: '', title: '選んだクラスの移動先を決める', prompt: '選んだクラスの移動先を提案して。移動するクラス、今のままにするクラス、判断に迷うクラスを理由つきで分けて。実際の変更はプレビューで確認できるようにして。', showWhen: { always: true } },
+  { id: 'selected-target-move-existing-only', category: '', title: '既存クラスへの移動案（追加なし）', prompt: '選んだクラスの移動先を、既存のクラスの中から提案して。新しいクラスは追加しないで。移動するクラス、今のままにするクラス、判断に迷うクラスを理由つきで分けて。実際の変更はプレビューで確認できるようにして。', showWhen: { always: true } },
+  { id: 'selected-target-move-with-additions', category: '', title: '新設クラスを含む移動案（追加あり）', prompt: '選んだクラスの移動先を提案して。必要に応じて新しい親クラスや中間クラスの追加も許可する。移動するクラス、今のままにするクラス、判断に迷うクラスを理由つきで分けて。実際の変更はプレビューで確認できるようにして。', showWhen: { always: true } },
   { id: 'reorganization-plan', category: '', title: '選んだ範囲を再編する', prompt: '選んだ範囲を再編して。再編後の中間クラス案を先に全部見せて、私が確認してから各クラスの移動先を決めて。実際の変更はプレビューで確認できるようにして。', showWhen: { always: true } },
   { id: 'revise-selected-middle-class', category: '', title: '選んだ中間クラスを修正', prompt: '選択した中間クラスの名前と分類基準を見直して。ほかのクラスは変更しないで。', showWhen: { always: true } },
   { id: 'split-selected-middle-class', category: '', title: '選んだ中間クラスを分ける', prompt: '選択した中間クラスを、役割ごとに分ける案にして。ほかのクラスはそのままにして。', showWhen: { always: true } },

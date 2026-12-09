@@ -115,6 +115,15 @@ test('clarification answers rebuild a snapshot from the saved target scope and r
   assert.match(aiCapabilitiesSource, /保存済み編集対象を縮小しません/u);
 });
 
+test('structure-card temporary selection is associated with its work and cleared on cancel, completion, or scope change', () => {
+  assert.match(entrySource, /pendingStructureNodeSelectionWorkId\s*=\s*result\?\.workId/u);
+  assert.match(entrySource, /pendingStructureSelectionSourceIds\s*=\s*getCurrentSelectionRoots\(\)/u);
+  assert.match(entrySource, /JSON\.stringify\(currentSelectionRoots\) !== JSON\.stringify\(pendingStructureSelectionSourceIds\)[\s\S]*?clearPendingStructureSelection\(\)/u);
+  assert.match(entrySource, /result\?\.status === 'cancelled' \|\| result\?\.status === 'completed' \|\| result\?\.status === 'stale'[\s\S]*?clearPendingStructureSelection\(\)/u);
+  assert.match(entrySource, /function cancelRequest\(\)[\s\S]*?clearPendingStructureSelection\(\)/u);
+  assert.match(runtimeSource, /status:\s*'cancelled', pendingInteraction:\s*null/u);
+});
+
 test('enabled tool orchestration dispatches to the injected handler without running the legacy planner', async () => {
   let plannerCalls = 0;
   let receivedInput;
@@ -185,6 +194,83 @@ test('hypothetical move questions stay read-only even if the planner proposes st
   assert.equal(discussionCalls, 1);
   assert.equal(retrievalCalls, 1);
   assert.equal(startedWork, false);
+});
+
+test('a question during structure approval is answered read-only while the pending work remains intact', async () => {
+  let orchestrationCalls = 0;
+  let continuationCalls = 0;
+  let responsePlan;
+  const pendingInteraction = {
+    id: 'reorganization-structure-approval', question: '構造案を確認してください。',
+    structureItems: [{ key: 'middle-1', label: '地域支援', kind: '新設' }]
+  };
+  const handle = createHandleTurn({
+    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
+    toolOrchestrator: { handleTurn: async () => { orchestrationCalls += 1; return { route: 'handled' }; } },
+    planTurn: async () => mutationPlan(['move_target_class']),
+    getConversationState: async () => ({
+      id: 'conversation-pending-consult', activeWorkId: 'work-structure-1',
+      activeWork: { status: 'awaiting_user' }, pendingInteraction
+    }),
+    discussionResponder: { respond: async ({ plan }) => {
+      responsePlan = plan;
+      return { status: 'responded', message: 'この構造案は役割の違いで分けています。' };
+    } },
+    workCoordinator: { continueWork: async () => { continuationCalls += 1; throw new Error('consultation must not resume work'); } }
+  });
+  const result = await handle({ conversationId: 'conversation-pending-consult', message: 'この案の考え方を教えて' });
+  assert.equal(result.status, 'responded');
+  assert.equal(result.pendingWorkPreserved, true);
+  assert.equal(result.pendingInteraction, pendingInteraction);
+  assert.equal(result.workId, 'work-structure-1');
+  assert.equal(responsePlan.turnDisposition, 'respond');
+  assert.deepEqual(responsePlan.changeOperations, []);
+  assert.equal(orchestrationCalls, 0);
+  assert.equal(continuationCalls, 0);
+});
+
+test('an unrelated question during addition approval preserves the pending confirmation', async () => {
+  let continuationCalls = 0;
+  const pendingInteraction = {
+    id: 'move-structure-addition-approval',
+    question: '新しいクラスの追加を許可しますか？',
+    options: ['追加を許可する', '既存クラスだけで進める']
+  };
+  const handle = createHandleTurn({
+    planTurn: async () => mutationPlan(['move_target_class']),
+    getConversationState: async () => ({
+      id: 'conversation-pending-addition', activeWorkId: 'work-add-1',
+      activeWork: { status: 'awaiting_user' }, pendingInteraction
+    }),
+    discussionResponder: { respond: async ({ plan }) => {
+      assert.equal(plan.turnDisposition, 'respond');
+      assert.deepEqual(plan.changeOperations, []);
+      return { status: 'responded', message: '既存分類先との関係を説明します。' };
+    } },
+    workCoordinator: { continueWork: async () => { continuationCalls += 1; } }
+  });
+  const result = await handle({ conversationId: 'conversation-pending-addition', message: 'なぜ新しいクラスが必要なの？' });
+  assert.equal(result.pendingWorkPreserved, true);
+  assert.equal(result.pendingInteraction, pendingInteraction);
+  assert.equal(continuationCalls, 0);
+});
+
+test('an explicit cancellation closes the active work without entering the planner', async () => {
+  let plannerCalls = 0;
+  let cancelled;
+  const handle = createHandleTurn({
+    planTurn: async () => { plannerCalls += 1; throw new Error('cancel should be routed before planning'); },
+    getConversationState: async () => ({
+      id: 'conversation-cancel', activeWorkId: 'work-cancel-1',
+      activeWork: { status: 'awaiting_user' },
+      pendingInteraction: { id: 'reorganization-structure-approval', question: '構造案を確認してください。' }
+    }),
+    cancelWork: async (input) => { cancelled = input; return { status: 'cancelled', workId: input.workId }; }
+  });
+  const result = await handle({ conversationId: 'conversation-cancel', message: '再編を中止する' });
+  assert.equal(result.status, 'cancelled');
+  assert.equal(cancelled.workId, 'work-cancel-1');
+  assert.equal(plannerCalls, 0);
 });
 
 test('explicit move proposal requests are not treated as consultations', () => {
@@ -453,6 +539,54 @@ test('an explicit addition approval in the clarification answer keeps the move a
   assert.equal(result.reorganizationStyle, 'targeted_adjustment');
   assert.deepEqual(result.changeOperations, ['move_target_class', 'add_middle_class']);
   assert.deepEqual(result.questions, []);
+});
+
+test('both move prompt examples declare the intended class-addition policy', () => {
+  const examplesPath = path.join(__dirname, '../web/js/editor/chat-next/ui/composer/prompt-examples.js');
+  const examplesSource = fs.readFileSync(examplesPath, 'utf8');
+  const configPath = path.join(__dirname, '../web/data/config/ai-prompt-examples.json');
+  const configuredExamples = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  const prompts = [examplesSource, ...configuredExamples.map((item) => item.prompt)].join('\n');
+  assert.match(prompts, /既存クラスへの移動案（追加なし）/u);
+  assert.match(prompts, /新しいクラスは追加しない/u);
+  assert.match(prompts, /新設クラスを含む移動案（追加あり）/u);
+  assert.match(prompts, /新しい親クラスや中間クラスの追加も許可/u);
+});
+
+test('a move request with addition explicitly allowed remains an existing-destination proposal, not structure approval', () => {
+  const plan = {
+    ...mutationPlan(['move_target_class', 'add_middle_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses'
+  };
+  const result = normalizeMoveRequestPlan(
+    '選んだクラスの移動先を提案して。必要に応じて新しい中間クラスの追加も許可する。', plan
+  );
+  assert.equal(result.status, 'ready');
+  assert.equal(result.structureMode, 'existing');
+  assert.equal(result.reorganizationStyle, 'targeted_adjustment');
+  assert.deepEqual(result.changeOperations, ['move_target_class', 'add_middle_class']);
+  assert.deepEqual(result.questions, []);
+});
+
+test('a question asking whether a move destination is suitable stays in consultation routing', async () => {
+  let toolCalls = 0;
+  let workCalls = 0;
+  const handle = createHandleTurn({
+    featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
+    toolOrchestrator: { handleTurn: async () => { toolCalls += 1; return { status: 'tool-path' }; } },
+    planTurn: async () => mutationPlan(['move_target_class']),
+    getConversationState: async () => ({ id: 'conversation-move-question', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    discussionResponder: { respond: async ({ plan }) => {
+      assert.equal(plan.turnDisposition, 'respond');
+      assert.deepEqual(plan.changeOperations, []);
+      return { status: 'responded', message: '移動先の適合性を説明します。' };
+    } },
+    workCoordinator: { startWork: async () => { workCalls += 1; } }
+  });
+  const result = await handle({ conversationId: 'conversation-move-question', message: 'このクラスを移動したらどうなる？' });
+  assert.equal(result.status, 'responded');
+  assert.equal(toolCalls, 0);
+  assert.equal(workCalls, 0);
 });
 
 function createMutationHandle(plan, startWork) {

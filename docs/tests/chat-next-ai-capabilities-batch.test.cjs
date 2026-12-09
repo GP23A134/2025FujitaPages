@@ -131,7 +131,7 @@ test('large move selections run in bounded units, retain all target reviews, and
     message: '移動案を作成', workContext: { scopeSnapshot: fullSnapshot, expandedScopeSnapshot: null, scope: { editableIds: selectedIds, dataVersion: 'v1' } }
   });
 
-  assert.equal(aiCalls, 2);
+  assert.equal(aiCalls, 3, '2ページの判定に加え、確定結果の全体説明を1回生成する');
   assert.equal(result.status, 'proposal_review');
   assert.equal(result.targetReviews.length, 142);
   assert.equal(result.proposals.length, 2);
@@ -251,7 +251,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(aiCalls, 4);
+  assert.equal(aiCalls, 5, 'ページ判定と構造案生成に加え、確定結果の全体説明を1回生成する');
   assert.equal(result.status, 'proposal_review');
   assert.equal(structurePlanCalls, 2);
   assert.ok(structureInputSizes[1] < structureInputSizes[0]);
@@ -490,7 +490,7 @@ test('continues through every target even when the first 200 have a high hold ra
   const result = confirmed;
 
   assert.equal(structureCalls, 1);
-  assert.equal(pageCalls, 5, '初回3ページの後、200件の保留を2ページに集約して再判定する');
+  assert.equal(pageCalls, 6, '初回3ページと再判定2ページに加え、確定結果の全体説明を1回生成する');
   assert.deepEqual(pageCallTargetIds.slice(3).map((ids) => ids.length), [100, 100],
     '保留対象を元ページごとではなく全体から集約して再判定する');
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');

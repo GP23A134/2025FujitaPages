@@ -1,7 +1,7 @@
 import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261209-all-ai-request-diagnostics-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261208-reorganization-prompt-examples-v2';
+import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261209-generated-outcome-summary-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
@@ -50,6 +50,8 @@ const errorReporter = createErrorReporter({
 let composer;
 let conversation;
 let pendingStructureNodeSelection = new Map();
+let pendingStructureNodeSelectionWorkId = null;
+let pendingStructureSelectionSourceIds = [];
 let configuredPromptExamples = DEFAULT_PROMPT_EXAMPLES;
 let busy = false;
 let activeController = null;
@@ -97,6 +99,18 @@ const STRUCTURE_REVIEW_PROMPT_EXAMPLES = Object.freeze([
 function setStructureReviewPromptExamples(enabled) {
   if (typeof composer?.setExamples !== 'function') return;
   composer.setExamples(enabled ? STRUCTURE_REVIEW_PROMPT_EXAMPLES : configuredPromptExamples);
+}
+
+function clearPendingStructureSelection() {
+  pendingStructureNodeSelection.clear();
+  pendingStructureNodeSelectionWorkId = null;
+  pendingStructureSelectionSourceIds = [];
+}
+
+function getCurrentSelectionRoots() {
+  const selectedIds = window.classEditorAI?.selectedIds || [];
+  return [...(window.classEditorAI?.getScopedState?.(selectedIds)?.selectionRoots || selectedIds)]
+    .sort((left, right) => String(left).localeCompare(String(right)));
 }
 
 function serializeProposalCheckpoint(item) {
@@ -276,7 +290,9 @@ async function appendAssistantMessage(text, elapsed = '') {
 
 function appendReorganizationStructureCard(result) {
   const items = result?.pendingInteraction?.structureItems || [];
-  pendingStructureNodeSelection.clear();
+  clearPendingStructureSelection();
+  pendingStructureNodeSelectionWorkId = result?.workId || null;
+  pendingStructureSelectionSourceIds = getCurrentSelectionRoots();
   setStructureReviewPromptExamples(true);
   const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
   const childrenByKey = new Map();
@@ -536,6 +552,8 @@ function cancelRequest() {
   activeController.abort();
   activeController = null;
   activeRequestText = '';
+  clearPendingStructureSelection();
+  setStructureReviewPromptExamples(false);
   composer.restoreInput(request);
   finishProgressIndicator();
   setStatusMessage('処理を中止しました。依頼文を入力欄に戻しました。');
@@ -545,6 +563,11 @@ function cancelRequest() {
 async function sendMessage(message, { showUserMessage = true } = {}) {
   errorReporter.setToolSummary(null);
   const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
+  const currentSelectionRoots = getCurrentSelectionRoots();
+  if (pendingStructureNodeSelectionWorkId
+    && JSON.stringify(currentSelectionRoots) !== JSON.stringify(pendingStructureSelectionSourceIds)) {
+    clearPendingStructureSelection();
+  }
   const selectedStructureNodes = structureDecision ? [] : [...pendingStructureNodeSelection.values()];
   const turnMessage = message;
   const maxInputCharacters = runtime?.apiPreferencesRepository.read().maxInputCharacters;
@@ -617,11 +640,16 @@ async function sendMessage(message, { showUserMessage = true } = {}) {
         },
         onProgress: handleProgressEvent
       });
-    if (result?.status !== 'failed') pendingStructureNodeSelection.clear();
+    if (result?.status === 'cancelled' || result?.status === 'completed' || result?.status === 'stale') {
+      clearPendingStructureSelection();
+      setStructureReviewPromptExamples(false);
+    } else if (result?.status !== 'failed' && !result?.pendingWorkPreserved) {
+      clearPendingStructureSelection();
+    }
     if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
       setStructureReviewPromptExamples(true);
-    } else if (result?.status !== 'failed') {
+    } else if (result?.status !== 'failed' && !result?.pendingWorkPreserved) {
       setStructureReviewPromptExamples(false);
     }
     if (result?.status === 'awaiting_user') {
