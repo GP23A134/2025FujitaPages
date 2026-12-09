@@ -85,4 +85,25 @@ test('retries an empty structure response once with the existing instruction', a
   assert.deepEqual(result.rawPlan, validPlan);
   assert.equal(inputs.length, 2);
   assert.match(inputs[1].at(-1).content, /categoriesが空でした/u);
+  assert.match(inputs[1].at(-1).content, /previousStructureの全カテゴリを維持/u);
+  assert.match(inputs[1].at(-1).content, /未選択カテゴリは名前・親子関係・分類基準を変えず省略しない/u);
+});
+
+test('returns the final empty response after one retry so the existing structure can be preserved by the caller', async () => {
+  const inputs = [];
+  const result = await requestReorganizationStructurePlan({
+    client: { request: async ({ input }) => {
+      inputs.push(input);
+      return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({ categories: [] }) }] }] };
+    } },
+    config: { apiKey: 'key', model: 'model', maxOutputTokens: 100 },
+    candidates: [{ profileIndex: 0, input: [{ role: 'user', content: JSON.stringify({ previousStructure: [{ n: '分類' }] }) }] }],
+    responseSchema: {}, maxRequestBytes: 1000,
+    requireText: (response) => response.output[0].content[0].text,
+    findInvalidDestinations: () => []
+  });
+
+  assert.deepEqual(result.rawPlan, { categories: [] });
+  assert.equal(inputs.length, 2);
+  assert.match(inputs[1].at(-1).content, /previousStructureの全カテゴリを維持/u);
 });

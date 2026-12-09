@@ -10,8 +10,8 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reorganization-performance-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261208-reference-aware-reorganization-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-plan-request-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261209-structure-revision-preservation-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261209-structure-revision-preservation-v1';
 import { getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-structure-category-validation-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261209-parent-layer-grouping-v1';
@@ -1042,6 +1042,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .map((page) => [page.id, page.result]));
       let revisionCount = canResume ? Math.min(savedPages.revisionCount || 0, MAX_REORGANIZATION_REVISIONS) : 0;
       let structureApproval = canReuseStructure && savedPages?.structureApproval === 'approved' ? 'approved' : 'pending';
+      let preservedPreviousStructureCount = 0;
+      let structureRevisionWasEmpty = false;
       if (!fixedStructurePlan) {
         const classById = new Map(classes.map((item) => [item.id, item]));
         const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
@@ -1147,6 +1149,35 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           return { status: 'failed', message: `全体構造案を作成できませんでした。${String(structureError?.message || '').slice(0, 500)}`, metrics: totalMetrics };
         }
         addMetrics(structureMetrics);
+        let structureCategories = Array.isArray(rawPlan?.categories) ? [...rawPlan.categories] : [];
+        if (reviseStructure && previousStructure?.length) {
+          const selectionKeyFor = (item) => item?.k === 'new_middle' && item.i
+            ? `new:${item.i}` : item?.k === 'existing_middle' && item.c ? `existing:${item.c}` : '';
+          if (!structureCategories.length) {
+            structureRevisionWasEmpty = true;
+            structureCategories = previousStructure.map((item) => ({
+              k: item.kind, c: item.classId, i: item.key, n: item.label,
+              p: item.parentId, q: item.parentKey, r: item.criteria
+            }));
+            preservedPreviousStructureCount = previousStructure.length;
+          } else if (revisionScope === 'partial') {
+            const selectedKeys = new Set(selectedStructureNodes.map((item) => item.key));
+            const returnedKeys = new Set(structureCategories.map(selectionKeyFor).filter(Boolean));
+            const missingUnselected = previousStructure.filter((item) => !selectedKeys.has(item.selectionKey)
+              && !returnedKeys.has(item.selectionKey));
+            preservedPreviousStructureCount = missingUnselected.length;
+            if (missingUnselected.length) {
+              const missingKeys = new Set(missingUnselected.map((item) => item.selectionKey));
+              structureCategories = [
+                ...previousStructure.filter((item) => missingKeys.has(item.selectionKey)).map((item) => ({
+                  k: item.kind, c: item.classId, i: item.key, n: item.label,
+                  p: item.parentId, q: item.parentKey, r: item.criteria
+                })),
+                ...structureCategories
+              ];
+            }
+          }
+        }
         const categoryIds = new Set();
         const categorySignatures = new Set();
         const temporaryClassIds = new Map();
@@ -1155,7 +1186,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
         const destinationByOpaqueId = new Map(eligibleDestinations.map((item) => [item.id, item]));
         let nextTemporaryClassNumber = 1;
-        for (const [categoryIndex, rawItem] of (rawPlan.categories || []).entries()) {
+        for (const [categoryIndex, rawItem] of structureCategories.entries()) {
           const item = {
             id: `category-${categoryIndex + 1}`,
             kind: rawItem?.k,
@@ -1351,7 +1382,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const scopeNotice = work.checkpoint?.scopeRestorationNotice
             ? `対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案を作り直しました。\n\n`
             : '';
-          const question = `${scopeNotice}再編後の中間クラス案を確認してください。${rejectedNote}`;
+          const preservedStructureNotice = preservedPreviousStructureCount
+            ? structureRevisionWasEmpty
+              ? `修正結果が空だったため、現在の構造案（${previousStructure.length}件）を維持しました。具体的な変更対象や方針を指定して再度お試しください。\n\n`
+              : `修正応答で省略された未選択カテゴリ${preservedPreviousStructureCount}件は前回案のまま維持しました。\n\n`
+            : '';
+          const question = `${preservedStructureNotice}${scopeNotice}再編後の中間クラス案を確認してください。${rejectedNote}`;
           await persistPageState('reorganization_structure_awaiting_approval');
           return {
             status: 'awaiting_user',

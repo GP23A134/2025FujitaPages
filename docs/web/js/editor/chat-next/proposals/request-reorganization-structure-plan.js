@@ -72,7 +72,7 @@ export async function requestReorganizationStructurePlan({
           ...selectedInput,
           input: [
             ...selectedInput.input,
-            { role: 'user', content: '前回の応答ではcategoriesが空でした。対象全体を分類できる中間クラスを少なくとも1件含め、親から子の順に構造案を返してください。' }
+            { role: 'user', content: '前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。入力にpreviousStructureがある修正依頼では、変更するカテゴリだけでなく変更しないカテゴリも含め、previousStructureの全カテゴリを維持した修正後の構造案全体を親から子の順に返してください。revisionScopeがpartialの場合、selectedStructureNodesにない未選択カテゴリは名前・親子関係・分類基準を変えず省略しないでください。修正対象を特定できない場合も既存案を省略せず返してください。previousStructureがない場合は、対象全体を分類できる中間クラスを少なくとも1件含めてください。' }
           ]
         };
         continue;

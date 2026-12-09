@@ -41,3 +41,27 @@ test('returns no structure input when even the smallest profile exceeds the requ
   });
   assert.equal(selectReorganizationStructureInput(candidates, { maxBytes: 1 }), null);
 });
+
+test('revision input explicitly requires the complete structure and unchanged partial nodes', () => {
+  const candidates = createReorganizationStructureInputCandidates({
+    objective: '整理', latestInstruction: '選択した分類先を見直す', targetTypes: ['class'],
+    sourceTopClasses: [], eligibleParents: [], eligibleDestinations: [], oldMiddleClasses: [],
+    summarizeTargets: () => ({ editableCount: 1 }), revisionScope: 'partial',
+    selectedStructureNodes: [{ key: 'new:selected' }],
+    previousStructure: [{ kind: 'new_middle', key: 'new:untouched', selectionKey: 'new:new:untouched', label: '既存案', criteria: '基準' }]
+  });
+  const revisionInstruction = candidates[0].input.find((item) => item.role === 'system'
+    && item.content.includes('categoriesを空配列で返してはいけません'))?.content || '';
+
+  assert.match(revisionInstruction, /構造案全体を返してください/u);
+  assert.match(revisionInstruction, /previousStructureのカテゴリを維持/u);
+  assert.match(revisionInstruction, /未選択カテゴリ.*必ず出力/u);
+});
+
+test('structure revision fallback preserves a prior nonempty plan and restores omitted unselected nodes', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
+  assert.match(source, /if \(!structureCategories\.length\) \{[\s\S]*?previousStructure\.map/u);
+  assert.match(source, /const missingUnselected = previousStructure\.filter\([\s\S]*?!returnedKeys\.has\(item\.selectionKey\)/u);
+  assert.match(source, /修正結果が空だったため、現在の構造案/u);
+  assert.match(source, /未選択カテゴリ\$\{preservedPreviousStructureCount\}件は前回案のまま維持/u);
+});
