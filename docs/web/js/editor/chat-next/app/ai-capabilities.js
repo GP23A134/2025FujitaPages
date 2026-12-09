@@ -1436,6 +1436,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         getPages: () => pages, setPages: (nextPages) => { pages = nextPages; },
         pageResultMap, persistPageState
       });
+      const currentProposalFingerprint = () => {
+        const state = editorContext.editor.getState();
+        return JSON.stringify({ classes: state.classes, relations: state.relations });
+      };
       const pageQueue = [...pages].filter((page) => !pageResultMap.has(page.id));
       const prepareReviewableProposals = (combined) => {
         const connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
@@ -1565,7 +1569,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             ...base, proposal: { ...base.proposal, id: `unclassified-fallback-${pageIndex + 1}`,
               title: '未分類への移動', summary: `未分類へ移動 ${operations.length}件`,
               reason: '分類先を確定できなかった対象を未分類へ移動します。', operations },
-            operations, editableIds: [...fallbackIds], baseFingerprint: base.baseFingerprint || fullSnapshot.fingerprint,
+            operations, editableIds: [...fallbackIds], baseFingerprint: base.baseFingerprint || currentProposalFingerprint(),
             availableIds: [...new Set([...(base.availableIds || []), unclassified.id])], status: 'pending'
           }]
         };
@@ -1646,7 +1650,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               ...base, proposal: { ...base.proposal, id: `unclassified-fallback-revised-${pageIndex + 1}`,
                 title: '未分類への移動', summary: `未分類へ移動 ${operations.length}件`,
                 reason: '分類先を確定できなかった対象を未分類へ移動します。', operations },
-              operations, editableIds: [...ids], baseFingerprint: base.baseFingerprint || fullSnapshot.fingerprint,
+              operations, editableIds: [...ids], baseFingerprint: base.baseFingerprint || currentProposalFingerprint(),
               availableIds: [...new Set([...(base.availableIds || []), unclassified.id])], status: 'pending'
             }]
           };

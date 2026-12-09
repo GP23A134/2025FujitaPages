@@ -106,12 +106,16 @@ function explicitlyRequestsOperation(message, operation) {
 function explicitlyDeclinesOperation(message, operation) {
   const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   const terms = operation.startsWith('delete_')
-    ? /(?:削除|消去|消す|取り除く|廃止|なくす)/u
+    ? '(?:削除|消去|消す|取り除く|廃止|なくす)'
     : operation.startsWith('rename_')
-      ? /(?:改名|名称変更|名前.{0,8}(?:変更|変える|変えて|にする))/u
+      ? '(?:改名|名称変更|名前.{0,8}(?:変更|変える|変えて|にする))'
       : null;
-  return Boolean(terms && terms.test(text)
-    && /(?:なし|抜き|しない|しなくて|ではなく|含めない|含めず|不要|いらない)/u.test(text));
+  if (!terms) return false;
+  const otherDestructiveTerm = operation.startsWith('delete_')
+    ? '(?:改名|名称変更|名前.{0,8}(?:変更|変える|変えて|にする))'
+    : '(?:削除|消去|消す|取り除く|廃止|なくす)';
+  const negative = new RegExp(`${terms}(?:[・、/\\s]+${otherDestructiveTerm})?(?:は|を|など)?(?:なし|抜き|しない|しなくて|ではなく|含めない|含めず|不要|いらない|除く|除いた|除いて|除き)`, 'u');
+  return negative.test(text);
 }
 
 function isExplicitChangeRequest(message) {
@@ -169,20 +173,6 @@ function convertAccidentalChangePlanToConsultation(plan) {
     },
     scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
   };
-}
-
-function explicitlyRequestsRemainingOperation(message, operation) {
-  if (operation.startsWith('delete_') || operation.startsWith('rename_')) {
-    return explicitlyRequestsOperation(message, operation);
-  }
-  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
-  if (operation.startsWith('move_')) {
-    return /(?:移動|移す|移して|振り分け|分類先|所属先)/u.test(text)
-      && !/(?:移動|移す|移して|振り分け)(?:は|を|など)?(?:しない|せず|なし|不要)/u.test(text);
-  }
-  if (operation.startsWith('add_')) return /(?:追加|新設|新しく.{0,8}(?:作る|作成))/u.test(text);
-  if (operation === 'promote_middle_class') return /(?:上位化|格上げ|上位クラスに)/u.test(text);
-  return false;
 }
 
 function explicitMutationQuestions(message, operations) {
@@ -466,24 +456,17 @@ export function createHandleTurn({
       const declined = (plan.changeOperations || []).filter((operation) => explicitlyDeclinesOperation(message, operation));
       if (declined.length) {
         const remaining = plan.changeOperations.filter((operation) => !declined.includes(operation));
-        const explicitlyRequestedRemaining = remaining.filter((operation) => explicitlyRequestsRemainingOperation(message, operation));
-        if (remaining.length && !explicitlyRequestedRemaining.length) {
-          return {
-            status: 'needs_clarification',
-            questions: [{
-              id: 'remaining-operation-confirmation',
-              text: '改名・削除を除いた後に進める操作を、依頼文で明示してください。依存する操作を含めて再計画します。',
-              options: []
-            }],
-            plan
-          };
+        if (!remaining.length) {
+          return { status: 'responded', message: '改名・削除を含めない指定のため、変更案は作成しませんでした。', plan };
         }
-        if (!explicitlyRequestedRemaining.length) {
-          return { status: 'responded', message: '改名・削除を含めない指定のため、変更案は作成しませんでした。必要な操作を明示して依頼してください。', plan };
-        }
-        plan = { ...plan, changeOperations: explicitlyRequestedRemaining };
+        plan = { ...plan, changeOperations: remaining };
       }
-      const mutationQuestions = explicitMutationQuestions(message, plan.changeOperations || []);
+      // Reorganization proposals already present their complete structural changes
+      // for review. Keep the extra explicit-operation question for ordinary edits,
+      // but let the reorganization plan decide whether labels/classes need cleanup.
+      const mutationQuestions = plan.reorganizationStyle === 'rebuild_subclasses'
+        ? []
+        : explicitMutationQuestions(message, plan.changeOperations || []);
       if (mutationQuestions.length) return { status: 'needs_clarification', questions: mutationQuestions, plan };
     }
     const validation = validateTurnPlan(plan, conversationState);

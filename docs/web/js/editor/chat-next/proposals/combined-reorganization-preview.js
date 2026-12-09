@@ -16,6 +16,35 @@ function uniqueOperations(operations) {
   });
 }
 
+function stableHash(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  return (hash >>> 0).toString(16);
+}
+
+function canonicalizeStructurePlan(structurePlan) {
+  if (!structurePlan || !Array.isArray(structurePlan.additions)) return structurePlan;
+  const idMap = new Map();
+  const additions = structurePlan.additions.map((addition) => {
+    const parentId = idMap.get(addition.parentId) || addition.parentId;
+    const temporaryId = String(addition.temporaryId || '').startsWith('reorg:')
+      ? addition.temporaryId
+      : `reorg:${stableHash(JSON.stringify([
+        addition.classType || 'middle',
+        String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase(),
+        parentId || ''
+      ]))}`;
+    idMap.set(addition.temporaryId, temporaryId);
+    return { ...addition, temporaryId, parentId };
+  });
+  const categories = (structurePlan.categories || []).map((category) => ({
+    ...category,
+    ...(idMap.has(category.tempId) ? { tempId: idMap.get(category.tempId) } : {}),
+    ...(idMap.has(category.parentId) ? { parentId: idMap.get(category.parentId) } : {})
+  }));
+  return { ...structurePlan, additions, categories };
+}
+
 function addSourceDetails(group, item) {
   group.sourceItems.add(item);
   (item.proposal?.uncertainties || []).forEach((text) => group.uncertainties.add(text));
@@ -83,6 +112,7 @@ function makePreview({ sourceBase, proposalId, parentId, parentLabel, operations
 /** Group each middle class with the moves destined for it. New child classes depend
  *  on the proposal that creates their parent. */
 function buildParentGroupedProposals(proposals, editor, structurePlanId, structurePlan = null) {
+  structurePlan = canonicalizeStructurePlan(structurePlan);
   const items = Array.isArray(proposals) ? [...proposals] : [];
   if (!items.length && (structurePlan?.additions || []).length) {
     const state = editor.getState();

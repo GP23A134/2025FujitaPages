@@ -56,6 +56,40 @@ test('groups each new middle class with moves destined for it and keeps child de
   assert.equal(parent.candidate, null, '候補グラフを提案に保持しない');
 });
 
+test('resolves fixed structure-plan temporary parent IDs to the same canonical IDs used by paged proposals', () => {
+  const editor = createEditor();
+  const canonical = (label, parentId) => {
+    let hash = 2166136261;
+    const value = JSON.stringify(['middle', label.normalize('NFKC').trim().toLocaleLowerCase(), parentId]);
+    for (let index = 0; index < value.length; index += 1) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+    return `reorg:${(hash >>> 0).toString(16)}`;
+  };
+  const parentId = canonical('親分類', 'top-1');
+  const childId = canonical('子分類', parentId);
+  const grouped = createCombinedReorganizationPreviews([item('nested-fixed-plan', [
+    add(parentId, '親分類', 'top-1', '親の基準'),
+    move('class-a', parentId),
+    add(childId, '子分類', parentId, '子の基準'),
+    move('class-b', childId)
+  ], ['class-a', 'class-b'])], [], editor, 'work-fixed-plan', {
+    additions: [
+      { temporaryId: 'N1', classType: 'middle', label: '親分類', parentId: 'top-1', description: '親の基準' },
+      { temporaryId: 'N2', classType: 'middle', label: '子分類', parentId: 'N1', description: '子の基準' }
+    ],
+    categories: [
+      { kind: 'new_middle', tempId: 'N1', label: '親分類', parentId: 'top-1', criteria: '親の基準' },
+      { kind: 'new_middle', tempId: 'N2', label: '子分類', parentId: 'N1', criteria: '子の基準' }
+    ]
+  });
+
+  const parent = grouped.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === parentId));
+  const child = grouped.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === childId));
+  assert.ok(parent);
+  assert.ok(child);
+  assert.equal(child.operations.find((operation) => operation.type === 'addClass').parentId, parentId);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
+});
+
 test('groups each new middle class separately, including classes without moved descendants', () => {
   const editor = createEditor();
   const operations = [

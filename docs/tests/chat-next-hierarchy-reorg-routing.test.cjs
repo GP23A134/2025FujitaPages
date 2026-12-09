@@ -709,6 +709,21 @@ test('asks before a rename inferred from a general cleanup request', async () =>
   assert.equal(started, false);
 });
 
+test('lets a reorganization plan include its required rename and deletion without a separate permission question', async () => {
+  let receivedPlan;
+  const plan = {
+    ...mutationPlan(['move_target_class', 'rename_target_class', 'delete_middle_class']),
+    structureMode: 'design', reorganizationStyle: 'rebuild_subclasses'
+  };
+  const handle = createMutationHandle(plan, async ({ plan: executablePlan }) => {
+    receivedPlan = executablePlan;
+    return { status: 'proposal_review' };
+  });
+  const result = await handle({ conversationId: 'conversation-1', message: '選択範囲の分類軸を再編してください' });
+  assert.equal(result.status, 'proposal_review');
+  assert.deepEqual(receivedPlan.effectiveOperations, plan.changeOperations);
+});
+
 test('allows deletion after explicit wording and removes deletion when the user declines it', async () => {
   let started = 0;
   const explicitHandle = createMutationHandle(mutationPlan(['delete_middle_class']), async () => {
@@ -728,15 +743,29 @@ test('allows deletion after explicit wording and removes deletion when the user 
   assert.equal(declined.status, 'proposal_review');
   assert.deepEqual(receivedPlan.changeOperations, ['move_target_class']);
 
-  let startedAfterVagueDecline = false;
-  const vagueDeclineHandle = createMutationHandle(mutationPlan(['move_target_class', 'delete_middle_class']), async () => {
-    startedAfterVagueDecline = true;
+  let remainingPlan;
+  const vagueDeclineHandle = createMutationHandle(mutationPlan(['move_target_class', 'delete_middle_class']), async ({ plan }) => {
+    remainingPlan = plan;
     return { status: 'proposal_review' };
   });
   const vagueDecline = await vagueDeclineHandle({ conversationId: 'conversation-1', message: '削除なしで進める' });
-  assert.equal(vagueDecline.status, 'needs_clarification');
-  assert.match(vagueDecline.questions[0].text, /依存する操作/u);
-  assert.equal(startedAfterVagueDecline, false, 'the previous plan cannot carry unconfirmed dependent actions forward');
+  assert.equal(vagueDecline.status, 'proposal_review');
+  assert.deepEqual(remainingPlan.changeOperations, ['move_target_class']);
+});
+
+test('excludes declined mutations and continues the already planned reorganization without another operation question', async () => {
+  let receivedPlan;
+  const handle = createMutationHandle(mutationPlan([
+    'move_target_class', 'rename_target_class', 'delete_middle_class'
+  ]), async ({ plan }) => {
+    receivedPlan = plan;
+    return { status: 'proposal_review' };
+  });
+  const result = await handle({ conversationId: 'conversation-1', message:
+    '改名・削除を除いた後に進める操作を、依頼文で明示してください。依存する操作を含めて再計画します。\n\n'
+    + '回答はスキップします。追加条件はありません。AIの判断で進めてください。' });
+  assert.equal(result.status, 'proposal_review');
+  assert.deepEqual(receivedPlan.changeOperations, ['move_target_class']);
 });
 
 test('converts structured clarification options into the saved user interaction', async () => {
