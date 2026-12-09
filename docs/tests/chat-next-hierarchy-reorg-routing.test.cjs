@@ -207,7 +207,10 @@ test('a question during structure approval is answered read-only while the pendi
   const handle = createHandleTurn({
     featureFlags: resolveChatFeatureFlags({ toolOrchestration: true }),
     toolOrchestrator: { handleTurn: async () => { orchestrationCalls += 1; return { route: 'handled' }; } },
-    planTurn: async () => mutationPlan(['move_target_class']),
+    planTurn: async () => ({
+      ...mutationPlan([]), turnDisposition: 'respond', taskType: 'read_only', reply: '',
+      dataNeeds: { hierarchyIndex: true, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' }
+    }),
     getConversationState: async () => ({
       id: 'conversation-pending-consult', activeWorkId: 'work-structure-1',
       activeWork: { status: 'awaiting_user' }, pendingInteraction
@@ -227,6 +230,34 @@ test('a question during structure approval is answered read-only while the pendi
   assert.deepEqual(responsePlan.changeOperations, []);
   assert.equal(orchestrationCalls, 0);
   assert.equal(continuationCalls, 0);
+});
+
+test('structure revision feedback is routed by the turn planner instead of keyword matching', async () => {
+  let plannerInput;
+  let pendingAnswer;
+  const pendingInteraction = {
+    id: 'reorganization-structure-approval', question: '構造案を確認してください。',
+    structureItems: [{ key: 'middle-1', label: '自然環境保全', kind: '新設' }]
+  };
+  const plan = { ...mutationPlan([]), turnDisposition: 'answer_pending', taskType: 'change' };
+  const handle = createHandleTurn({
+    planTurn: async (input) => { plannerInput = input; return plan; },
+    getConversationState: async () => ({
+      id: 'conversation-structure-revision', activeWorkId: 'work-structure-2',
+      activeWork: { status: 'awaiting_user' }, pendingInteraction
+    }),
+    pendingAnswerHandler: { answer: async (input) => { pendingAnswer = input; return { status: 'awaiting_user', pendingInteraction }; } },
+    workCoordinator: { continueWork: async () => { throw new Error('pending handler owns resumption'); } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-structure-revision',
+    message: '自然環境保全は分類をふやして'
+  });
+
+  assert.equal(plannerInput.message, '自然環境保全は分類をふやして');
+  assert.equal(plannerInput.conversationState.pendingInteraction, pendingInteraction);
+  assert.equal(pendingAnswer.message, '自然環境保全は分類をふやして');
+  assert.equal(result.status, 'awaiting_user');
 });
 
 test('an unrelated question during addition approval preserves the pending confirmation', async () => {

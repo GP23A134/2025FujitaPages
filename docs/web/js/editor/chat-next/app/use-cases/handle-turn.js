@@ -142,10 +142,6 @@ function isExplicitPendingAnswer(message, pendingInteraction) {
   }
   if (pendingInteraction.id === 'move-tool-retry') return /同じ作業を再試行/u.test(text);
   if (pendingInteraction.id === 'move-destination') return !isConsultationOnlyRequest(text);
-  if (pendingInteraction.id === 'reorganization-structure-approval') {
-    return /^(?:はい|承認|続ける|続行)[。.!！]?$/u.test(text)
-      || /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|修正|変更|追加|削除|分け|まとめ|名前|分類基準)/u.test(text);
-  }
   const question = String(pendingInteraction.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   return Boolean((question && text.includes(question))
     || /^(?:はい|いいえ|承認|拒否|続ける|続行|許可する|許可しない|既存クラスだけ)(?:[。.!！]?|\s|$)/u.test(text)
@@ -230,9 +226,12 @@ export function createHandleTurn({
     const conversationState = await getConversationState({ conversationId });
     const pendingInteraction = conversationState.pendingInteraction || null;
     const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
+    const structureApprovalPending = hasPendingWork && pendingInteraction.id === 'reorganization-structure-approval';
     const consultationOnly = !hasPendingWork && !isExplicitChangeRequest(message) && isConsultationOnlyRequest(message);
-    const pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
-    const pendingAnswer = hasPendingWork && isExplicitPendingAnswer(message, pendingInteraction);
+    let pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
+    let pendingAnswer = hasPendingWork && !structureApprovalPending
+      && isExplicitPendingAnswer(message, pendingInteraction);
+    let plannedTurn = null;
     if (conversationState.activeWork && isExplicitCancellation(message)) {
       if (typeof cancelWork === 'function') {
         return invoke(cancelWork, 'cancel', {
@@ -241,8 +240,20 @@ export function createHandleTurn({
       }
       return { status: 'responded', message: '中止処理を実行できませんでした。作業状態は保持されています。', workId: conversationState.activeWorkId };
     }
+    if (structureApprovalPending && !isExplicitCancellation(message)) {
+      plannedTurn = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      pendingAnswer = plannedTurn?.turnDisposition === 'answer_pending';
+      pendingQuestion = plannedTurn?.turnDisposition === 'respond';
+      if (!pendingAnswer && !pendingQuestion) {
+        return {
+          status: conversationState.activeWork.status === 'proposal_review' ? 'proposal_review' : 'awaiting_user',
+          message: pendingInteraction.question || '構造案への修正意見を送るか、承認または中止してください。',
+          pendingInteraction, workId: conversationState.activeWorkId, pendingWorkPreserved: true
+        };
+      }
+    }
     if (pendingQuestion) {
-      const rawPlan = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      const rawPlan = plannedTurn || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
       const plan = convertAccidentalChangePlanToConsultation(rawPlan);
       const needsData = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
         || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none';
@@ -289,7 +300,7 @@ export function createHandleTurn({
     const selectedPlan = !conversationState.activeWork && !conversationState.pendingInteraction
       ? createToolSelectedPlan(message, toolSelectedPlan)
       : null;
-    const rawPlan = selectedPlan || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const rawPlan = selectedPlan || plannedTurn || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
     const receivedPlan = consultationOnly && rawPlan?.turnDisposition === 'start_work'
       ? convertAccidentalChangePlanToConsultation(rawPlan)
       : rawPlan;
