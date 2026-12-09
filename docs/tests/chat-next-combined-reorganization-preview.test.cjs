@@ -7,6 +7,19 @@ const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/
   .replace(/export function /g, 'function ');
 const { createCombinedReorganizationPreview, createCombinedReorganizationPreviews } = new Function(`${source}\nreturn { createCombinedReorganizationPreview, createCombinedReorganizationPreviews };`)();
 
+function loadProductionApplyOperations() {
+  const eventsPath = path.join(__dirname, '../web/js/editor/events.js');
+  const eventsSource = fs.readFileSync(eventsPath, 'utf8');
+  const start = eventsSource.indexOf('  applyOperations(operations, expectedFingerprint');
+  const end = eventsSource.indexOf('  commitCandidate(candidate, historyMetadata = {})', start);
+  assert.ok(start >= 0 && end > start, 'production applyOperations method is present');
+  const method = eventsSource.slice(start, end).trim().replace(/,$/, '');
+  const kind = (id) => /^(?:new-)?t[_-]/u.test(String(id)) ? 'top'
+    : /^(?:new-)?m[_-]/u.test(String(id)) ? 'middle' : 'class';
+  const isUnclassified = (item) => kind(item.id) === 'top' && item.label === '未分類';
+  return new Function('kind', 'isUnclassified', `return ({ ${method} }).applyOperations;`)(kind, isUnclassified);
+}
+
 const add = (temporaryId, label, parentId, description = '') => ({
   type: 'addClass', classType: 'middle', temporaryId, label, parentId, description
 });
@@ -88,6 +101,60 @@ test('resolves fixed structure-plan temporary parent IDs to the same canonical I
   assert.ok(child);
   assert.equal(child.operations.find((operation) => operation.type === 'addClass').parentId, parentId);
   assert.equal(child.structureDependencyId, parent.proposal.id);
+});
+
+test('allows only fixed-plan class additions during combined validation when page policy allows moves only', () => {
+  const editor = createEditor();
+  let hash = 2166136261;
+  const signature = JSON.stringify(['middle', '承認済み分類', 'top-1']);
+  for (let index = 0; index < signature.length; index += 1) hash = Math.imul(hash ^ signature.charCodeAt(index), 16777619);
+  const canonicalId = `reorg:${(hash >>> 0).toString(16)}`;
+  const proposal = item('fixed-addition', [
+    add(canonicalId, '承認済み分類', 'top-1', '承認済み基準'),
+    move('class-a', canonicalId)
+  ], ['class-a']);
+  proposal.operationPolicy = { allowedTypes: ['moveClass'], moveSourceTypes: ['class'], allowDelete: false };
+  createCombinedReorganizationPreviews([proposal], [], editor, 'work-approved-addition', {
+    additions: [{ temporaryId: canonicalId, classType: 'middle', label: '承認済み分類', parentId: 'top-1' }],
+    categories: [{ kind: 'new_middle', tempId: canonicalId, label: '承認済み分類', parentId: 'top-1', criteria: '承認済み基準' }]
+  });
+
+  assert.deepEqual(editor.applied[0][0].map((operation) => operation.type), ['addClass', 'moveClass']);
+  assert.deepEqual(editor.applied[0][4].allowedTypes, ['moveClass', 'addClass']);
+  assert.deepEqual(editor.applied[0][4].addClassTypes, ['middle']);
+  assert.equal(editor.applied[0][4].allowDelete, false);
+});
+
+test('validates the combined approved addition and move with the production applyOperations policy', () => {
+  const classes = [
+    { id: 't_1', type: 'top', label: '上位分類' },
+    { id: 'c_1', type: 'class', label: '対象分類' }
+  ];
+  const relations = [{ child: 'c_1', parent: 't_1', relation: 'subClassOf' }];
+  const editor = {
+    getState: () => ({ classes, relations }),
+    applyOperations: loadProductionApplyOperations()
+  };
+  const baseFingerprint = JSON.stringify({ classes, relations });
+  const temporaryId = 'reorg:approved-middle';
+  const proposal = {
+    ...item('real-policy', [
+      add(temporaryId, '承認済み分類', 't_1', '分類基準'),
+      move('c_1', temporaryId)
+    ], ['c_1']),
+    availableIds: ['t_1', 'c_1'],
+    baseFingerprint,
+    operationPolicy: { allowedTypes: ['moveClass'], moveSourceTypes: ['class'], allowDelete: false }
+  };
+
+  const [combined] = createCombinedReorganizationPreviews([proposal], [], editor, 'work-real-policy', {
+    additions: [{ temporaryId, classType: 'middle', label: '承認済み分類', parentId: 't_1', description: '分類基準' }],
+    categories: [{ kind: 'new_middle', tempId: temporaryId, label: '承認済み分類', parentId: 't_1', criteria: '分類基準' }]
+  });
+
+  assert.equal(combined.operations.length, 2);
+  assert.equal(combined.operations.some((operation) => operation.type === 'addClass'), true);
+  assert.equal(combined.operations.some((operation) => operation.type === 'moveClass'), true);
 });
 
 test('groups each new middle class separately, including classes without moved descendants', () => {

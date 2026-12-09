@@ -243,6 +243,20 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
         || left.temporaryId.localeCompare(right.temporaryId)),
     ...movesByClassId.values()
   ]);
+  const hasAuthoritativeStructurePlan = Array.isArray(structurePlan?.additions);
+  const unapprovedAdditionIds = hasAuthoritativeStructurePlan
+    ? [...validAdditionIds].filter((id) => !approvedAdditionIds.has(id)) : [];
+  if (unapprovedAdditionIds.length) throw assemblyError('固定済み構造案に含まれていない新設クラスがあるため統合できません。');
+  const approvedAdditionTypes = [...new Set([...validAdditionIds]
+    .map((id) => additionsById.get(id)?.classType).filter(Boolean))];
+  const validationPolicy = {
+    ...(base.operationPolicy || {}),
+    allowedTypes: [...new Set([
+      ...(base.operationPolicy?.allowedTypes || []),
+      ...(validAdditionIds.size ? ['addClass'] : [])
+    ])],
+    ...(approvedAdditionTypes.length ? { addClassTypes: approvedAdditionTypes } : {})
+  };
   const validationEditableIds = [...movesByClassId.keys()];
   const validationAvailableIds = new Set(items.flatMap((item) => item.availableIds || []));
   validationOperations.forEach((operation) => {
@@ -252,7 +266,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   });
   try {
     editor.applyOperations(validationOperations, base.baseFingerprint, validationEditableIds,
-      [...validationAvailableIds], base.operationPolicy);
+      [...validationAvailableIds], validationPolicy);
   } catch (error) {
     throw assemblyError('統合した変更案の事前検証に失敗しました。', error);
   }
