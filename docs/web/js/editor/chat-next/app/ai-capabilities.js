@@ -13,7 +13,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reo
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-structure-context-choice-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261210-unified-reorg-preview-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261210-label-collision-repair-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-direct-structure-approval-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -1143,10 +1143,22 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             if (item?.k === 'new_middle') {
               const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
               if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) return true;
-              const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase();
-              return eligibleDestinations.some((destination) =>
-                String(destination.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel
+              const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLowerCase();
+              const conflictingExisting = eligibleDestinations.filter((destination) =>
+                String(destination.label || '').normalize('NFKC').trim().toLowerCase() === normalizedLabel
                 && fullSnapshot.localIdByOpaqueId.get(destination.parentId) !== parentId);
+              if (!conflictingExisting.length) return false;
+              const plannedParent = item.q
+                ? rawCategories.find((category) => category?.k === 'new_middle' && category.i === item.q)?.n
+                : classByOpaqueId.get(fullSnapshot.opaqueIdByLocalId.get(parentId))?.label;
+              return {
+                ...item,
+                plannedParentLabel: plannedParent || '',
+                conflictingExisting: conflictingExisting.map((destination) => ({
+                  label: destination.label,
+                  parentLabel: classByOpaqueId.get(destination.parentId)?.label || ''
+                }))
+              };
             }
             if (item?.k !== 'existing_middle') return false;
             const candidate = eligibleDestinations.find((destination) => destination.id === item.c);

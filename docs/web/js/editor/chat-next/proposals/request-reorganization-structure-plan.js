@@ -78,32 +78,48 @@ export async function requestReorganizationStructurePlan({
         continue;
       }
       const invalidDestinations = findInvalidDestinations(parsedPlan);
-      if (invalidDestinations.length && invalidDestinationRetries < 1) {
-        invalidDestinationRetries += 1;
-        const invalidLabels = invalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
-        const hasCrossParentLabelConflict = invalidDestinations.some((item) => item.k === 'new_middle');
-        const repairInstruction = hasCrossParentLabelConflict
-          ? `新設クラスのラベルが別の親配下にある既存中間クラスと衝突しています（${invalidLabels.join('、')}）。既存クラスは再利用・移動・改名せず、そのまま維持してください。衝突している新設クラス側のラベルを変更してください。親子関係やその他の有効な分類先は保ち、categories全体を返してください。`
-          : `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使ってください。選択対象と同じ上位クラス配下の既存中間クラスも候補として利用できます。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。`;
-        const repairInput = [
-          ...selectedInput.input,
-          { role: 'assistant', content: JSON.stringify(parsedPlan) },
-          { role: 'user', content: repairInstruction }
-        ];
-        const repairResponse = await client.request({
-          apiKey: config.apiKey, model: config.model, input: repairInput,
-          textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
-          maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
-        });
-        const repairedPlan = JSON.parse(requireText(repairResponse));
-        const remainingInvalidDestinations = findInvalidDestinations(repairedPlan);
-        if (Array.isArray(repairedPlan?.categories) && repairedPlan.categories.length > 0
-          && remainingInvalidDestinations.length === 0) {
-          rawPlan = repairedPlan;
+      if (invalidDestinations.length) {
+        let repairPlan = parsedPlan;
+        let remainingInvalidDestinations = invalidDestinations;
+        while (remainingInvalidDestinations.length && invalidDestinationRetries < 2) {
+          invalidDestinationRetries += 1;
+          const conflicts = remainingInvalidDestinations.filter((item) => item.k === 'new_middle');
+          const invalidLabels = remainingInvalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
+          const conflictDetails = conflicts.map((item) => {
+            const existing = (item.conflictingExisting || []).map((match) =>
+              `「${String(match.label || '名称未指定').slice(0, 80)}」（親: ${String(match.parentLabel || '未特定').slice(0, 80)}）`);
+            return `新設案「${String(item.n || '名称未指定').slice(0, 80)}」（予定親: ${String(item.plannedParentLabel || '未特定').slice(0, 80)}）は、${existing.join('、') || '別の親配下の既存中間クラス'}と同名です`;
+          });
+          const repairInstruction = conflicts.length
+            ? `新設中間クラスのラベルが別の親配下の既存中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを、既存ラベルと区別できる名称に変更してください。衝突していない分類先は変更せず、categories全体を返してください。`
+            : `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使ってください。選択対象と同じ上位クラス配下の既存中間クラスも候補として利用できます。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。`;
+          const repairInput = [
+            ...selectedInput.input,
+            { role: 'assistant', content: JSON.stringify(repairPlan) },
+            { role: 'user', content: repairInstruction }
+          ];
+          const repairResponse = await client.request({
+            apiKey: config.apiKey, model: config.model, input: repairInput,
+            textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
+            maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
+          });
+          repairPlan = JSON.parse(requireText(repairResponse));
+          const repairedInvalidDestinations = findInvalidDestinations(repairPlan);
+          remainingInvalidDestinations = !Array.isArray(repairPlan?.categories) || repairPlan.categories.length === 0
+            ? remainingInvalidDestinations : repairedInvalidDestinations;
+        }
+        if (remainingInvalidDestinations.length === 0) {
+          rawPlan = repairPlan;
           error = null;
           break;
         }
-        error = Object.assign(new Error('別の親にある既存中間クラスとのラベル衝突を構造案側で解消できませんでした。'), {
+        const unresolvedLabels = remainingInvalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
+        const unresolvedCrossParentConflict = remainingInvalidDestinations.some((item) =>
+          item.k === 'new_middle' && item.conflictingExisting?.length);
+        const message = unresolvedCrossParentConflict
+          ? `別の親にある既存中間クラスとのラベル衝突を2回修正依頼しましたが解消できませんでした。対象: ${unresolvedLabels.join('、')}`
+          : `構造案を2回修正依頼しましたが、移動先の指定を解消できませんでした。対象: ${unresolvedLabels.join('、')}`;
+        error = Object.assign(new Error(message), {
           code: 'structure_plan_label_conflict'
         });
         break;

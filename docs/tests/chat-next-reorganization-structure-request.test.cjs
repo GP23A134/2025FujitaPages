@@ -107,3 +107,32 @@ test('returns the final empty response after one retry so the existing structure
   assert.equal(inputs.length, 2);
   assert.match(inputs[1].at(-1).content, /previousStructureの全カテゴリを維持/u);
 });
+
+test('retries a cross-parent label collision with the conflicting parent details until the new label is distinct', async () => {
+  const inputs = [];
+  const plans = [
+    { categories: [{ k: 'new_middle', i: 'c1', n: '共通名称', p: 'R1', q: null, r: '分類基準' }] },
+    { categories: [{ k: 'new_middle', i: 'c1', n: '共通名称', p: 'R1', q: null, r: '分類基準' }] },
+    { categories: [{ k: 'new_middle', i: 'c1', n: '対象別の共通名称', p: 'R1', q: null, r: '分類基準' }] }
+  ];
+  const result = await requestReorganizationStructurePlan({
+    client: { request: async ({ input }) => {
+      inputs.push(input);
+      return { output: [{ content: [{ type: 'output_text', text: JSON.stringify(plans[inputs.length - 1]) }] }] };
+    } },
+    config: { apiKey: 'key', model: 'model', maxOutputTokens: 100 },
+    candidates: [{ profileIndex: 0, input: [{ role: 'user', content: 'structure request' }] }],
+    responseSchema: {}, maxRequestBytes: 1000,
+    requireText: (response) => response.output[0].content[0].text,
+    findInvalidDestinations: (plan) => (plan.categories || []).filter((item) => item.n === '共通名称')
+      .map((item) => ({ ...item, plannedParentLabel: '選択親', conflictingExisting: [{ label: '共通名称', parentLabel: '既存親' }] }))
+  });
+
+  assert.equal(result.error, null);
+  assert.equal(result.rawPlan.categories[0].n, '対象別の共通名称');
+  assert.equal(inputs.length, 3);
+  assert.match(inputs[1].at(-1).content, /既存親/u);
+  assert.match(inputs[1].at(-1).content, /既存クラスは再利用・移動・改名せず/u);
+  assert.match(inputs[1].at(-1).content, /新設案側のラベルだけ/u);
+  assert.match(inputs[2].at(-1).content, /衝突内容/u);
+});
