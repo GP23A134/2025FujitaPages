@@ -94,6 +94,34 @@ test('bundles independent destination groups into one applicable reorganization 
   assert.match(root.proposal.summary, /まとめて確認・適用/u);
 });
 
+test('after structure approval, splits each destination into linked cards without bundling different destinations', () => {
+  const destinationA = { id: 'middle-a', type: 'middle', label: '移動先A' };
+  const destinationB = { id: 'middle-b', type: 'middle', label: '移動先B' };
+  const movesA = Array.from({ length: 101 }, (_, index) => move(`class-a-${index}`, destinationA.id));
+  const movesB = [move('class-b-1', destinationB.id)];
+  const source = item('moves-after-structure', [...movesA, ...movesB], [
+    ...movesA.map((operation) => operation.classId), ...movesB.map((operation) => operation.classId)
+  ]);
+  source.availableIds = ['top-1', destinationA.id, destinationB.id];
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '上位分類' }, destinationA, destinationB,
+    ...source.operations.map((operation) => ({ id: operation.classId, type: 'class', label: operation.classId }))
+  ], []);
+  const grouped = createCombinedReorganizationPreviews([source], [], editor, 'after-structure', {
+    additions: [], moves: [], categories: [], structureApplied: true
+  });
+  const destinationAProposals = grouped.filter((proposal) => proposal.parentGroupKey === destinationA.id);
+  const destinationBProposals = grouped.filter((proposal) => proposal.parentGroupKey === destinationB.id);
+  assert.equal(destinationAProposals.length, 2);
+  assert.ok(destinationAProposals.every((proposal) => proposal.operations.length <= 100));
+  assert.equal(destinationAProposals.filter((proposal) => proposal.choiceBundleMemberIds?.length).length, 1);
+  assert.equal(destinationAProposals.filter((proposal) => proposal.choiceBundleRootId).length, 1);
+  assert.equal(destinationBProposals.length, 1);
+  assert.equal(destinationBProposals[0].choiceBundleId, undefined, '別移動先とは連動しない');
+  assert.equal(destinationAProposals.find((proposal) => proposal.choiceBundleMemberIds?.length)
+    .choiceBundleMemberIds.includes(destinationBProposals[0].proposal.id), false);
+});
+
 test('reuses a same-name existing middle class under the same parent without deleting it', () => {
   const existing = { id: 'middle-existing', type: 'middle', label: '既存分類' };
   const existingChild = { id: 'middle-child', type: 'middle', label: '配下分類' };

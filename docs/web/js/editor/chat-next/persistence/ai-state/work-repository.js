@@ -136,6 +136,10 @@ function normalizePagedReorganization(value) {
     structurePlan: value.structurePlan && typeof value.structurePlan === 'object' ? {
       version: safeText(value.structurePlan.version, 80),
       structureSignature: safeText(value.structurePlan.structureSignature, 500000),
+      structureContextMode: ['selected_targets_only', 'use_existing_structure'].includes(value.structurePlan.structureContextMode)
+        ? value.structurePlan.structureContextMode : 'selected_targets_only',
+      structureApplied: value.structurePlan.structureApplied === true,
+      appliedClassIds: safeIds(value.structurePlan.appliedClassIds),
       sourceFingerprint: safeText(value.structurePlan.sourceFingerprint, 500000),
       sourceStateSignature: safeText(value.structurePlan.sourceStateSignature, 64),
       targetIds: safeIds(value.structurePlan.targetIds),

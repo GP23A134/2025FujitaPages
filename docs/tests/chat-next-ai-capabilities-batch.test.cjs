@@ -100,8 +100,10 @@ test('reorganization assembly failures surface and persist the underlying valida
     '参照先も移動先の許可リストとして明示する');
   assert.doesNotMatch(source, /移動先はcategoriesにある分類先だけです/u,
     'categoriesだけを移動先にする古い制約を残さない');
-  assert.match(source, /!savedStructure\.categories\.some\(\(category\) => externalReferenceIds\.has\(category\.classId\)[\s\S]*?savedStructure\.moves \|\| \[\]/u,
-    '外部参照先を含む保存済み構造案は再利用しない');
+  assert.match(source, /const appliedIds = new Set\(savedStructure\.structureApplied \? \(savedStructure\.appliedClassIds \|\| \[\]\) : \[\]\)/u,
+    '構造適用後に確定した参照先IDを保存する');
+  assert.match(source, /externalReferenceIds\.has\(category\.classId\) && !appliedIds\.has\(category\.classId\)/u,
+    '構造適用前は外部参照先を含む保存済み構造案を再利用しない');
   assert.match(entry, /appendReorganizationStructureCard\(result\)/u,
     '構造案の確認待ちでは既存の編集可能なカードを表示する');
 });

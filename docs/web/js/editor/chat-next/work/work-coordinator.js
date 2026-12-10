@@ -98,14 +98,20 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
     } });
     if (!started) throw new Error('作業状態を開始状態として保存できませんでした。');
     const persistCheckpoint = async (checkpoint) => {
-      const nextCheckpoint = { ...(work.checkpoint || {}), ...(checkpoint || {}) };
-      const saved = await workRepository.update({ id: work.id, patch: { checkpoint: nextCheckpoint, updatedAt: now() } });
+      const { scope: nextScope, ...checkpointData } = checkpoint || {};
+      const nextCheckpoint = { ...(work.checkpoint || {}), ...checkpointData };
+      const saved = await workRepository.update({ id: work.id, patch: {
+        checkpoint: nextCheckpoint,
+        ...(nextScope && typeof nextScope === 'object' ? { scope: nextScope } : {}),
+        updatedAt: now()
+      } });
       if (!saved) {
         const error = new Error('ページ処理のチェックポイントを保存できませんでした。作業を安全に続行できません。');
         error.code = 'CHECKPOINT_PERSISTENCE_FAILED';
         throw error;
       }
       work.checkpoint = nextCheckpoint;
+      if (nextScope && typeof nextScope === 'object') work.scope = nextScope;
     };
     try {
       const result = await buildProposal({ work, ...input, onCheckpoint: persistCheckpoint });

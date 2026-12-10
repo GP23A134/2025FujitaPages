@@ -1165,10 +1165,12 @@ export const createProposalPreview = ({
   const previewableProposals = () => {
     const items = getCurrentConversation().items;
     const agentItems = items.filter((item) => item.type === 'proposal' && typeof item.agentApply === 'function');
-    if (agentItems.length) return agentItems.filter((item) => ['pending', 'previewed', 'stale'].includes(item.status));
+    if (agentItems.length) return agentItems.filter((item) => !item.choiceBundleRootId
+      && ['pending', 'previewed', 'stale'].includes(item.status));
     return items.filter((item) => item.type === 'proposal'
+      && !item.choiceBundleRootId
       && hasProposalOperations(item)
-      && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid'].includes(item.status));
+      && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status));
   };
   const previewNavigationProposals = (proposalItem = null) => previewableProposals()
     .filter((item) => !proposalItem?.responseGroupId || item.responseGroupId === proposalItem.responseGroupId);

@@ -148,7 +148,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     previewAll.textContent = 'プレビュー';
     currentPreviewAll = previewAll;
     previewAll.disabled = previewableProposals().length === 0;
-    previewAll.addEventListener('click', () => void onPreview(previewableProposals()).catch(onError));
+    previewAll.addEventListener('click', () => void onPreview(currentProposals, previewableProposals()[0]).catch(onError));
 
     const groups = new Map();
     for (const group of result.alternativeGroups || []) {
@@ -192,7 +192,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
         const previewTarget = item.choiceBundleRootId
           ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item
           : item;
-        void onPreview(previewableProposals(), previewTarget).catch(onError);
+        void onPreview(currentProposals, previewTarget).catch(onError);
       });
       actions.append(stateBadge, button);
       row.append(main, actions);
