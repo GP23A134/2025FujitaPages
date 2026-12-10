@@ -9,6 +9,11 @@ const clusteringSource = fs.readFileSync(path.join(root, 'proposals/move-target-
 const { clusterEquivalentMoveTargets, expandClusteredMoveResponse } = new Function(
   `${clusteringSource}\nreturn { clusterEquivalentMoveTargets, expandClusteredMoveResponse };`
 )();
+const structureCategorySource = fs.readFileSync(path.join(root, 'proposals/reorganization-structure-category-validation.js'), 'utf8')
+  .replace(/^export function /gm, 'function ');
+const { reuseSameParentStructureCategories, resetDraftNewStructureCategories } = new Function(
+  `${structureCategorySource}\nreturn { reuseSameParentStructureCategories, resetDraftNewStructureCategories };`
+)();
 function load(relativePath, names, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
@@ -18,6 +23,8 @@ function load(relativePath, names, dependencies = {}) {
   const diagnosticDependencies = {
     clusterEquivalentMoveTargets,
     expandClusteredMoveResponse,
+    reuseSameParentStructureCategories,
+    resetDraftNewStructureCategories,
     isReorganizationDiagnosticsEnabled: () => false,
     recordReorganizationPerformanceValues: () => {},
     reportReorganizationMeasurement: () => {},
@@ -121,6 +128,8 @@ test('empty structure plan responses are retried once and remain empty only afte
   assert.equal(requests, 2);
   assert.deepEqual(result.rawPlan, { categories: [] });
   assert.equal(result.error, null);
+  assert.match(result.selectedInput.input.at(-1).content, /新設クラス案を作り直し/u);
+  assert.match(result.selectedInput.input.at(-1).content, /new_middleをそのまま引き継がない/u);
 });
 
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {

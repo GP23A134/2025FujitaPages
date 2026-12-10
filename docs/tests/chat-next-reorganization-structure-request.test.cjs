@@ -66,7 +66,7 @@ test('preserves structure request settings and shrinks the selected input after 
   });
 });
 
-test('retries an empty structure response once with the existing instruction', async () => {
+test('retries an empty structure response once and rebuilds new categories', async () => {
   const inputs = [];
   const validPlan = { categories: [{ k: 'new_middle', n: '分類', r: '基準' }] };
   const result = await requestReorganizationStructurePlan({
@@ -85,8 +85,9 @@ test('retries an empty structure response once with the existing instruction', a
   assert.deepEqual(result.rawPlan, validPlan);
   assert.equal(inputs.length, 2);
   assert.match(inputs[1].at(-1).content, /categoriesが空でした/u);
-  assert.match(inputs[1].at(-1).content, /previousStructureの全カテゴリを維持/u);
-  assert.match(inputs[1].at(-1).content, /未選択カテゴリは名前・親子関係・分類基準を変えず省略しない/u);
+  assert.match(inputs[1].at(-1).content, /新設クラス案を作り直し/u);
+  assert.match(inputs[1].at(-1).content, /new_middleをそのまま引き継がない/u);
+  assert.match(inputs[1].at(-1).content, /selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しない/u);
 });
 
 test('returns the final empty response after one retry so the existing structure can be preserved by the caller', async () => {
@@ -105,7 +106,8 @@ test('returns the final empty response after one retry so the existing structure
 
   assert.deepEqual(result.rawPlan, { categories: [] });
   assert.equal(inputs.length, 2);
-  assert.match(inputs[1].at(-1).content, /previousStructureの全カテゴリを維持/u);
+  assert.match(inputs[1].at(-1).content, /新設クラス案を作り直し/u);
+  assert.match(inputs[1].at(-1).content, /new_middleをそのまま引き継がない/u);
 });
 
 test('retries a cross-parent label collision with the conflicting parent details until the new label is distinct', async () => {

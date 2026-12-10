@@ -51,6 +51,61 @@ export function applyDirectStructurePlanLabelOverrides(structurePlan, selectedSt
   return { ...structurePlan, categories, additions };
 }
 
+export function reuseSameParentStructureCategories(categories, {
+  eligibleDestinations = [], localIdByOpaqueId = new Map(), opaqueIdByLocalId = new Map(), parentByChild = new Map()
+} = {}) {
+  const resolvedNewKeys = new Map();
+  return (categories || []).map((category) => {
+    let item = category;
+    if (item?.q && resolvedNewKeys.has(item.q)) {
+      const resolvedParentId = resolvedNewKeys.get(item.q);
+      if (resolvedParentId) {
+        item = { ...item, p: opaqueIdByLocalId.get(resolvedParentId) || null, q: null };
+      }
+    }
+    if (item?.k !== 'new_middle') return item;
+
+    const plannedParentId = item.q
+      ? resolvedNewKeys.get(item.q) || null
+      : localIdByOpaqueId.get(item.p) || null;
+    const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase();
+    const existing = plannedParentId && normalizedLabel
+      ? eligibleDestinations.find((destination) => {
+        const localId = localIdByOpaqueId.get(destination.id);
+        return localId && parentByChild.get(localId) === plannedParentId
+          && String(destination.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel;
+      }) : null;
+    const existingClassId = existing ? localIdByOpaqueId.get(existing.id) : null;
+    if (existingClassId) {
+      if (item.i) resolvedNewKeys.set(item.i, existingClassId);
+      return { ...item, k: 'existing_middle', c: existing.id, i: null, q: null };
+    }
+    if (item.i) resolvedNewKeys.set(item.i, null);
+    // classId is meaningful only for existing_middle. Ignore stale model IDs on new nodes.
+    return item.c === null ? item : { ...item, c: null };
+  });
+}
+
+export function resetDraftNewStructureCategories(categories, previousStructure = [], revisionScope = 'full', selectedStructureNodes = []) {
+  const current = Array.isArray(categories) ? [...categories] : [];
+  const previousExisting = (previousStructure || []).filter((item) => item?.kind === 'existing_middle');
+  const selectedKeys = new Set((selectedStructureNodes || []).map((item) => item?.key).filter(Boolean));
+  const categoryKey = (item) => item?.k === 'existing_middle' && item.c
+    ? `existing:${item.c}` : '';
+  const returnedKeys = new Set(current.map(categoryKey).filter(Boolean));
+  const retained = !current.length
+    ? previousExisting
+    : revisionScope === 'partial'
+      ? previousExisting.filter((item) => !selectedKeys.has(item.selectionKey)
+        && !returnedKeys.has(item.selectionKey))
+      : [];
+  const restored = retained.map((item) => ({
+    k: 'existing_middle', c: item.classId, i: null, n: item.label,
+    p: item.parentId, q: item.parentKey || null, r: item.criteria
+  }));
+  return { categories: [...restored, ...current], preservedExistingCount: restored.length };
+}
+
 export function getNewStructureCategoryIdentityError(item, temporaryClassesByKey) {
   if (item.classId !== null) return '既存分類先IDが指定されています';
   if (typeof item.key !== 'string' || !STRUCTURE_CATEGORY_KEY_PATTERN.test(item.key)) {

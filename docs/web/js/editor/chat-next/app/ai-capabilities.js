@@ -13,8 +13,8 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reo
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-structure-context-choice-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261210-label-collision-repair-v1';
-import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-direct-structure-approval-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261210-empty-structure-retry-v1';
+import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261210-reorg-structure-first-v1';
@@ -1154,6 +1154,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
               if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) return true;
               const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLowerCase();
+              const sameParentExisting = eligibleDestinations.some((destination) =>
+                String(destination.label || '').normalize('NFKC').trim().toLowerCase() === normalizedLabel
+                && fullSnapshot.localIdByOpaqueId.get(destination.parentId) === parentId);
+              if (sameParentExisting) return false;
               const conflictingExisting = eligibleDestinations.filter((destination) =>
                 String(destination.label || '').normalize('NFKC').trim().toLowerCase() === normalizedLabel
                 && fullSnapshot.localIdByOpaqueId.get(destination.parentId) !== parentId);
@@ -1212,32 +1216,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         addMetrics(structureMetrics);
         let structureCategories = Array.isArray(rawPlan?.categories) ? [...rawPlan.categories] : [];
         if (reviseStructure && previousStructure?.length) {
-          const selectionKeyFor = (item) => item?.k === 'new_middle' && item.i
-            ? `new:${item.i}` : item?.k === 'existing_middle' && item.c ? `existing:${item.c}` : '';
-          if (!structureCategories.length) {
-            structureRevisionWasEmpty = true;
-            structureCategories = previousStructure.map((item) => ({
-              k: item.kind, c: item.classId, i: item.key, n: item.label,
-              p: item.parentId, q: item.parentKey, r: item.criteria
-            }));
-            preservedPreviousStructureCount = previousStructure.length;
-          } else if (revisionScope === 'partial') {
-            const selectedKeys = new Set(selectedStructureNodes.map((item) => item.key));
-            const returnedKeys = new Set(structureCategories.map(selectionKeyFor).filter(Boolean));
-            const missingUnselected = previousStructure.filter((item) => !selectedKeys.has(item.selectionKey)
-              && !returnedKeys.has(item.selectionKey));
-            preservedPreviousStructureCount = missingUnselected.length;
-            if (missingUnselected.length) {
-              const missingKeys = new Set(missingUnselected.map((item) => item.selectionKey));
-              structureCategories = [
-                ...previousStructure.filter((item) => missingKeys.has(item.selectionKey)).map((item) => ({
-                  k: item.kind, c: item.classId, i: item.key, n: item.label,
-                  p: item.parentId, q: item.parentKey, r: item.criteria
-                })),
-                ...structureCategories
-              ];
-            }
-          }
+          structureRevisionWasEmpty = structureCategories.length === 0;
+          const resetDraft = resetDraftNewStructureCategories(
+            structureCategories, previousStructure, revisionScope, selectedStructureNodes
+          );
+          structureCategories = resetDraft.categories;
+          preservedPreviousStructureCount = resetDraft.preservedExistingCount;
         }
         if (reviseStructure) {
           structureCategories = applyDirectStructureLabelOverrides(structureCategories, selectedStructureNodes, previousStructure);
@@ -1246,6 +1230,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           && rootParentOpaqueIdByGroupKey.has(item.p)
           ? { ...item, p: rootParentOpaqueIdByGroupKey.get(item.p) }
           : item);
+        structureCategories = reuseSameParentStructureCategories(structureCategories, {
+          eligibleDestinations,
+          localIdByOpaqueId: fullSnapshot.localIdByOpaqueId,
+          opaqueIdByLocalId: fullSnapshot.opaqueIdByLocalId,
+          parentByChild
+        });
         const categoryIds = new Set();
         const categorySignatures = new Set();
         const temporaryClassIds = new Map();
@@ -2206,7 +2196,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         planNotices.push(`対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案と移動案を作り直しました。`);
       }
       if (structureRevisionWasEmpty) {
-        planNotices.push(`構造修正の応答が空だったため、前回の構造案${previousStructure.length}件を維持して全体案を作成しました。`);
+        planNotices.push(`構造修正の応答が空だったため、前回の新設案は再利用せず、既存クラス${preservedPreviousStructureCount}件を維持して全体案を作成しました。`);
       } else if (preservedPreviousStructureCount) {
         planNotices.push(`修正応答で省略された未選択カテゴリ${preservedPreviousStructureCount}件は前回案のまま維持しました。`);
       }

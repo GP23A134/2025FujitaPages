@@ -84,11 +84,10 @@ test('revision input explicitly requires the complete structure and unchanged pa
   assert.match(revisionInstruction, /省略しない/u);
 });
 
-test('structure revision fallback preserves a prior nonempty plan and restores omitted unselected nodes', () => {
+test('structure revision resets draft new categories and retains omitted existing categories', () => {
   const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
-  assert.match(source, /if \(!structureCategories\.length\) \{[\s\S]*?previousStructure\.map/u);
-  assert.match(source, /const missingUnselected = previousStructure\.filter\([\s\S]*?!returnedKeys\.has\(item\.selectionKey\)/u);
-  assert.match(source, /structureRevisionWasEmpty = true/u);
-  assert.match(source, /preservedPreviousStructureCount = missingUnselected\.length/u);
+  assert.match(source, /resetDraftNewStructureCategories\(\s*structureCategories, previousStructure, revisionScope, selectedStructureNodes\s*\)/u);
+  assert.match(source, /preservedPreviousStructureCount = resetDraft\.preservedExistingCount/u);
+  assert.match(source, /前回の新設案は再利用せず、既存クラス\$\{preservedPreviousStructureCount\}件を維持/u);
   assert.match(source, /未選択カテゴリ\$\{preservedPreviousStructureCount\}件は前回案のまま維持/u);
 });
