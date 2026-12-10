@@ -234,15 +234,19 @@ export function createHandleTurn({
       return { status: 'responded', message: '中止処理を実行できませんでした。作業状態は保持されています。', workId: conversationState.activeWorkId };
     }
     if (structureApprovalPending && !isExplicitCancellation(message)) {
+      const explicitStructureApproval = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u
+        .test(String(message || '').normalize('NFKC'));
       const directStructureLabelReplan = uiSnapshot?.directStructureLabelReplan === true
         && Array.isArray(uiSnapshot?.selectedStructureNodes)
         && (uiSnapshot.directStructureLabelAction === 'replan'
           || uiSnapshot.selectedStructureNodes.some((item) => item?.directLabelOverride === true));
-      plannedTurn = directStructureLabelReplan ? {
+      plannedTurn = directStructureLabelReplan || explicitStructureApproval ? {
         turnDisposition: 'answer_pending', status: 'ready', taskType: 'change',
         targetTypes: conversationState.activeWork?.targetTypes?.length
           ? conversationState.activeWork.targetTypes : ['class'],
-        summary: '構造案カードで編集された新設クラス名を反映して再計画する。', reply: '',
+        summary: directStructureLabelReplan
+          ? '構造案カードで編集された内容を保留中の構造案へ反映する。'
+          : '利用者が承認した構造案を適用する。', reply: '',
         changeOperations: [], questions: [], unsupportedParts: [],
         dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
         scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }

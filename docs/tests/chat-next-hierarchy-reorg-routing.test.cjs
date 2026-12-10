@@ -260,6 +260,34 @@ test('structure revision feedback is routed by the turn planner instead of keywo
   assert.equal(result.status, 'awaiting_user');
 });
 
+test('explicit structure approval bypasses turn planning and resumes the saved work', async () => {
+  let plannerCalls = 0;
+  let pendingAnswer;
+  const pendingInteraction = {
+    id: 'reorganization-structure-approval', question: '構造案を確認してください。',
+    structureItems: [{ key: 'new:middle-1', label: '地域支援', kind: '新設' }]
+  };
+  const handle = createHandleTurn({
+    planTurn: async () => { plannerCalls += 1; throw new Error('explicit approval should bypass turn planning'); },
+    getConversationState: async () => ({
+      id: 'conversation-structure-approval', activeWorkId: 'work-structure-approval',
+      activeWork: { status: 'awaiting_user', targetTypes: ['class'] }, pendingInteraction
+    }),
+    pendingAnswerHandler: { answer: async (input) => {
+      pendingAnswer = input;
+      return { status: 'proposal_review', message: '移動案を作成しました。' };
+    } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-structure-approval', message: 'この構造案で続ける'
+  });
+  assert.equal(result.status, 'proposal_review');
+  assert.equal(plannerCalls, 0);
+  assert.equal(pendingAnswer.pendingInteraction, pendingInteraction);
+  assert.equal(pendingAnswer.plan.turnDisposition, 'answer_pending');
+  assert.deepEqual(pendingAnswer.plan.changeOperations, []);
+});
+
 test('direct structure label edits resume the pending plan without asking the turn planner for new operations', async () => {
   let plannerCalls = 0;
   let receivedPendingAnswer;
