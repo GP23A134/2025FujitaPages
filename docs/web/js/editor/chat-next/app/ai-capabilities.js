@@ -125,7 +125,7 @@ const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - 対象IDと既存の移動先IDには、取得済み情報にあるIDをそのまま使います。コードと引数の順序を守り、他の表現を混ぜません。
 - moveの対象IDは必ず移動操作に含め、unchangedIdsには含めません。holdsには移動操作の対象を含めません。`;
 
-const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは全体再編計画の一部として構造案と移動先候補に沿って移動先を判定します。構造案だけの承認待ちは作らず、対象全体の分類を続けます。入力のreorganizationPlanStatusはreadyです。判定を先送りしたり、構造案の確認後に決めるという理由で保留したりしてはいけません。入力はobjective、reorganizationPlanStatus、targets=[{id,label,type,currentParent?}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、referenceDestinations=[{id,label,type,parentId?}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。currentParentは対象の現在の親クラスの読み取り専用情報です。現状維持・保留なら移動操作を作らず、今の場所に残します。categoriesは今回の全体プレビューに含める構造案で、中間クラスの親子関係を含みます。referenceDestinationsは参照範囲にある既存クラスで、移動先としてだけ使えます。参照先は構造案に含めず、追加・改名・削除・親変更・移動を提案してはいけません。移動先にはcategoriesまたはreferenceDestinationsにあるIDだけを使います。現在の親クラスも、categoriesまたはreferenceDestinationsに含まれていれば移動先として指定できます。新設中間クラスは元データ上まだ存在しませんが、計画上の移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、アプリが構造追加と関連移動を一つのプレビューに組み立てます。追加操作は出力せず、新設先への移動でも構造案にあるdestinationIdを使ってください。存在しないことを理由に保留してはいけません。categoriesの確定済み構造・ラベル・分類基準と参照先の既存ラベル・親子関係に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
+const REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページはユーザーが確認・承認した全体再編構造案と移動先候補に沿って移動先を判定します。入力のreorganizationPlanStatusはreadyです。判定を先送りしたり、承認済み構造案の確認後に決めるという理由で保留したりしてはいけません。入力はobjective、reorganizationPlanStatus、targets=[{id,label,type,currentParent?}]、categories=[{kind,classId,tempId,destinationId,label,parentDestinationId,criteria}]、referenceDestinations=[{id,label,type,parentId?}]、excludedCategories=[{label,criteria,reason}]、excludedOldMiddleIds、allowedOperationsです。各対象オブジェクト内でidとlabelは同じクラスを指します。currentParentは対象の現在の親クラスの読み取り専用情報です。現状維持・保留なら移動操作を作らず、今の場所に残します。categoriesは今回の全体プレビューに含める構造案で、中間クラスの親子関係を含みます。referenceDestinationsは参照範囲にある既存クラスで、移動先としてだけ使えます。参照先は構造案に含めず、追加・改名・削除・親変更・移動を提案してはいけません。移動先にはcategoriesまたはreferenceDestinationsにあるIDだけを使います。現在の親クラスも、categoriesまたはreferenceDestinationsに含まれていれば移動先として指定できます。新設中間クラスは元データ上まだ存在しませんが、計画上の移動先です。指定されたdestinationId（新設先は@付き仮ID）をそのまま使えば、アプリが構造追加と関連移動を一つのプレビューに組み立てます。追加操作は出力せず、新設先への移動でも構造案にあるdestinationIdを使ってください。存在しないことを理由に保留してはいけません。categoriesの確定済み構造・ラベル・分類基準と参照先の既存ラベル・親子関係に沿って分類します。excludedCategoriesは親クラスの許可範囲など安全確認で構造案から除外した分類先です。その分類先が適切な対象は、別の無関係な分類先へ振り替えず保留にします。IDは入力内の値をそのまま使います。
 
 出力形式
 - 指定されたJSONスキーマを守ります。移動案はproposals配列に入れ、各proposalのoperationsに短縮操作を入れます。
@@ -1064,6 +1064,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       let revisionCount = canResume ? Math.min(savedPages.revisionCount || 0, MAX_REORGANIZATION_REVISIONS) : 0;
       let structurePlanState = canReuseStructure
         && (savedPages?.structurePlanState === 'ready' || savedPages?.structureApproval === 'approved') ? 'ready' : 'planning';
+      let structureApproval = structurePlanState === 'ready' ? 'approved' : 'pending';
       let preservedPreviousStructureCount = 0;
       let structureRevisionWasEmpty = false;
       if (!fixedStructurePlan) {
@@ -1360,7 +1361,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           stage, pageResultMap, orderedTargetIds, dataVersion: work.scope?.dataVersion || '',
           scopeSignature, sourceFingerprint: fullSnapshot?.fingerprint || '',
           sourceStateSignature: fullSnapshot?.scope?.stateSignature || '', pageSize, revisionCount,
-          structurePlan: fixedStructurePlan, structurePlanState, pages
+          structurePlan: fixedStructurePlan, structurePlanState, structureApproval, pages
         }, work.conversationId);
         if (lastFailure) checkpoint.lastFailure = {
           code: String(lastFailure.code || 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED').slice(0, 100),
@@ -1390,10 +1391,97 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             heapLimitBytes: Number.isFinite(memory?.jsHeapSizeLimit) ? memory.jsHeapSizeLimit : null
           }, work.conversationId);
         }
+        return checkpoint;
       };
       await persistPageState('reorganization_structure_completed');
-      structurePlanState = 'ready';
-      await persistPageState('reorganization_plan_ready');
+      if (structureApproval !== 'approved') {
+        if (approvesStructure) {
+          structureApproval = 'approved';
+          structurePlanState = 'ready';
+          await persistPageState('reorganization_structure_approved');
+        } else if (cancelsStructure) {
+          return {
+            status: 'completed', message: '再編を中止しました。移動判定と変更案は作成していません。',
+            checkpoint: work.checkpoint, metrics: totalMetrics
+          };
+        } else {
+          const structureNodeKey = (category) => category.kind === 'new_middle'
+            ? `new:${category.key}` : `existing:${fullSnapshot.opaqueIdByLocalId.get(category.classId) || category.classId}`;
+          const categoryKeyByParentId = new Map(fixedStructurePlan.categories.flatMap((category) => [
+            [category.id, structureNodeKey(category)],
+            ...(category.kind === 'new_middle' ? [[category.tempId, structureNodeKey(category)]] : [[category.classId, structureNodeKey(category)]])
+          ]));
+          const upperClasses = new Map();
+          fixedStructurePlan.categories.forEach((category) => {
+            const parentId = category.parentId;
+            const parentClass = classes.find((item) => item.id === parentId && item.type === 'top');
+            if (parentClass) upperClasses.set(parentClass.id, parentClass);
+          });
+          const upperStructureItems = [...upperClasses.values()].map((item) => {
+            const key = `upper:${fullSnapshot.opaqueIdByLocalId.get(item.id) || item.id}`;
+            categoryKeyByParentId.set(item.id, key);
+            return { key, selectionId: null, parentKey: null, label: item.label, kind: '上位クラス', criteria: '', readOnly: true };
+          });
+          let structureItems = [...upperStructureItems, ...fixedStructurePlan.categories.map((category) => {
+            const duplicateMatches = category.kind === 'new_middle'
+              ? classes.filter((item) => item.type === 'middle'
+                && String(item.label || '').trim() === String(category.label || '').trim())
+              : [];
+            const availableClassIds = new Set([...(fullSnapshot.editableIds || []), ...(fullSnapshot.referenceIds || [])]);
+            return {
+              key: structureNodeKey(category),
+              selectionId: category.kind === 'new_middle'
+                ? category.tempId
+                : fullSnapshot.opaqueIdByLocalId.get(category.classId) || category.classId,
+              parentKey: categoryKeyByParentId.get(category.parentId) || null,
+              label: category.label,
+              kind: category.kind === 'new_middle' ? '新設' : '既存',
+              criteria: category.criteria,
+              duplicateWarnings: duplicateMatches.map((item) => ({
+                label: item.label,
+                parentLabel: classes.find((candidate) => candidate.id === parentByChild.get(item.id))?.label || '上位不明',
+                inScope: availableClassIds.has(item.id)
+              }))
+            };
+          })];
+          if (!structureItems.length && reorganizationMoveDestinations.length) {
+            structureItems = [{
+              key: 'structure:none', selectionId: null, parentKey: null, label: '構造変更なし',
+              kind: '情報', criteria: '参照先候補を移動先として、対象クラスの行き先を判定します。', readOnly: true
+            }];
+          }
+          const rejectedGroups = new Map();
+          (fixedStructurePlan.rejectedCategories || []).forEach((item) => {
+            const reason = item.reason || '候補条件を確認できませんでした';
+            if (!rejectedGroups.has(reason)) rejectedGroups.set(reason, []);
+            if (item.label && !rejectedGroups.get(reason).includes(item.label)) rejectedGroups.get(reason).push(item.label);
+          });
+          const rejectedNote = rejectedGroups.size
+            ? `\n\n候補条件を満たさない分類先は構造案から除外します。${[...rejectedGroups]
+              .map(([reason, labels]) => `${labels.join('、')}：${reason}`).join('。')}。該当する対象は移動先判定で保留します。`
+            : '';
+          const scopeNotice = work.checkpoint?.scopeRestorationNotice
+            ? `対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案を作り直しました。\n\n`
+            : '';
+          const question = fixedStructurePlan.categories.length
+            ? `${scopeNotice}再編後の構造案を確認してください。修正内容はチャットで依頼できます。${rejectedNote}`
+            : `構造案では追加・変更なしです。${reorganizationMoveDestinations.length
+              ? '参照先候補から対象クラスの移動先を判定します。修正したい場合は内容を入力してください。'
+              : '移動先候補がないため、再編案を作成できません。修正内容を入力してください。'}${rejectedNote}`;
+          await persistPageState('reorganization_structure_awaiting_approval');
+          return {
+            status: 'awaiting_user', message: question,
+            pendingInteraction: {
+              id: 'reorganization-structure-approval', question,
+              options: ['この構造案で続ける', '再編を中止する'], structureItems
+            },
+            checkpoint: work.checkpoint, metrics: totalMetrics
+          };
+        }
+      } else {
+        structurePlanState = 'ready';
+        await persistPageState('reorganization_plan_ready');
+      }
       const runPage = createReorganizationPageRunner({
         editorContext, fullSnapshot, work, workContext, plan, message, signal, onProgress,
         structurePlan: fixedStructurePlan, structureParentIds, reorganizationMoveDestinations, classes, buildProposalInUnit,

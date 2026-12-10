@@ -69,7 +69,7 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(source, /nonAiElapsedMs: assemblyMeasurement\s*\?[^:]+:\s*null/u);
   assert.match(source, /message: actionableReason \|\| reason/u);
   assert.match(source, /reorganization_plan_ready/u);
-  assert.doesNotMatch(source, /reorganization_structure_awaiting_approval/u);
+  assert.match(source, /reorganization_structure_awaiting_approval/u);
   assert.match(source, /applyDirectStructureLabelOverrides\(structureCategories, selectedStructureNodes, previousStructure\)/u);
   assert.match(entry, /ai-structure-plan-duplicate-warning/u);
   assert.match(entry, /ai-structure-plan-label-input/u);
@@ -82,7 +82,6 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(entry, /labelValidation\.textContent/u);
   assert.doesNotMatch(entry, /continueButton|replanButton|ai-structure-plan-replan/u);
   assert.match(source, /directStructureLabelAction === 'continue'/u);
-  assert.doesNotMatch(source, /reorganization_structure_awaiting_approval/u);
   assert.doesNotMatch(source, /if \(!categories\.length && rejectedCategories\.length\) structureApproval = 'approved'/u);
   assert.match(source, /savedStructure\.categories\.length > 0/u, '空の保存済み構造案は再利用しない');
   assert.match(source, /reorganization_structure_validation_failed/u);
@@ -95,6 +94,8 @@ test('reorganization assembly failures surface and persist the underlying valida
     'categoriesだけを移動先にする古い制約を残さない');
   assert.match(source, /!savedStructure\.categories\.some\(\(category\) => externalReferenceIds\.has\(category\.classId\)[\s\S]*?savedStructure\.moves \|\| \[\]/u,
     '外部参照先を含む保存済み構造案は再利用しない');
+  assert.match(entry, /appendReorganizationStructureCard\(result\)/u,
+    '構造案の確認待ちでは既存の編集可能なカードを表示する');
 });
 
 test('empty structure plan responses are retried once and remain empty only after the retry', async () => {
@@ -293,10 +294,19 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(initial.status, 'proposal_review', initial.message);
-  assert.equal(initial.pendingInteraction, undefined, '構造案だけの承認を挟まず、移動案を含む全体を確認できる');
+  assert.equal(initial.status, 'awaiting_user', initial.message);
+  assert.equal(initial.pendingInteraction.id, 'reorganization-structure-approval');
   assert.equal(structurePlanCalls, 3, 'サイズ超過時の縮小と空構造案の再試行を行う');
-  const result = initial;
+  const result = await capabilities.buildProposal({
+    work: { id: 'design-work', objective: '中間クラスの部分から作り直し', policy: '構造設計', structureMode: 'design',
+      scope: { editableIds: targets, dataVersion: 'v1' }, checkpoint: { ...(initial.checkpoint || {}), ...checkpoints.at(-1) },
+      pendingInteraction: initial.pendingInteraction },
+    plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+      targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
+    message: 'この構造案で続ける', workContext: {
+      scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' }
+    }, onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+  });
 
   assert.equal(aiCalls, 5, 'ページ判定と構造案生成に加え、確定結果の全体説明を1回生成する');
   assert.equal(result.status, 'proposal_review');
@@ -405,11 +415,18 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const scope = { editableIds: targets, dataVersion: 'v1' };
   const workContext = { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope };
   const checkpoints = [];
+  const initialProgressEvents = [];
   const initial = await capabilities.buildProposal({
     work: { id: 'retry-work', objective: '中間クラスを再編', policy: '構造設計', structureMode: 'design', scope },
     plan, message: '再編案', workContext,
-    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint),
+    onProgress: async (event) => initialProgressEvents.push(event)
   });
+  assert.equal(initial.status, 'awaiting_user', initial.message);
+  assert.equal(initial.pendingInteraction.id, 'reorganization-structure-approval');
+  assert.equal(initial.pendingInteraction.structureItems[0].kind, '情報', '空の構造案も画面で説明する');
+  assert.equal(initialProgressEvents.some((event) => event.type === 'reorganization_page'), false,
+    '構造案の確認が終わるまで対象クラスの移動判定を始めない');
   const result = await capabilities.buildProposal({
     work: { id: 'retry-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope,
       checkpoint: { ...(initial.checkpoint || {}), ...checkpoints.at(-1) }, pendingInteraction: initial.pendingInteraction },
@@ -529,13 +546,21 @@ test('continues through every target even when the first 200 have a high hold ra
     reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} };
   const workContext = { scopeSnapshot: snapshot(targets), scope: snapshot(targets).scope };
   const checkpoints = [];
-  const result = await capabilities.buildProposal({
+  const initial = await capabilities.buildProposal({
     work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope },
     plan, message: '再編する', workContext,
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
+  assert.equal(initial.status, 'awaiting_user', initial.message);
+  assert.equal(initial.pendingInteraction.id, 'reorganization-structure-approval');
+  const result = await capabilities.buildProposal({
+    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
+      checkpoint: { ...(initial.checkpoint || {}), ...checkpoints.at(-1) }, pendingInteraction: initial.pendingInteraction },
+    plan, message: 'この構造案で続ける', workContext,
+    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
+  });
   assert.equal(result.status, 'proposal_review', result.message);
-  assert.equal(result.pendingInteraction, undefined, '全ページの移動判定まで終えてから一度にプレビューする');
+  assert.equal(result.pendingInteraction, undefined, '構造案確認後、全ページの移動判定まで終えてから一度にプレビューする');
   assert.equal(structureCalls, 2, '空の構造案を一度だけ再試行し、参照先を分離して判定する');
 
   assert.equal(structureCalls, 2);

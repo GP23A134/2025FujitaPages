@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-reference-scope-v3';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-structure-plan-review-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-replace-duplicate-class-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-preview-waiting-proposals-v1';
@@ -504,7 +504,7 @@ function appendReorganizationStructureCard(result) {
     content.append(itemHeader);
     if (labelInput) content.append(labelInput);
     if (labelValidation) content.append(labelValidation);
-    if (!item.readOnly && item.criteria) {
+    if (item.criteria && (!item.readOnly || item.kind === '情報')) {
       const criteria = document.createElement('p');
       criteria.className = 'ai-structure-plan-criteria-text';
       criteria.textContent = item.criteria;
