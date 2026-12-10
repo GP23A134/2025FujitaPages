@@ -11,14 +11,12 @@ const { REORGANIZATION_STRUCTURE_INPUT_PROFILES, createReorganizationStructureIn
   `${source}\nreturn { REORGANIZATION_STRUCTURE_INPUT_PROFILES, createReorganizationStructureInputCandidates, selectReorganizationStructureInput };`
 )();
 
-test('shrinks structure request content while preserving complete editable count and destination allowlist', () => {
-  const destinations = Array.from({ length: 40 }, (_, index) => ({ id: `d-${index}`, label: `Destination ${index} ${'x'.repeat(100)}`, type: 'middle', parentId: 'top-1' }));
+test('shrinks structure request content while preserving selected targets and target groups', () => {
   const candidates = createReorganizationStructureInputCandidates({
     objective: '整理', latestInstruction: '再編', targetTypes: ['leaf'],
-    sourceTopClasses: ['top-1'], eligibleParents: [{ id: 'top-1', label: 'Top', type: 'top', access: 'reference_only' }],
-    summarizeTargets: ({ maxExamples, maxGroups }) => ({ editableCount: 1059, maxExamples, maxGroups, groups: Array.from({ length: maxGroups }, (_, i) => ({ examples: Array(maxExamples).fill(`target-${i}`) })) }),
-    oldMiddleClasses: Array.from({ length: 20 }, (_, index) => ({ id: `old-${index}`, label: `Old ${index} ${'x'.repeat(100)}`, parentId: 'top-1' })),
-    eligibleDestinations: destinations
+    summarizeTargets: ({ maxExamples, maxGroups }) => ({ editableCount: 1059, maxExamples, maxGroups,
+      targetGroups: Array.from({ length: maxGroups }, (_, index) => ({ key: `R${index + 1}`, targetCount: maxExamples,
+        examples: Array(maxExamples).fill(null).map((_, exampleIndex) => ({ id: `target-${index}-${exampleIndex}`, label: '対象' })) })) })
   });
   const measureBytes = (input) => new TextEncoder().encode(JSON.stringify(input)).byteLength;
   const maxBytes = measureBytes(candidates[1].input);
@@ -27,18 +25,21 @@ test('shrinks structure request content while preserving complete editable count
   assert.ok(measureBytes(candidates[0].input) > maxBytes);
   assert.ok(selected.profileIndex > 0);
   const payload = JSON.parse(selected.input.at(-1).content);
-  assert.equal(payload.summary.editableCount, 1059);
-  assert.equal(payload.referenceHierarchy, false, '参照範囲は構造案の生成対象にしない');
-  assert.deepEqual(payload.eligibleDestinations.map((item) => item.id), destinations.map((item) => item.id));
-  assert.ok(payload.eligibleDestinations.every((item) => item.label.length <= REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].destinationLabelLength));
-  assert.match(selected.input[0].content, /上位・下位関係がある場合/u);
-  assert.match(selected.input[0].content, /階層を平坦化しない/u);
+  assert.equal(payload.selectedTargets.editableCount, 1059);
+  assert.equal(payload.selectedTargets.targetGroups.length, REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].maxGroups);
+  assert.equal(Object.hasOwn(payload, 'referenceHierarchy'), false);
+  assert.equal(Object.hasOwn(payload, 'sourceTopClasses'), false);
+  assert.equal(Object.hasOwn(payload, 'eligibleParents'), false);
+  assert.equal(Object.hasOwn(payload, 'eligibleDestinations'), false);
+  assert.equal(Object.hasOwn(payload, 'oldMiddleClasses'), false);
+  assert.match(selected.input[0].content, /上下関係がある場合/u);
+  assert.match(selected.input[0].content, /入れ子/u);
+  assert.match(selected.input[0].content, /既存クラスIDを出力しない/u);
 });
 
 test('returns no structure input when even the smallest profile exceeds the request limit', () => {
   const candidates = createReorganizationStructureInputCandidates({
-    objective: 'x', latestInstruction: 'y', targetTypes: [], sourceTopClasses: [], eligibleParents: [], summarizeTargets: () => ({ editableCount: 1 }),
-    oldMiddleClasses: [], eligibleDestinations: [{ id: 'd1', label: 'D', type: 'top' }]
+    objective: 'x', latestInstruction: 'y', targetTypes: [], summarizeTargets: () => ({ editableCount: 1 })
   });
   assert.equal(selectReorganizationStructureInput(candidates, { maxBytes: 1 }), null);
 });
@@ -46,7 +47,6 @@ test('returns no structure input when even the smallest profile exceeds the requ
 test('revision input explicitly requires the complete structure and unchanged partial nodes', () => {
   const candidates = createReorganizationStructureInputCandidates({
     objective: '整理', latestInstruction: '選択した分類先を見直す', targetTypes: ['class'],
-    sourceTopClasses: [], eligibleParents: [], eligibleDestinations: [], oldMiddleClasses: [],
     summarizeTargets: () => ({ editableCount: 1 }), revisionScope: 'partial',
     selectedStructureNodes: [{ key: 'new:selected' }],
     previousStructure: [{ kind: 'new_middle', key: 'new:untouched', selectionKey: 'new:new:untouched', label: '既存案', criteria: '基準' }]
@@ -55,8 +55,8 @@ test('revision input explicitly requires the complete structure and unchanged pa
     && item.content.includes('categoriesを空配列で返してはいけません'))?.content || '';
 
   assert.match(revisionInstruction, /構造案全体を返してください/u);
-  assert.match(revisionInstruction, /previousStructureのカテゴリを維持/u);
-  assert.match(revisionInstruction, /未選択カテゴリ.*必ず出力/u);
+  assert.match(revisionInstruction, /分類基準・親子関係は維持/u);
+  assert.match(revisionInstruction, /省略しない/u);
 });
 
 test('structure revision fallback preserves a prior nonempty plan and restores omitted unselected nodes', () => {

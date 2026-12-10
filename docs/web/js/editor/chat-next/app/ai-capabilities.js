@@ -10,7 +10,8 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reorganization-performance-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-reference-destinations-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-selected-targets-only-v1';
+import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-selected-targets-only-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261210-unified-reorg-preview-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-direct-structure-approval-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
@@ -33,7 +34,7 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
     categories: { type: 'array', maxItems: 100, items: {
       type: 'object', additionalProperties: false,
       properties: {
-        k: { type: 'string', enum: ['existing_middle', 'new_middle'] },
+        k: { type: 'string', enum: ['new_middle'] },
         c: { type: ['string', 'null'] }, i: { type: ['string', 'null'], maxLength: 40 },
         n: { type: 'string', maxLength: 80 }, p: { type: ['string', 'null'] },
         q: { type: ['string', 'null'], maxLength: 40 }, r: { type: 'string', maxLength: 80 }
@@ -264,51 +265,6 @@ function proposalScopeSummary(snapshot) {
     editableClasses: classes.filter((item) => item.access === 'editable')
       .map(({ id, label, type, parentId }) => [id, String(label || ''), type, parentId || null]),
     referenceDataAvailable: classes.some((item) => item.access === 'reference_only')
-  };
-}
-
-function reorganizationStructureSummary(snapshot, { maxExamples = 500, maxGroups = 100, maxLabelLength = 160 } = {}) {
-  const classes = snapshot?.context?.classes || [];
-  const byId = new Map(classes.map((item) => [item.id, item]));
-  const groups = new Map();
-  let exampleCount = 0;
-  const targets = classes.filter((item) => item.access === 'editable')
-    .sort((left, right) => left.id.localeCompare(right.id));
-  for (const target of targets) {
-    let current = target;
-    let middle = null;
-    let top = null;
-    const visited = new Set();
-    while (current && !visited.has(current.id)) {
-      visited.add(current.id);
-      if (!middle && current.type === 'middle') middle = current;
-      if (current.type === 'top') { top = current; break; }
-      current = current.parentId ? byId.get(current.parentId) : null;
-    }
-    const key = middle?.id || top?.id || `type:${target.type}`;
-    if (!groups.has(key)) groups.set(key, {
-      oldMiddleId: middle?.id || null,
-      oldMiddleLabel: middle?.label || null,
-      topId: top?.id || null,
-      topLabel: top?.label || null,
-      targetCount: 0,
-      examples: []
-    });
-    const group = groups.get(key);
-    group.targetCount += 1;
-    if (exampleCount < maxExamples && group.examples.length < 24) {
-      group.examples.push({ id: target.id, type: target.type, label: String(target.label || '').slice(0, maxLabelLength) });
-      exampleCount += 1;
-    }
-  }
-  const summarizedGroups = [...groups.values()];
-  return {
-    referenceHierarchy: snapshot?.context?.referenceHierarchy === true,
-    editableCount: targets.length,
-    oldMiddleCount: new Set(summarizedGroups.map((group) => group.oldMiddleId).filter(Boolean)).size,
-    groups: summarizedGroups.slice(0, maxGroups),
-    omittedGroupCount: Math.max(0, summarizedGroups.length - maxGroups),
-    exampleLimit: maxExamples
   };
 }
 
@@ -1085,28 +1041,25 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ...eligibleDestinations
         ].map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, access: item.access }));
         const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
-        const sourceTopClasses = [...sourceTopIds].map((id) => ({
-          id: fullSnapshot.opaqueIdByLocalId.get(id), label: classById.get(id)?.label || ''
-        })).filter((item) => item.id);
-        const oldMiddleClasses = eligibleDestinations.map((item) => ({
-          id: item.id, label: item.label, parentId: item.parentId || null
-        }));
+        const rootParentLocalIdByGroupKey = new Map([...sourceTopIds].sort((left, right) => String(left).localeCompare(String(right)))
+          .map((id, index) => [`R${index + 1}`, id]));
+        const rootParentOpaqueIdByGroupKey = new Map([...rootParentLocalIdByGroupKey]
+          .map(([key, id]) => [key, fullSnapshot.opaqueIdByLocalId.get(id)]).filter(([, id]) => id));
+        const rootGroupKeyByTopOpaqueId = new Map([...rootParentOpaqueIdByGroupKey].map(([key, id]) => [id, key]));
+        const rootGroupKeyByTopLocalId = new Map([...rootParentLocalIdByGroupKey].map(([key, id]) => [id, key]));
         const savedTemporaryKeysById = new Map((savedStructure?.categories || [])
           .filter((item) => item.kind === 'new_middle' && item.tempId)
           .map((item) => [item.tempId, item.key
             || (String(item.tempId).startsWith('reorg-middle-') ? item.tempId.slice('reorg-middle-'.length) : item.tempId)]));
         const previousStructure = reviseStructure
-          ? (savedStructure?.categories || []).map((item) => ({
+          ? (savedStructure?.categories || []).filter((item) => item.kind === 'new_middle').map((item) => ({
             kind: item.kind,
-            classId: item.kind === 'existing_middle' ? fullSnapshot.opaqueIdByLocalId.get(item.classId) || null : null,
             key: item.kind === 'new_middle' ? savedTemporaryKeysById.get(item.tempId) || null : null,
-            selectionKey: item.kind === 'new_middle'
-              ? `new:${savedTemporaryKeysById.get(item.tempId) || item.tempId}`
-              : `existing:${fullSnapshot.opaqueIdByLocalId.get(item.classId) || item.classId}`,
+            selectionKey: `new:${savedTemporaryKeysById.get(item.tempId) || item.tempId}`,
             label: item.label,
             parentId: item.parentKey ? null
               : item.parentId && !savedTemporaryKeysById.has(item.parentId)
-                ? fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
+                ? rootGroupKeyByTopLocalId.get(item.parentId) || null : null,
             parentKey: item.parentKey || savedTemporaryKeysById.get(item.parentId) || null,
             criteria: item.criteria
           }))
@@ -1119,9 +1072,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           : 'initial';
         const candidates = createReorganizationStructureInputCandidates({
           objective: work.objective, latestInstruction: reviseStructure ? message : work.objective, targetTypes: fullSnapshot.targetTypes,
-          referenceHierarchy: false,
-          summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, limits),
-          sourceTopClasses, oldMiddleClasses, eligibleParents, eligibleDestinations, previousStructure,
+          summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, {
+            ...limits, rootGroupKeyByTopId: rootGroupKeyByTopOpaqueId
+          }),
+          previousStructure,
           revisionScope, selectedStructureNodes
         });
         const structureRequest = await requestReorganizationStructurePlan({
@@ -1133,15 +1087,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const newParentByKey = new Map();
           for (const item of rawCategories) {
             if (item?.k !== 'new_middle' || !item.i) continue;
-            const parentId = item.q ? newParentByKey.get(item.q) : fullSnapshot.localIdByOpaqueId.get(item.p);
+            const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
             if (parentId) newParentByKey.set(item.i, parentId);
           }
           return rawCategories.filter((item) => {
             if (!item || !['new_middle', 'existing_middle'].includes(item.k)
               || !String(item.n || '').trim() || !String(item.r || '').trim()) return true;
             if (item?.k === 'new_middle') {
-              const parentId = item.q ? newParentByKey.get(item.q) : fullSnapshot.localIdByOpaqueId.get(item.p);
-              if (!parentId || (!item.q && !eligibleParentIds.has(item.p))) return true;
+              const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
+              if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) return true;
               const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase();
               return eligibleDestinations.some((destination) =>
                 String(destination.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel
@@ -1219,6 +1173,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (reviseStructure) {
           structureCategories = applyDirectStructureLabelOverrides(structureCategories, selectedStructureNodes, previousStructure);
         }
+        structureCategories = structureCategories.map((item) => item?.k === 'new_middle' && !item.q
+          && rootParentOpaqueIdByGroupKey.has(item.p)
+          ? { ...item, p: rootParentOpaqueIdByGroupKey.get(item.p) }
+          : item);
         const categoryIds = new Set();
         const categorySignatures = new Set();
         const temporaryClassIds = new Map();

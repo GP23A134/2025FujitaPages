@@ -36,6 +36,7 @@ const { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZA
 const { createReorganizationStructureInputCandidates, selectReorganizationStructureInput } = load('proposals/reorganization-structure-input.js', [
   'createReorganizationStructureInputCandidates', 'selectReorganizationStructureInput'
 ]);
+const { reorganizationStructureSummary } = load('proposals/reorganization-structure-summary.js', ['reorganizationStructureSummary']);
 const { completeFixedReorganizationProposals } = load('proposals/fixed-reorganization-proposals.js', [
   'completeFixedReorganizationProposals'
 ]);
@@ -167,7 +168,7 @@ test('large move selections run in bounded units, retain all target reviews, and
     buildPagedReorganizationCheckpoint,
     requestReorganizationStructurePlan,
     createReorganizationPageRunner,
-    createReorganizationStructureInputCandidates, selectReorganizationStructureInput, ...noReasonGeneration,
+    createReorganizationStructureInputCandidates, reorganizationStructureSummary, selectReorganizationStructureInput, ...noReasonGeneration,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createScopedClassTools: () => ({ definitions: [], execute: async () => ({}) }), runScopedAgentLoop
   });
@@ -255,7 +256,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     buildPagedReorganizationCheckpoint,
     requestReorganizationStructurePlan,
     createReorganizationPageRunner,
-    createReorganizationStructureInputCandidates, selectReorganizationStructureInput, ...noReasonGeneration,
+    createReorganizationStructureInputCandidates, reorganizationStructureSummary, selectReorganizationStructureInput, ...noReasonGeneration,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
@@ -276,9 +277,12 @@ test('design reorganization keeps valid moves and holds missing decisions after 
         && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
       assert.equal(request.latestInstruction, '中間クラスの部分から作り直し',
         '構造案の初回生成では確認応答でなく元の依頼を渡す');
-      assert.equal(request.referenceHierarchy, false, '参照範囲は構造案入力から除外する');
-      assert.equal(request.eligibleDestinations.some((item) => item.label === '既存の受け皿'), false,
-        '参照先は構造案の候補ではない');
+      assert.equal(Object.hasOwn(request, 'referenceHierarchy'), false);
+      assert.equal(Object.hasOwn(request, 'eligibleDestinations'), false);
+      assert.equal(Object.hasOwn(request, 'eligibleParents'), false);
+      assert.equal(Object.hasOwn(request, 'oldMiddleClasses'), false);
+      assert.equal(JSON.stringify(request).includes('既存の受け皿'), false,
+        '構造生成AIには選択対象以外のクラスを渡さない');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
         message: '参照先は移動候補として扱います。', rationale: '構造案に参照先を含めないため', categories: []
       }) }] }] };
@@ -390,7 +394,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     buildPagedReorganizationCheckpoint,
     requestReorganizationStructurePlan,
     createReorganizationPageRunner,
-    createReorganizationStructureInputCandidates, selectReorganizationStructureInput, ...noReasonGeneration,
+    createReorganizationStructureInputCandidates, reorganizationStructureSummary, selectReorganizationStructureInput, ...noReasonGeneration,
     splitTargetIds, TARGET_BATCH_SIZE, generateProposalWithSingleRepair,
     createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage, createReorganizationFeedback,
     getReorganizationSignature, MAX_REORGANIZATION_REVISIONS, stageDesignProposals,
@@ -400,10 +404,11 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     structureCalls += 1;
     const request = JSON.parse([...input].reverse().find((item) => item.role === 'user'
       && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
-    assert.equal(request.referenceHierarchy, false);
-    assert.equal(request.eligibleDestinations.some((item) => item.label === '受け皿'), false);
-    assert.equal(request.eligibleDestinations.some((item) => item.label === '同じ上位の参照候補'), false,
-      '対象と同じ上位クラス配下でも、対象の祖先でない参照クラスは構造案に含めない');
+    assert.equal(Object.hasOwn(request, 'referenceHierarchy'), false);
+    assert.equal(Object.hasOwn(request, 'eligibleDestinations'), false);
+    assert.equal(Object.hasOwn(request, 'eligibleParents'), false);
+    assert.equal(JSON.stringify(request).includes('受け皿'), false);
+    assert.equal(JSON.stringify(request).includes('同じ上位の参照候補'), false);
     return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '参照先を移動候補として使います。', rationale: '参照先は構造案から分離します。', categories: []
     }) }] }] };
@@ -514,7 +519,7 @@ test('continues through every target even when the first 200 have a high hold ra
     DISCUSSION_SYSTEM_PROMPT: 'discussion', PROPOSAL_SYSTEM_PROMPT: 'proposal', PROPOSAL_RESPONSE_SCHEMA: {},
     validateProposalResponse, createProposalValidationFailure, connectAlternativeGroups, groupValidatedMovesByParent,
     mapBatchesConcurrent, expandCompactProposalOperations, completeFixedReorganizationProposals,
-    createCombinedReorganizationPreviews, createReorganizationStructureInputCandidates, selectReorganizationStructureInput,
+    createCombinedReorganizationPreviews, createReorganizationStructureInputCandidates, reorganizationStructureSummary, selectReorganizationStructureInput,
     ...reorganizationProposalStaging,
     buildPagedReorganizationCheckpoint,
     requestReorganizationStructurePlan,
@@ -529,9 +534,11 @@ test('continues through every target even when the first 200 have a high hold ra
       structureCalls += 1;
       const request = JSON.parse([...input].reverse().find((item) => item.role === 'user'
         && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
-      assert.equal(request.referenceHierarchy, false);
-      assert.equal(request.eligibleDestinations.some((item) => item.id === opaqueIdByLocalId.get('middle-2')), false,
-        '参照先は構造案に含めず、移動判定でだけ扱う');
+      assert.equal(Object.hasOwn(request, 'referenceHierarchy'), false);
+      assert.equal(Object.hasOwn(request, 'eligibleDestinations'), false);
+      assert.equal(Object.hasOwn(request, 'eligibleParents'), false);
+      assert.equal(JSON.stringify(request).includes('middle-2'), false,
+        '構造生成AIに非選択クラスを渡さない');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
         message: '構造案に参照先を含めません。', rationale: '参照先は移動先候補です。', categories: []
       }) }] }] };
