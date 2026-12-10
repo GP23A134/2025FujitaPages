@@ -181,6 +181,27 @@ test('applies an explicitly selected existing middle class parent move with the 
   assert.equal(candidate.relations.find((relation) => relation.child === 'middle-existing')?.parent, 'top-1');
 });
 
+test('reports the target and fixed structure destination when a page move conflicts with the structure plan', () => {
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '構造案の親' }, { id: 'top-2', type: 'top', label: 'ページ判定の親' },
+    { id: 'class-a', type: 'class', label: '対象クラス' }
+  ], []);
+  assert.throws(() => createCombinedReorganizationPreviews([
+    item('conflicting-move', [move('class-a', 'top-2')], ['class-a'])
+  ], [], editor, 'work-conflicting-move', {
+    additions: [],
+    moves: [move('class-a', 'top-1')],
+    categories: []
+  }), (error) => {
+    assert.match(error.message, /同じクラスに複数の移動先/u);
+    assert.equal(error.diagnosticContext?.failureKind, 'conflicting_move_destinations');
+    assert.equal(error.diagnosticContext?.classId, 'class-a');
+    assert.equal(error.diagnosticContext?.fixedStructureDestinationId, 'top-1');
+    assert.deepEqual(error.repairContext?.editableIds, ['class-a']);
+    return true;
+  });
+});
+
 test('resolves fixed structure-plan temporary parent IDs to the same canonical IDs used by paged proposals', () => {
   const editor = createEditor();
   const canonical = (label, parentId) => {

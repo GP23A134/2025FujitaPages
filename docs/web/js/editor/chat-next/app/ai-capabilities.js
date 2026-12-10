@@ -17,9 +17,9 @@ import { requestReorganizationStructurePlan } from '../proposals/request-reorgan
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261209-direct-structure-approval-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261210-unified-reorg-preview-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261210-move-destination-conflict-repair-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261210-unified-reorg-preview-v1';
-import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-reference-destinations-v1';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-task-manager-diagnostics-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
 
@@ -527,7 +527,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               lastTimedRequestMetrics[key] = requestMetrics[key];
             }
             if (Number.isInteger(pageNumber)) recordReorganizationPerformanceValues({
-              phase: 'ai_request', pageNumber, requestNumber: requestIndex,
+              phase: 'ai_request', pageNumber, requestNumber: requestIndex, evaluationPass,
+              taskLabel: workContext.reorganizationTaskLabel || 'ページ判定',
               elapsedMs, heapBeforeBytes, heapAfterBytes, heapDeltaBytes,
               apiCalls: deltas.apiCalls, retries: deltas.retries, requestBytes: deltas.requestBytes,
               inputTokens: deltas.inputTokens, outputTokens: deltas.outputTokens, totalTokens: deltas.totalTokens
@@ -595,6 +596,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             recordReorganizationPerformanceValues({
               phase: 'ai_response',
               evaluationPass,
+              taskLabel: workContext.reorganizationTaskLabel || 'ページ判定',
               targetCount: validationSnapshot.editableIds.length,
               proposalCount: rawProposals.length,
               moveOperationCount: rawProposals.reduce((count, proposal) => count
@@ -1573,7 +1575,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const holdReviewFeedback = 'これは全ページの初回判定後に集約した明示的な保留対象だけの再検討です。確定済みの構造案と分類先を変更せず、この入力に含まれる対象だけを再判定してください。分類先を根拠をもって特定できる場合だけ移動案を返し、決められない場合は保留を維持してください。';
       for (let offset = 0; offset < holdReviewPages.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
         const batch = holdReviewPages.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
-        const outcomes = await Promise.all(batch.map((page) => runPage(page, holdReviewFeedback)));
+        const outcomes = await Promise.all(batch.map((page) => runPage(page, holdReviewFeedback, '保留再判定')));
         for (let index = 0; index < outcomes.length; index += 1) {
           const outcome = outcomes[index];
           if (outcome.terminal) return outcome.terminal;
@@ -1631,7 +1633,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const retryPages = [...pages];
         for (let offset = 0; offset < retryPages.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
           const batch = retryPages.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
-          const outcomes = await Promise.all(batch.map((page) => runPage(page, unpairedStructureFeedback)));
+          const outcomes = await Promise.all(batch.map((page) => runPage(page, unpairedStructureFeedback, '新設移動再判定')));
           for (let index = 0; index < outcomes.length; index += 1) {
             const outcome = outcomes[index];
             const page = batch[index];
@@ -1704,7 +1706,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             page,
             feedback: createReorganizationFeedback(pageResultMap.get(page.id), classes, revisionCount + 1)
           })).filter((item) => item.feedback);
-          const outcomes = await Promise.all(evaluations.map(({ page, feedback }) => runPage(page, feedback)));
+          const outcomes = await Promise.all(evaluations.map(({ page, feedback }) => runPage(page, feedback, '構造見直し')));
           let terminal = null;
           for (let index = 0; index < outcomes.length; index += 1) {
             const { page } = evaluations[index];
@@ -1788,15 +1790,24 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const targetIds = new Set(repairContext?.editableIds || []);
         const affectedPages = pages.filter((page) => pageResultMap.has(page.id)
           && page.targetIds.some((id) => targetIds.has(id)));
-        if (assemblyError?.diagnosticContext?.failureKind !== 'add_parent_not_allowed'
+        const failureKind = assemblyError?.diagnosticContext?.failureKind;
+        if (!['add_parent_not_allowed', 'conflicting_move_destinations'].includes(failureKind)
           || !affectedPages.length || affectedPages.length > 2) {
           return pauseWithSavedPages('既存の判定を失わず、保存済みチェックポイントから再開できます。');
         }
 
         await onProgress?.({ type: 'proposal_repair', plan });
-        const repairFeedback = '最終提案の検証で、新設中間クラスの親操作と移動案の許可範囲に不整合が見つかりました。確認済みの構造案、対象範囲、許可された既存候補は変更せず、このページの対象判定と操作だけを整合させてください。移動・現状維持・保留を対象ごとに返し、対象を省略しないでください。';
+        const conflict = assemblyError?.diagnosticContext || {};
+        const conflictingTarget = editorContext.editor.getState().classes.find((item) => item.id === conflict.classId);
+        const destinationLabel = (id) => editorContext.editor.getState().classes.find((item) => item.id === id)?.label
+          || fixedStructurePlan.additions.find((item) => item.temporaryId === id)?.label || id || '未特定';
+        const repairFeedback = failureKind === 'conflicting_move_destinations'
+          ? conflict.fixedStructureDestinationId
+            ? `最終提案の組み立てで、対象「${conflictingTarget?.label || conflict.classId}」に複数の移動先が指定されていました。確認済みの構造案では、この対象の移動先は「${destinationLabel(conflict.fixedStructureDestinationId)}」です。このページでも必ず同じ移動先への移動操作を返し、別の移動先への操作は返さないでください。他の対象の判定は保ち、対象を省略しないでください。`
+            : `最終提案の組み立てで、対象「${conflictingTarget?.label || conflict.classId}」に複数の移動先が指定されていました。この対象の移動先を一つに決め、対象を一度だけ判定してください。構造案、対象範囲、許可された移動先候補は変更せず、このページの対象判定と操作を整合させてください。他の対象の判定は保ち、対象を省略しないでください。`
+          : '最終提案の検証で、新設中間クラスの親操作と移動案の許可範囲に不整合が見つかりました。確認済みの構造案、対象範囲、許可された既存候補は変更せず、このページの対象判定と操作だけを整合させてください。移動・現状維持・保留を対象ごとに返し、対象を省略しないでください。';
         for (const page of affectedPages) {
-          const outcome = await runPage(page, repairFeedback);
+          const outcome = await runPage(page, repairFeedback, '統合エラー修復');
           if (outcome.terminal) return outcome.terminal;
           if (outcome.failed || !outcome.result) {
             console.error('[AIチャット 再編ページの修復失敗]', outcome.error);

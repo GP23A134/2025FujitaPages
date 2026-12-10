@@ -195,6 +195,9 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const additionsById = new Map();
   const approvedAdditionIds = new Set();
   const movesByClassId = new Map();
+  const structureMoveByClassId = new Map((structurePlan?.moves || [])
+    .filter((operation) => operation?.classId && operation?.destinationId)
+    .map((operation) => [operation.classId, operation.destinationId]));
   const sourceByOperationKey = new Map();
   const sourceByMoveClassId = new Map();
 
@@ -228,7 +231,18 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       } else if (operation.type === 'moveClass') {
         if (!operation.classId || !operation.destinationId) throw assemblyError('移動元または移動先が不足しているため統合できません。');
         const previous = movesByClassId.get(operation.classId);
-        if (previous && previous.destinationId !== operation.destinationId) throw assemblyError('同じクラスに複数の移動先が指定されているため統合できません。');
+        if (previous && previous.destinationId !== operation.destinationId) {
+          const error = assemblyError('同じクラスに複数の移動先が指定されているため統合できません。');
+          error.diagnosticContext = {
+            failureKind: 'conflicting_move_destinations',
+            classId: operation.classId,
+            existingDestinationId: previous.destinationId,
+            proposedDestinationId: operation.destinationId,
+            fixedStructureDestinationId: structureMoveByClassId.get(operation.classId) || null
+          };
+          error.repairContext = { editableIds: [operation.classId] };
+          throw error;
+        }
         if (!previous) {
           movesByClassId.set(operation.classId, operation);
           sourceByMoveClassId.set(operation.classId, item);

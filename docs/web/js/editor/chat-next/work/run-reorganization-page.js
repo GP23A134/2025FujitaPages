@@ -22,7 +22,7 @@ export function createReorganizationPageRunner({
   pageResultMap,
   persistPageState
 }) {
-  const runPage = async (page, feedback = null) => {
+  const runPage = async (page, feedback = null, taskLabel = feedback ? '再判定' : '初回判定') => {
     if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
     if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
@@ -53,6 +53,7 @@ export function createReorganizationPageRunner({
           reorganizationStructurePlan: structurePlan,
           reorganizationMoveDestinations,
           reorganizationPageNumber: pageNumber,
+          reorganizationTaskLabel: taskLabel,
           ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
           scopeSnapshot: pageSnapshot,
           expandedScopeSnapshot: referenceHierarchy ? pageSnapshot : null
@@ -76,6 +77,7 @@ export function createReorganizationPageRunner({
         }
         const operations = (result.proposals || []).flatMap((item) => item.operations || item.proposal?.operations || []);
         reportReorganizationMeasurement('page_processing', pageMeasurement, {
+          taskLabel,
           pageNumber,
           targetCount: page.targetIds.length,
           apiCalls: Number(result.metrics?.apiCalls) || 0,
@@ -100,6 +102,7 @@ export function createReorganizationPageRunner({
       if (pageMeasurement) {
         const aiRequestElapsedMs = Number(error?.proposalMetrics?.requestElapsedMs) || 0;
         reportReorganizationMeasurement('page_processing_failed', pageMeasurement, {
+          taskLabel,
           pageNumber,
           targetCount: page.targetIds.length,
           apiCalls: Number(error?.proposalMetrics?.apiCalls) || 0,
@@ -120,7 +123,7 @@ export function createReorganizationPageRunner({
         pageResultMap.delete(page.id);
         await persistPageState('reorganization_pages_resized');
         for (const child of children) {
-          const outcome = await runPage(child, feedback);
+          const outcome = await runPage(child, feedback, taskLabel);
           if (outcome.terminal) return outcome;
           if (outcome.failed) return outcome;
           if (outcome.result) {

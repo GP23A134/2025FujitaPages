@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-label-collision-repair-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-task-manager-diagnostics-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-replace-duplicate-class-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-preview-waiting-proposals-v1';
@@ -17,7 +17,7 @@ import { formatProposalResponse } from './ui/proposal-review/proposal-response-t
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-fingerprint-v1';
 import { reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 if (new URLSearchParams(globalThis.location?.search || '').get('dev') === '3') {
-  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261209-all-ai-request-diagnostics-v1');
+  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261210-task-manager-diagnostics-v1');
   installReorganizationPerformanceDiagnostics();
 }
 const $ = (selector) => document.querySelector(selector);
