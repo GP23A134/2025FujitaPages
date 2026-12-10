@@ -988,32 +988,28 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const classById = new Map(classes.map((item) => [item.id, item]));
       const parentByChild = new Map((editorContext.editor.getState().relations || []).map(({ child, parent }) => [child, parent]));
       const sourceTopIds = new Set();
+      const sourceHierarchyIds = new Set();
       for (const targetId of orderedTargetIds) {
         let currentId = targetId;
         const visited = new Set();
         while (currentId && !visited.has(currentId)) {
           visited.add(currentId);
+          sourceHierarchyIds.add(currentId);
           if (classById.get(currentId)?.type === 'top') sourceTopIds.add(currentId);
           currentId = parentByChild.get(currentId);
         }
       }
-      const topAncestorForId = (classId) => {
-        let currentId = classId;
-        const visited = new Set();
-        while (currentId && !visited.has(currentId)) {
-          visited.add(currentId);
-          if (classById.get(currentId)?.type === 'top') return currentId;
-          currentId = parentByChild.get(currentId);
-        }
-        return null;
-      };
+      const externalReferenceIds = new Set((fullSnapshot.context?.classes || [])
+        .filter((item) => item.access === 'reference_only')
+        .map((item) => fullSnapshot.localIdByOpaqueId.get(item.id))
+        .filter((id) => id && !sourceHierarchyIds.has(id)));
       const referenceDestinationTypes = new Set();
       if ((fullSnapshot.targetTypes || []).includes('class')) referenceDestinationTypes.add('middle');
       if ((fullSnapshot.targetTypes || []).includes('middle')) referenceDestinationTypes.add('top');
       const reorganizationMoveDestinations = fullSnapshot.context?.referenceHierarchy === true
         ? (fullSnapshot.context?.classes || []).filter((item) => item.access === 'reference_only'
           && referenceDestinationTypes.has(item.type)
-          && !sourceTopIds.has(topAncestorForId(fullSnapshot.localIdByOpaqueId.get(item.id))))
+          && !sourceHierarchyIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
           .map((item) => ({
             classId: fullSnapshot.localIdByOpaqueId.get(item.id), label: String(item.label || '').slice(0, 160),
             type: item.type,
@@ -1028,8 +1024,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         && sameIdSets(savedStructure?.targetTypes?.length ? savedStructure.targetTypes : work.targetTypes, fullSnapshot?.targetTypes || [])
         && Array.isArray(savedStructure.categories)
         && (savedStructure.categories.length > 0 || reorganizationMoveDestinations.length > 0)
-        && !savedStructure.categories.some((category) => category.kind === 'existing_middle'
-          && reorganizationMoveDestinations.some((destination) => destination.classId === category.classId))
+        && !savedStructure.categories.some((category) => externalReferenceIds.has(category.classId)
+          || externalReferenceIds.has(category.parentId))
+        && !(savedStructure.additions || []).some((addition) => externalReferenceIds.has(addition.parentId))
+        && !(savedStructure.moves || []).some((move) => externalReferenceIds.has(move.destinationId))
         && Array.isArray(savedStructure.additions)
         && Array.isArray(savedStructure.excludedOldMiddleIds);
       if (directLabelApproval && !canReuseStructure) {
@@ -1075,12 +1073,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const scopeClasses = fullSnapshot.context?.classes || [];
         const structureClasses = scopeClasses.filter((item) => {
           const localId = fullSnapshot.localIdByOpaqueId.get(item.id);
-          return localId && sourceTopIds.has(topAncestorForId(localId));
+          return localId && sourceHierarchyIds.has(localId);
         });
         const eligibleDestinations = structureClasses.filter((item) => {
           if (item.type !== 'middle' || !item.parentId) return false;
-          const localId = fullSnapshot.localIdByOpaqueId.get(item.id);
-          return sourceTopIds.has(topAncestorForId(localId));
+          return true;
         }).map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, parentId: item.parentId }));
         const eligibleParents = [
           ...structureClasses.filter((item) => item.type === 'top'),

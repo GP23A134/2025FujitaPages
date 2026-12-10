@@ -93,7 +93,7 @@ test('reorganization assembly failures surface and persist the underlying valida
     '参照先も移動先の許可リストとして明示する');
   assert.doesNotMatch(source, /移動先はcategoriesにある分類先だけです/u,
     'categoriesだけを移動先にする古い制約を残さない');
-  assert.match(source, /!savedStructure\.categories\.some\(\(category\) => category\.kind === 'existing_middle'[\s\S]*?reorganizationMoveDestinations\.some/u,
+  assert.match(source, /!savedStructure\.categories\.some\(\(category\) => externalReferenceIds\.has\(category\.classId\)[\s\S]*?savedStructure\.moves \|\| \[\]/u,
     '外部参照先を含む保存済み構造案は再利用しない');
 });
 
@@ -316,6 +316,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const classes = [
     { id: 'top-source', type: 'top', label: '元の分類' },
     { id: 'middle-old', type: 'middle', label: '旧分類', parentId: 'top-source' },
+    { id: 'middle-sibling', type: 'middle', label: '同じ上位の参照候補', parentId: 'top-source' },
     { id: 'top-destination', type: 'top', label: '受け皿分類' },
     { id: 'unclassified', type: 'top', label: '未分類' },
     { id: 'middle-destination', type: 'middle', label: '受け皿', parentId: 'top-destination' },
@@ -324,6 +325,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   ];
   const relations = [
     { child: 'middle-old', parent: 'top-source' },
+    { child: 'middle-sibling', parent: 'top-source' },
     { child: 'middle-destination', parent: 'top-destination' },
     { child: 'class-a', parent: 'middle-old' },
     { child: 'class-b', parent: 'middle-old' }
@@ -331,7 +333,7 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   const fingerprint = JSON.stringify({ classes, relations });
   const editor = { getState: () => ({ classes, relations }), applyOperations: (operations) => ({ classes, relations, operations }) };
   const snapshot = (ids, referenceHierarchy = true) => {
-    const localIds = [...new Set([...ids, 'middle-old', 'middle-destination', 'top-source', 'top-destination', 'unclassified'])];
+    const localIds = [...new Set([...ids, 'middle-old', 'middle-sibling', 'middle-destination', 'top-source', 'top-destination', 'unclassified'])];
     const opaqueIdByLocalId = new Map(localIds.map((id, index) => [id, `C${index + 1}`]));
     const parentByChild = new Map(relations.map(({ child, parent }) => [child, parent]));
     return {
@@ -390,6 +392,8 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
       && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
     assert.equal(request.referenceHierarchy, false);
     assert.equal(request.eligibleDestinations.some((item) => item.label === '受け皿'), false);
+    assert.equal(request.eligibleDestinations.some((item) => item.label === '同じ上位の参照候補'), false,
+      '対象と同じ上位クラス配下でも、対象の祖先でない参照クラスは構造案に含めない');
     return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '参照先を移動候補として使います。', rationale: '参照先は構造案から分離します。', categories: []
     }) }] }] };
@@ -422,6 +426,8 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   assert.equal(pageRequests[0].targets[0].currentParent.type, 'middle');
   assert.ok(pageRequests[0].referenceDestinations.some((item) => item.label === '受け皿'),
     '参照範囲の既存クラスは移動先候補としてページ判定に渡す');
+  assert.ok(pageRequests[0].referenceDestinations.some((item) => item.label === '同じ上位の参照候補'),
+    '対象の祖先でない参照クラスは同じ上位クラス配下でも移動先候補として渡す');
   assert.equal(pageRequests[0].categories.some((item) => item.destinationId === pageRequests[0].targets[0].currentParent.id), false,
     '現在の親クラスは構造案で許可された移動先でない限り移動先候補にしない');
   assert.equal(pageRequests[0].reorganizationPlanStatus, 'ready');
