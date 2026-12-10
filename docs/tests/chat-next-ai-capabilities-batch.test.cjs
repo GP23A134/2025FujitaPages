@@ -4,6 +4,11 @@ const path = require('node:path');
 const test = require('node:test');
 
 const root = path.join(__dirname, '../web/js/editor/chat-next');
+const clusteringSource = fs.readFileSync(path.join(root, 'proposals/move-target-clustering.js'), 'utf8')
+  .replace(/^export function /gm, 'function ');
+const { clusterEquivalentMoveTargets, expandClusteredMoveResponse } = new Function(
+  `${clusteringSource}\nreturn { clusterEquivalentMoveTargets, expandClusteredMoveResponse };`
+)();
 function load(relativePath, names, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
@@ -11,6 +16,8 @@ function load(relativePath, names, dependencies = {}) {
     .replace(/export function /g, 'function ')
     .replace(/export const /g, 'const ');
   const diagnosticDependencies = {
+    clusterEquivalentMoveTargets,
+    expandClusteredMoveResponse,
     isReorganizationDiagnosticsEnabled: () => false,
     recordReorganizationPerformanceValues: () => {},
     reportReorganizationMeasurement: () => {},
@@ -288,7 +295,8 @@ test('design reorganization keeps valid moves and holds missing decisions after 
       }) }] }] };
     }
   };
-  const capabilities = makeCapabilities({ client, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }), editorContext });
+  const capabilities = makeCapabilities({ client, getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }),
+    editorContext, getCurrentDataHash: async () => 'preview-data-hash' });
   const targets = ['class-a', 'class-b'];
   const checkpoints = [];
   const initial = await capabilities.buildProposal({
@@ -314,6 +322,8 @@ test('design reorganization keeps valid moves and holds missing decisions after 
 
   assert.equal(aiCalls, 5, 'ページ判定と構造案生成に加え、確定結果の全体説明を1回生成する');
   assert.equal(result.status, 'proposal_review');
+  assert.ok(result.proposals.every((item) => item.baseDataHash === 'preview-data-hash'),
+    'reorganization previews use the same data hash as the preview validator');
   assert.equal(structurePlanCalls, 3);
   assert.ok(structureInputSizes[1] < structureInputSizes[0]);
   assert.ok(result.checkpoint.pagedReorganization.structurePlan.categories.length === 0,

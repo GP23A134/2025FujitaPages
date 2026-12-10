@@ -55,6 +55,7 @@ test('browser session storage survives repository recreation and retains convers
   await firstWorks.create({
     conversationId: 'conversation-1',
     status: 'proposal_review',
+    structureContextMode: 'use_existing_structure',
     targetTypes: ['class', 'invalid', 'class'],
     requestedOperations: ['move_target_class'],
     effectiveOperations: ['move_target_class'],
@@ -82,6 +83,7 @@ test('browser session storage survives repository recreation and retains convers
     ['user', '整理案を作ってください'], ['assistant', '変更案を作成しました']
   ]);
   assert.equal(work.status, 'proposal_review');
+  assert.equal(work.structureContextMode, 'use_existing_structure');
   assert.deepEqual(work.targetTypes, ['class']);
   assert.equal(work.checkpoint.proposals[0].proposal.id, 'proposal-1');
   assert.equal(work.checkpoint.proposals[0].proposal.summary, '概要');

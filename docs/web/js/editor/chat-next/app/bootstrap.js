@@ -1,4 +1,4 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261209-reorg-mutation-review-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261210-structure-context-choice-v1';
 import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261209-work-introduction-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 

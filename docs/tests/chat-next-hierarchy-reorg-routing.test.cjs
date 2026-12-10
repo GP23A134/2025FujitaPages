@@ -394,7 +394,7 @@ test('reorganization planning enables middle class additions when classification
   assert.match(plannerPrompt, /新しい分類を一つ追加するだけならexistingの追加操作/u);
 });
 
-test('routes a rebuild to the work engine and keeps its design plan', async () => {
+test('asks whether to use the current structure before starting a rebuild', async () => {
   const plan = {
     turnDisposition: 'start_work', status: 'ready', taskType: 'change',
     structureMode: 'existing', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'],
@@ -405,7 +405,6 @@ test('routes a rebuild to the work engine and keeps its design plan', async () =
     executionBrief: { objective: '選択範囲の分類を再編する', successCriteria: [], expectedResult: '変更案' }
   };
   let received;
-  let awaitUserCalls = 0;
   const handle = createHandleTurn({
     planTurn: async () => plan,
     getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
@@ -413,25 +412,25 @@ test('routes a rebuild to the work engine and keeps its design plan', async () =
     createWorkContext: async () => ({ scope: { editableIds: ['class-1'] }, scopeSnapshot: { editableIds: ['class-1'] } }),
     workCoordinator: {
       startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
-      awaitUser: async () => { awaitUserCalls += 1; throw new Error('reorganization must not request preflight confirmation'); }
+      awaitUser: async (input) => { received = input; return { id: 'work-1' }; }
     }
   });
 
   const result = await handle({ conversationId: 'conversation-1', message: '選択範囲を再編して', uiSnapshot: null });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
   assert.equal(received.plan.structureMode, 'design');
-  assert.deepEqual(received.plan.requestedOperations, ['move_target_class', 'add_middle_class']);
-  assert.deepEqual(received.plan.effectiveOperations, ['move_target_class', 'add_middle_class']);
-  assert.equal(awaitUserCalls, 0);
+  assert.deepEqual(received.requestedOperations, ['move_target_class', 'add_middle_class']);
+  assert.deepEqual(received.effectiveOperations, ['move_target_class', 'add_middle_class']);
+  assert.equal(received.pendingInteraction.id, 'reorganization-structure-context-choice');
+  assert.deepEqual(received.pendingInteraction.options, ['選択対象から新しい構造を作る', '現在の構成を参考にして整理する']);
 });
 
-test('keeps reorganization target counts uncapped at the routing layer', async () => {
+test('keeps reorganization target counts uncapped while asking for the structure context choice', async () => {
   const plan = {
     ...mutationPlan(['move_target_class']), structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
     changeOperations: ['move_target_class'], status: 'ready'
   };
   let received;
-  let awaitUserCalls = 0;
   const handle = createHandleTurn({
     planTurn: async () => plan,
     getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
@@ -439,16 +438,15 @@ test('keeps reorganization target counts uncapped at the routing layer', async (
     createWorkContext: async () => ({ scope: { editableIds: Array.from({ length: 101 }, (_, i) => `c-${i}`) } }),
     workCoordinator: {
       startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
-      awaitUser: async () => { awaitUserCalls += 1; throw new Error('reorganization must not request preflight confirmation'); }
+      awaitUser: async (input) => { received = input; return { id: 'work-1' }; }
     }
   });
   const result = await handle({ conversationId: 'conversation-1', message: '再編して' });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
   assert.equal(received.workContext.scope.editableIds.length, 101);
-  assert.equal(awaitUserCalls, 0);
 });
 
-test('reorganization infers editable subclass targets from the selected parent branch', async () => {
+test('reorganization infers editable subclass targets before asking how to use the current structure', async () => {
   const plan = {
     ...mutationPlan(['move_middle_class', 'move_target_class']),
     structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['middle', 'class']
@@ -481,7 +479,7 @@ test('reorganization infers editable subclass targets from the selected parent b
     createWorkContext: async ({ uiSnapshot }) => ({ scope: uiSnapshot.scopeSnapshot, scopeSnapshot: uiSnapshot.scopeSnapshot }),
     workCoordinator: {
       startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
-      awaitUser: async () => { throw new Error('no confirmation is needed for a resolvable parent branch'); }
+      awaitUser: async (input) => { received = input; return { id: 'work-1' }; }
     }
   });
 
@@ -490,14 +488,14 @@ test('reorganization infers editable subclass targets from the selected parent b
     toolSelectedPlan: { ...plan, changeOperations: plan.changeOperations },
     uiSnapshot: { selectedIds: ['top-1'], scopeSnapshot: rootScope, scopeContext: rootScope.context }
   });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
   assert.deepEqual(received.workContext.scope.editableIds, ['target-1']);
   assert.equal(received.plan.structureMode, 'design');
   assert.deepEqual(received.plan.targetTypes, ['class']);
-  assert.deepEqual(received.plan.requestedOperations, ['move_target_class']);
+  assert.deepEqual(received.requestedOperations, ['move_target_class']);
 });
 
-test('subclass rebuild uses descendant leaf classes as move targets and keeps selected middle classes as context', async () => {
+test('subclass rebuild keeps descendant leaf classes in scope while asking how to use the current structure', async () => {
   const plan = {
     ...mutationPlan(['move_middle_class', 'add_middle_class']),
     structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['middle']
@@ -530,7 +528,7 @@ test('subclass rebuild uses descendant leaf classes as move targets and keeps se
     createWorkContext: async ({ uiSnapshot }) => ({ scope: uiSnapshot.scopeSnapshot, scopeSnapshot: uiSnapshot.scopeSnapshot }),
     workCoordinator: {
       startWork: async (input) => { received = input; return { status: 'proposal_review' }; },
-      awaitUser: async () => { throw new Error('the expanded leaf-class scope is actionable'); }
+      awaitUser: async (input) => { received = input; return { id: 'work-1' }; }
     }
   });
 
@@ -538,7 +536,7 @@ test('subclass rebuild uses descendant leaf classes as move targets and keeps se
     conversationId: 'conversation-reorg-targets', message: '選択した中間クラスの配下を再編して',
     uiSnapshot: { selectedIds: ['middle-1'], scopeSnapshot: rootScope, scopeContext: rootScope.context }
   });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
   assert.deepEqual(received.workContext.scope.editableIds, ['leaf-1', 'leaf-2']);
   assert.deepEqual(received.plan.targetTypes, ['class']);
   assert.deepEqual(received.plan.requestedOperations, ['move_target_class', 'add_middle_class']);
@@ -709,18 +707,24 @@ test('asks before a rename inferred from a general cleanup request', async () =>
   assert.equal(started, false);
 });
 
-test('lets a reorganization plan include its required rename and deletion without a separate permission question', async () => {
+test('asks for the structure context without a separate rename or deletion permission question', async () => {
   let receivedPlan;
   const plan = {
     ...mutationPlan(['move_target_class', 'rename_target_class', 'delete_middle_class']),
     structureMode: 'design', reorganizationStyle: 'rebuild_subclasses'
   };
-  const handle = createMutationHandle(plan, async ({ plan: executablePlan }) => {
-    receivedPlan = executablePlan;
-    return { status: 'proposal_review' };
+  const handle = createHandleTurn({
+    planTurn: async () => plan,
+    getConversationState: async () => ({ id: 'conversation-1', activeWorkId: null, activeWork: null, pendingInteraction: null }),
+    authorizeRequestedOperations: async ({ requestedOperations }) => requestedOperations,
+    createWorkContext: async () => ({ scope: { editableIds: ['class-1'] } }),
+    workCoordinator: { awaitUser: async ({ plan: savedPlan, pendingInteraction }) => {
+      receivedPlan = savedPlan;
+      return { id: 'work-1', pendingInteraction };
+    } }
   });
   const result = await handle({ conversationId: 'conversation-1', message: '選択範囲の分類軸を再編してください' });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
   assert.deepEqual(receivedPlan.effectiveOperations, plan.changeOperations);
 });
 

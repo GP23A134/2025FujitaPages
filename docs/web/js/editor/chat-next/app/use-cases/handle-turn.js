@@ -146,6 +146,9 @@ function isExplicitPendingAnswer(message, pendingInteraction) {
   }
   if (pendingInteraction.id === 'move-tool-retry') return /同じ作業を再試行/u.test(text);
   if (pendingInteraction.id === 'move-destination') return !isConsultationOnlyRequest(text);
+  if (pendingInteraction.id === 'reorganization-structure-context-choice') {
+    return /(?:選択対象から新しい構造を作る|現在の構成を参考にして整理する|新しい構造|現在の構成)/u.test(text);
+  }
   const question = String(pendingInteraction.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   return Boolean((question && text.includes(question))
     || /^(?:はい|いいえ|承認|拒否|続ける|続行|許可する|許可しない|既存クラスだけ)(?:[。.!！]?|\s|$)/u.test(text)
@@ -452,6 +455,18 @@ export function createHandleTurn({
     let plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
       ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
       : plannedWork;
+    if (plan.turnDisposition === 'start_work' && plan.reorganizationStyle === 'rebuild_subclasses'
+      && !(plan.questions || []).some((question) => question.id === 'reorganization-structure-context-choice')) {
+      plan.questions = [{
+        id: 'reorganization-structure-context-choice',
+        text: '構造案を作るとき、現在の中間クラス構成を参考にしますか？',
+        options: [
+          { id: 'selected-targets-only', label: '選択対象から新しい構造を作る' },
+          { id: 'use-existing-structure', label: '現在の構成を参考にして整理する' }
+        ]
+      }, ...(plan.questions || [])];
+      if (plan.status === 'ready') plan.status = 'needs_clarification';
+    }
     if (plan.status === 'ready' && plan.turnDisposition === 'start_work') {
       const declined = (plan.changeOperations || []).filter((operation) => explicitlyDeclinesOperation(message, operation));
       if (declined.length) {

@@ -244,7 +244,6 @@ test('selected change tool executes proposal preparation and returns it without 
 
 test('the generic change tool routes an uncapped reorganization to the work engine', async () => {
   let started;
-  let awaitUserCalls = 0;
   const plan = {
     ...makeMovePlan(),
     structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
@@ -268,15 +267,15 @@ test('the generic change tool routes an uncapped reorganization to the work engi
     }),
     workCoordinator: {
       startWork: async (input) => { started = input; return { status: 'proposal_review' }; },
-      awaitUser: async () => { awaitUserCalls += 1; throw new Error('reorganization must not request preflight confirmation'); }
+      awaitUser: async (input) => { started = input; return { id: 'work-1' }; }
     }
   });
   const result = await handle({
     conversationId: 'conversation-tool-reorg',
     message: '選択範囲の分類を作り直す'
   });
-  assert.equal(result.status, 'proposal_review');
+  assert.equal(result.status, 'awaiting_user');
   assert.equal(started.plan.structureMode, 'design');
   assert.equal(started.workContext.scopeSnapshot.editableIds.length, 166);
-  assert.equal(awaitUserCalls, 0);
+  assert.equal(started.pendingInteraction.id, 'reorganization-structure-context-choice');
 });

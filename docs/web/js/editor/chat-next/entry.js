@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261209-all-ai-request-diagnostics-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261210-structure-context-choice-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-selected-targets-only-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-exact-move-clusters-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261209-replace-duplicate-class-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261209-preview-waiting-proposals-v1';
@@ -969,6 +969,24 @@ async function start() {
       const pendingInteraction = conversationState.pendingInteraction || work?.pendingInteraction || null;
       if (!work || !conversationState.activeWorkId || !savedScope?.editableIds?.length) {
         return { status: 'responded', message: '継続できる変更作業が見つかりません。対象を選択して依頼し直してください。' };
+      }
+      if (pendingInteraction?.id === 'reorganization-structure-context-choice') {
+        const normalizedAnswer = String(message || '').normalize('NFKC');
+        const structureContextMode = /現在の構成を参考にして整理する|現在の構成/u.test(normalizedAnswer)
+          ? 'use_existing_structure' : /選択対象から新しい構造を作る|新しい構造/u.test(normalizedAnswer)
+            ? 'selected_targets_only' : null;
+        if (!structureContextMode) {
+          return {
+            status: 'awaiting_user', workId: conversationState.activeWorkId,
+            pendingInteraction, message: pendingInteraction.question
+          };
+        }
+        const saved = await runtime.repositories.work.update({
+          id: conversationState.activeWorkId,
+          patch: { status: 'running', pendingInteraction: null, structureContextMode }
+        });
+        if (!saved) throw new Error('構造案の参考方針を保存できませんでした。');
+        work = { ...work, status: 'running', pendingInteraction: null, structureContextMode };
       }
       if (pendingInteraction?.id === 'move-structure-addition-approval') {
         const approval = resolveClassAdditionApproval(message);

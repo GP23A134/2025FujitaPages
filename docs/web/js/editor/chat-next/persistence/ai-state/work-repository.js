@@ -289,6 +289,8 @@ function normalizeWork(record) {
     structureMode: ['existing', 'design'].includes(record.structureMode) ? record.structureMode : 'existing',
     reorganizationStyle: ['not_applicable', 'undetermined', 'targeted_adjustment', 'rebuild_subclasses'].includes(record.reorganizationStyle)
       ? record.reorganizationStyle : 'not_applicable',
+    structureContextMode: ['selected_targets_only', 'use_existing_structure'].includes(record.structureContextMode)
+      ? record.structureContextMode : 'selected_targets_only',
     targetTypes: Array.isArray(record.targetTypes)
       ? [...new Set(record.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
     requestedOperations: Array.isArray(record.requestedOperations)

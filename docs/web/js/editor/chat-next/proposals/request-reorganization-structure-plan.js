@@ -1,4 +1,4 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261210-selected-targets-only-v1';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
