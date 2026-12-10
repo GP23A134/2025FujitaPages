@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261210-reorg-structure-first-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261210-scope-replan-confirmation-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-reuse-same-parent-structure-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-scope-replan-confirmation-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261210-linked-reorganization-preview-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261210-linked-reorganization-preview-v1';
@@ -14,7 +14,7 @@ import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261208-
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
-import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261208-reorg-fingerprint-v1';
+import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261210-scope-replan-confirmation-v1';
 import { reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 if (new URLSearchParams(globalThis.location?.search || '').get('dev') === '3') {
   const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261210-task-manager-diagnostics-v1');
@@ -962,6 +962,14 @@ async function start() {
     discussionResponder: (input) => capabilities.respond(input),
     searchClasses: (input) => capabilities.searchClasses(input),
     pendingAnswerHandler: async ({ conversationState, message, plan, uiSnapshot, signal, onProgress }) => {
+      const markWorkStale = async (messageText) => {
+        const saved = await runtime.repositories.work.update({
+          id: conversationState.activeWorkId,
+          patch: { status: 'stale', pendingInteraction: null }
+        });
+        if (!saved) throw new Error('停止状態を作業記録へ保存できませんでした。');
+        return { status: 'stale', workId: conversationState.activeWorkId, message: messageText };
+      };
       let work = await runtime.repositories.work.get({
         conversationId: conversationState.id, workId: conversationState.activeWorkId
       }) || conversationState.activeWork;
@@ -1033,8 +1041,10 @@ async function start() {
           };
         }
       }
-      const isStructureApproval = pendingInteraction?.id === 'reorganization-structure-approval'
-        && work.reorganizationStyle === 'rebuild_subclasses';
+      const isStructureApproval = ['reorganization-structure-approval', 'reorganization-scope-mismatch']
+        .includes(pendingInteraction?.id) && work.reorganizationStyle === 'rebuild_subclasses';
+      const isScopeMismatchReplan = pendingInteraction?.id === 'reorganization-scope-mismatch'
+        && /現在の対象範囲で構造案を作り直す/u.test(String(message || '').normalize('NFKC'));
       const savedStructure = isStructureApproval
         ? work.checkpoint?.pagedReorganization?.structurePlan : null;
       const structureTargetTypes = Array.isArray(savedStructure?.targetTypes) && savedStructure.targetTypes.length
@@ -1050,18 +1060,18 @@ async function start() {
           targetTypes: structureTargetTypes, referenceHierarchy,
           reorganizationStyle: work.reorganizationStyle
         });
-        if (restored.status !== 'restored') {
-          return {
-            status: 'stale', workId: conversationState.activeWorkId,
-            message: restored.reason === 'fingerprint_changed'
-              ? '構造案の確認後にクラス階層が変わったため、確認済みの対象範囲を使えません。最新の階層で再編を依頼してください。'
-              : restored.reason === 'missing_descendant_targets'
-                ? '選択範囲の配下に再編対象となる末端クラスがありません。対象クラスを確認してください。'
-                : '確認済み構造案の対象クラスを現在の階層から復元できませんでした。最新の選択範囲で再編を依頼してください。'
-          };
+        if (restored.status === 'scope_mismatch') {
+          scopeSnapshot = restored.scopeSnapshot;
+          restoredScopeDiffersFromConfirmedStructure = true;
+        } else if (restored.status !== 'restored') {
+          return markWorkStale(restored.reason === 'fingerprint_changed'
+            ? '構造案の確認後にクラス階層が変わったため、確認済みの対象範囲を使えません。最新の階層で再編を依頼してください。'
+            : restored.reason === 'missing_descendant_targets'
+              ? '選択範囲の配下に再編対象となる末端クラスがありません。対象クラスを確認してください。'
+              : '確認済み構造案の対象クラスを現在の階層から復元できませんでした。最新の選択範囲で再編を依頼してください。');
+        } else {
+          scopeSnapshot = restored.scopeSnapshot;
         }
-        scopeSnapshot = restored.scopeSnapshot;
-        restoredScopeDiffersFromConfirmedStructure = restored.structureTargetsDiffer;
       } else {
         scopeSnapshot = editorContext.createSnapshot({
           message, selectedIds: savedScope.editableIds,
@@ -1080,27 +1090,50 @@ async function start() {
             patch: { status: 'stale', pendingInteraction: null }
           });
         }
-        return { status: 'stale', message: '作業中に編集データが変わったため、確認回答を反映できません。最新状態で依頼し直してください。' };
+        return markWorkStale('作業中に編集データが変わったため、確認回答を反映できません。最新状態で依頼し直してください。');
       }
       if (restoredScopeDiffersFromConfirmedStructure) {
+        if (!isScopeMismatchReplan) {
+          const approvedCount = savedStructure?.targetIds?.length || 0;
+          const currentCount = scopeSnapshot.editableIds.length;
+          const pendingInteraction = {
+            id: 'reorganization-scope-mismatch',
+            question: `確認済み構造案の対象（${approvedCount}件）と現在の対象（${currentCount}件）が一致しません。現在の対象範囲で構造案を作り直しますか？`,
+            options: ['現在の対象範囲で構造案を作り直す', '再編を中止する']
+          };
+          const saved = await runtime.repositories.work.update({
+            id: conversationState.activeWorkId,
+            patch: { status: 'awaiting_user', pendingInteraction }
+          });
+          if (!saved) throw new Error('対象範囲の確認を作業状態へ保存できませんでした。');
+          return {
+            status: 'awaiting_user', workId: conversationState.activeWorkId,
+            pendingInteraction, message: pendingInteraction.question
+          };
+        }
         const revisionCount = Number.isSafeInteger(work.checkpoint?.scopeRestorationRevisionCount)
           ? work.checkpoint.scopeRestorationRevisionCount : 0;
         if (revisionCount >= 2) {
-          return {
-            status: 'stale', workId: conversationState.activeWorkId,
-            message: `対象範囲の不一致が${revisionCount}回続いたため、構造案の作り直しを停止しました。現在の選択範囲から再編を依頼してください。`
-          };
+          return markWorkStale(`対象範囲の不一致が${revisionCount}回続いたため、構造案の作り直しを停止しました。現在の選択範囲から再編を依頼してください。`);
         }
+        const approvalAfterReplan = {
+          id: 'reorganization-structure-approval',
+          question: '現在の対象範囲で構造案を作り直します。案を確認してから続行してください。',
+          options: ['この構造案で続ける', '再編を中止する']
+        };
         const saved = await runtime.repositories.work.update({
           id: conversationState.activeWorkId,
-          patch: { checkpoint: {
-            ...(work.checkpoint || {}),
-            scopeRestorationRevisionCount: revisionCount + 1,
-            scopeRestorationNotice: {
-              previousTargetCount: savedStructure?.targetIds?.length || 0,
-              currentTargetCount: scopeSnapshot.editableIds.length
+          patch: {
+            status: 'running', pendingInteraction: approvalAfterReplan,
+            checkpoint: {
+              ...(work.checkpoint || {}),
+              scopeRestorationRevisionCount: revisionCount + 1,
+              scopeRestorationNotice: {
+                previousTargetCount: savedStructure?.targetIds?.length || 0,
+                currentTargetCount: scopeSnapshot.editableIds.length
+              }
             }
-          } }
+          }
         });
         if (!saved) throw new Error('再編対象範囲の復元結果を保存できませんでした。');
       }

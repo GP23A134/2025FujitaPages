@@ -149,6 +149,9 @@ function isExplicitPendingAnswer(message, pendingInteraction) {
   if (pendingInteraction.id === 'reorganization-structure-context-choice') {
     return /(?:選択対象から新しい構造を作る|現在の構成を参考にして整理する|新しい構造|現在の構成)/u.test(text);
   }
+  if (pendingInteraction.id === 'reorganization-scope-mismatch') {
+    return /現在の対象範囲で構造案を作り直す/u.test(text);
+  }
   const question = String(pendingInteraction.question || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   return Boolean((question && text.includes(question))
     || /^(?:はい|いいえ|承認|拒否|続ける|続行|許可する|許可しない|既存クラスだけ)(?:[。.!！]?|\s|$)/u.test(text)
@@ -220,6 +223,7 @@ export function createHandleTurn({
     const pendingInteraction = conversationState.pendingInteraction || null;
     const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
     const structureApprovalPending = hasPendingWork && pendingInteraction.id === 'reorganization-structure-approval';
+    const scopeMismatchPending = hasPendingWork && pendingInteraction.id === 'reorganization-scope-mismatch';
     const consultationOnly = !hasPendingWork && !isExplicitChangeRequest(message) && isConsultationOnlyRequest(message);
     let pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
     let pendingAnswer = hasPendingWork && !structureApprovalPending
@@ -260,6 +264,25 @@ export function createHandleTurn({
           pendingInteraction, workId: conversationState.activeWorkId, pendingWorkPreserved: true
         };
       }
+    }
+    if (scopeMismatchPending && !isExplicitCancellation(message)) {
+      if (!isExplicitPendingAnswer(message, pendingInteraction)) {
+        return {
+          status: 'awaiting_user',
+          message: pendingInteraction.question || '対象範囲を確認してから再計画するか、中止してください。',
+          pendingInteraction, workId: conversationState.activeWorkId, pendingWorkPreserved: true
+        };
+      }
+      plannedTurn = {
+        turnDisposition: 'answer_pending', status: 'ready', taskType: 'change',
+        targetTypes: conversationState.activeWork?.targetTypes?.length
+          ? conversationState.activeWork.targetTypes : ['class'],
+        summary: '確認された現在の対象範囲で構造案を作り直す。', reply: '',
+        changeOperations: [], questions: [], unsupportedParts: [],
+        dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
+        scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
+      };
+      pendingAnswer = true;
     }
     if (pendingQuestion) {
       const rawPlan = plannedTurn || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });

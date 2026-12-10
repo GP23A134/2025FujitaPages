@@ -8,7 +8,7 @@ import { createApiRequestConfig } from '../settings/api/api-settings.js?v=202612
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261210-reorg-structure-first-v1';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
-import { createChatApplication } from './bootstrap.js?v=20261210-structure-approval-routing-v1';
+import { createChatApplication } from './bootstrap.js?v=20261210-scope-replan-confirmation-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({

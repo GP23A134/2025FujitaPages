@@ -1,4 +1,4 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261210-structure-approval-routing-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261210-scope-replan-confirmation-v1';
 import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261209-work-introduction-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 

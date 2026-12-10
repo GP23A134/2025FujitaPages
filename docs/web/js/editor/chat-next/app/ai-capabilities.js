@@ -914,6 +914,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       };
       const pageSize = TARGET_BATCH_SIZE;
       const orderedTargetIds = [...targetIds].sort((left, right) => String(left).localeCompare(String(right)));
+      if (!sameIdSets(work.scope?.editableIds, orderedTargetIds)) {
+        return {
+          status: 'stale',
+          message: `保存済み作業範囲（${work.scope?.editableIds?.length || 0}件）と構造案の対象範囲（${orderedTargetIds.length}件）が一致しないため、構造案を作成・適用しませんでした。対象範囲を確認して再計画してください。`
+        };
+      }
       const targetIdSet = new Set(orderedTargetIds);
       const references = (fullSnapshot?.referenceIds || []).filter((id) => !targetIdSet.has(id))
         .sort((left, right) => String(left).localeCompare(String(right)));
@@ -1011,6 +1017,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         return {
           status: 'stale',
           message: '保存済み構造案を現在の対象範囲で復元できないため、編集した名称は反映できません。最新状態で構造案を作り直してください。'
+        };
+      }
+      if (approvesStructure && !canReuseStructure) {
+        return {
+          status: 'stale',
+          message: '確認済みの構造案を現在の対象範囲で再利用できないため、別の構造案は自動生成しませんでした。対象範囲を確認して、再編を依頼し直してください。'
         };
       }
       let fixedStructurePlan = canReuseStructure ? savedStructure : null;

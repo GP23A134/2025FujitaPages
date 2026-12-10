@@ -115,6 +115,65 @@ test('reorganization assembly failures surface and persist the underlying valida
     '構造案の確認待ちでは既存の編集可能なカードを表示する');
 });
 
+test('structure proposal generation stops before any request when saved and approved target IDs differ', async () => {
+  let requests = 0;
+  let checkpoints = 0;
+  const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
+    TARGET_BATCH_SIZE
+  });
+  const capabilities = makeCapabilities({
+    client: { request: async () => { requests += 1; throw new Error('must not request'); } },
+    getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
+    editorContext: { editor: { getState: () => ({ classes: [] }) } }
+  });
+  const result = await capabilities.buildProposal({
+    work: { id: 'scope-mismatch-work', structureMode: 'design', scope: { editableIds: ['approved-id'] } },
+    plan: { structureMode: 'design', effectiveOperations: [] },
+    message: 'この構造案で続ける',
+    workContext: {
+      scopeSnapshot: { editableIds: ['current-id'], referenceIds: [] },
+      expandedScopeSnapshot: null
+    },
+    onCheckpoint: async () => { checkpoints += 1; }
+  });
+  assert.equal(result.status, 'stale');
+  assert.match(result.message, /作業範囲.*構造案の対象範囲.*一致しない/u);
+  assert.equal(requests, 0);
+  assert.equal(checkpoints, 0);
+});
+
+test('explicit structure approval never generates a replacement plan when the saved plan cannot be reused', async () => {
+  let requests = 0;
+  const { createAiCapabilities: makeCapabilities } = load('app/ai-capabilities.js', ['createAiCapabilities'], {
+    TARGET_BATCH_SIZE
+  });
+  const capabilities = makeCapabilities({
+    client: { request: async () => { requests += 1; throw new Error('must not request'); } },
+    getApiRequestConfig: () => ({ apiKey: 'key', model: 'test' }),
+    editorContext: { editor: { getState: () => ({ classes: [], relations: [] }) } }
+  });
+  const snapshot = {
+    editableIds: ['target-1'], referenceIds: [], targetTypes: ['class'], fingerprint: 'same-state',
+    scope: { stateSignature: 'same-state' },
+    context: { referenceHierarchy: false, classes: [] }
+  };
+  const result = await capabilities.buildProposal({
+    work: {
+      id: 'approved-work', structureMode: 'design', reorganizationStyle: 'rebuild_subclasses',
+      targetTypes: ['class'], scope: {
+        editableIds: ['target-1'], referenceIds: [], referenceHierarchy: false, stateSignature: 'same-state'
+      },
+      pendingInteraction: { id: 'reorganization-structure-approval' },
+      checkpoint: { pagedReorganization: { structurePlan: { version: 'obsolete', targetIds: ['target-1'] } } }
+    },
+    plan: { structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', effectiveOperations: [] },
+    message: 'この構造案で続ける', workContext: { scopeSnapshot: snapshot, expandedScopeSnapshot: null }
+  });
+  assert.equal(result.status, 'stale');
+  assert.match(result.message, /確認済みの構造案を現在の対象範囲で再利用できない/u);
+  assert.equal(requests, 0);
+});
+
 test('empty structure plan responses are retried once and remain empty only after the retry', async () => {
   let requests = 0;
   const result = await requestReorganizationStructurePlan({

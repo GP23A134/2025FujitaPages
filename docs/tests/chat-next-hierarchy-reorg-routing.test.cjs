@@ -288,6 +288,61 @@ test('explicit structure approval bypasses turn planning and resumes the saved w
   assert.deepEqual(pendingAnswer.plan.changeOperations, []);
 });
 
+test('scope mismatch choice bypasses turn planning and explicitly resumes a replan', async () => {
+  let plannerCalls = 0;
+  let pendingAnswer;
+  const pendingInteraction = {
+    id: 'reorganization-scope-mismatch',
+    question: '確認済み案と現在の対象範囲が一致しません。',
+    options: ['現在の対象範囲で構造案を作り直す', '再編を中止する']
+  };
+  const handle = createHandleTurn({
+    planTurn: async () => { plannerCalls += 1; throw new Error('scope choice should bypass turn planning'); },
+    getConversationState: async () => ({
+      id: 'conversation-scope-mismatch', activeWorkId: 'work-scope-mismatch',
+      activeWork: { status: 'awaiting_user', targetTypes: ['class'] }, pendingInteraction
+    }),
+    pendingAnswerHandler: { answer: async (input) => {
+      pendingAnswer = input;
+      return { status: 'awaiting_user', pendingInteraction };
+    } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-scope-mismatch',
+    message: '現在の対象範囲で構造案を作り直す'
+  });
+  assert.equal(result.status, 'awaiting_user');
+  assert.equal(plannerCalls, 0);
+  assert.equal(pendingAnswer.pendingInteraction, pendingInteraction);
+  assert.equal(pendingAnswer.plan.turnDisposition, 'answer_pending');
+});
+
+test('an unclear answer to a scope mismatch preserves the pending choice without planning', async () => {
+  let plannerCalls = 0;
+  let pendingAnswerCalls = 0;
+  const pendingInteraction = {
+    id: 'reorganization-scope-mismatch',
+    question: '確認済み案と現在の対象範囲が一致しません。',
+    options: ['現在の対象範囲で構造案を作り直す', '再編を中止する']
+  };
+  const handle = createHandleTurn({
+    planTurn: async () => { plannerCalls += 1; throw new Error('scope choice should remain pending'); },
+    getConversationState: async () => ({
+      id: 'conversation-scope-mismatch-unclear', activeWorkId: 'work-scope-mismatch-unclear',
+      activeWork: { status: 'awaiting_user', targetTypes: ['class'] }, pendingInteraction
+    }),
+    pendingAnswerHandler: { answer: async () => { pendingAnswerCalls += 1; } }
+  });
+  const result = await handle({
+    conversationId: 'conversation-scope-mismatch-unclear', message: 'どういう意味？'
+  });
+  assert.equal(result.status, 'awaiting_user');
+  assert.equal(result.pendingWorkPreserved, true);
+  assert.equal(result.pendingInteraction, pendingInteraction);
+  assert.equal(plannerCalls, 0);
+  assert.equal(pendingAnswerCalls, 0);
+});
+
 test('direct structure label edits resume the pending plan without asking the turn planner for new operations', async () => {
   let plannerCalls = 0;
   let receivedPendingAnswer;

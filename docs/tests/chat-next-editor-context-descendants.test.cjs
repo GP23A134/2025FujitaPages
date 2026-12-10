@@ -67,7 +67,7 @@ test('structure approval restores the saved descendant targets instead of the se
   });
   const result = restoreConfirmedReorganizationScope({
     editorContext: context,
-    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false, stateSignature: original.scope.stateSignature },
+    savedScope: { rootIds: ['top-1'], editableIds: ['class-1', 'class-2', 'class-3'], referenceIds: [], referenceHierarchy: false, stateSignature: original.scope.stateSignature },
     savedStructure: {
       targetIds: ['class-1', 'class-2', 'class-3'], targetTypes: ['class'],
       sourceFingerprint: 'legacy-fingerprint-truncated-by-storage', sourceStateSignature: original.scope.stateSignature
@@ -80,7 +80,7 @@ test('structure approval restores the saved descendant targets instead of the se
   assert.equal(result.structureTargetsDiffer, false);
 });
 
-test('structure approval detects a changed target set and requires the structure to be reconsidered', () => {
+test('structure approval returns a scope choice instead of silently expanding a changed target set', () => {
   const classes = [
     { id: 'top-1', type: 'top', label: '災害' },
     { id: 'class-1', type: 'class', label: '豪雨' },
@@ -94,17 +94,19 @@ test('structure approval detects a changed target set and requires the structure
   });
   const result = restoreConfirmedReorganizationScope({
     editorContext: context,
-    savedScope: { rootIds: ['top-1'], referenceIds: [], referenceHierarchy: false },
+    savedScope: { rootIds: ['top-1'], editableIds: ['class-1'], referenceIds: [], referenceHierarchy: false },
     savedStructure: { targetIds: ['class-1'], targetTypes: ['class'], sourceFingerprint: current.fingerprint },
     targetTypes: ['class'], referenceHierarchy: false
   });
 
-  assert.equal(result.status, 'restored');
-  assert.equal(result.structureTargetsDiffer, true);
+  assert.equal(result.status, 'scope_mismatch');
+  assert.equal(result.approvedTargetCount, 1);
+  assert.equal(result.savedScopeTargetCount, 1);
+  assert.equal(result.currentTargetCount, 2);
   assert.deepEqual([...result.scopeSnapshot.editableIds].sort(), ['class-1', 'class-2']);
 });
 
-test('restores legacy subclass-rebuild work from selected roots and recalculates leaf targets', () => {
+test('legacy subclass-rebuild work with a changed leaf target set requires explicit replanning', () => {
   const classes = [
     { id: 'middle-1', type: 'middle', label: '旧分類' },
     { id: 'class-1', type: 'class', label: '対象A' },
@@ -129,10 +131,10 @@ test('restores legacy subclass-rebuild work from selected roots and recalculates
     targetTypes: ['middle'], referenceHierarchy: false, reorganizationStyle: 'rebuild_subclasses'
   });
 
-  assert.equal(result.status, 'restored');
-  assert.equal(result.structureTargetsDiffer, true);
+  assert.equal(result.status, 'scope_mismatch');
+  assert.equal(result.approvedTargetCount, 1);
+  assert.equal(result.currentTargetCount, 2);
   assert.deepEqual([...result.scopeSnapshot.editableIds].sort(), ['class-1', 'class-2']);
-  assert.deepEqual([...result.scopeSnapshot.scope.rootIds], ['middle-1']);
 });
 
 test('does not restore subclass-rebuild work when the selected root has no leaf targets', () => {
@@ -170,8 +172,10 @@ test('pending structure approval is wired through the saved-scope restoration he
   const entry = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/entry.js'), 'utf8');
   assert.match(entry, /restoreConfirmedReorganizationScope\(\{\s*editorContext, savedScope, savedStructure/u);
   assert.match(entry, /reorganizationStyle: work\.reorganizationStyle/u);
-  assert.match(entry, /restoredScopeDiffersFromConfirmedStructure\s*=\s*restored\.structureTargetsDiffer/u);
-  assert.match(entry, /message: restoredScopeDiffersFromConfirmedStructure \? work\.objective : message/u);
+  assert.match(entry, /restored\.status === 'scope_mismatch'/u);
+  assert.match(entry, /id: 'reorganization-scope-mismatch'/u);
+  assert.match(entry, /現在の対象範囲で構造案を作り直す/u);
+  assert.match(entry, /isScopeMismatchReplan/u);
   assert.match(entry, /revisionCount >= 2/u);
   assert.match(entry, /previousTargetCount: savedStructure\?\.targetIds\?\.length/u);
   const page = fs.readFileSync(path.join(__dirname, '../edit.html'), 'utf8');
