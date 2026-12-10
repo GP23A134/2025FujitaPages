@@ -26,8 +26,6 @@ export function restoreConfirmedReorganizationScope({
   const approvedIdsRestorable = approvedSnapshot.editableIds.length === new Set(targetIds).size
     && sameIds(approvedSnapshot.editableIds, targetIds);
 
-  const savedScopeIds = Array.isArray(savedScope?.editableIds) ? savedScope.editableIds : [];
-  const savedScopeIdsProvided = savedScopeIds.length > 0;
   let expanded = null;
   if (Array.isArray(savedScope?.rootIds) && savedScope.rootIds.length && types.length) {
     expanded = editorContext.createSnapshot({
@@ -39,35 +37,13 @@ export function restoreConfirmedReorganizationScope({
     });
   }
 
-  if (reorganizationStyle === 'rebuild_subclasses' && !expanded?.editableIds?.length) {
-    return { status: 'stale', reason: 'missing_descendant_targets' };
+  if (!approvedIdsRestorable) {
+    return { status: 'stale', reason: 'missing_approved_targets' };
   }
 
-  const expectedStateSignature = savedStructure.sourceStateSignature || savedScope?.stateSignature || '';
-  if (expectedStateSignature && approvedSnapshot.scope.stateSignature !== expectedStateSignature) {
-    return { status: 'stale', reason: 'fingerprint_changed' };
-  }
-  if (!expectedStateSignature && savedStructure.sourceFingerprint
-    && savedStructure.sourceFingerprint.length < 500000
-    && approvedSnapshot.fingerprint !== savedStructure.sourceFingerprint) {
-    return { status: 'stale', reason: 'fingerprint_changed' };
-  }
-
-  const currentScopeSnapshot = expanded?.editableIds?.length ? expanded
-    : savedScopeIds.length ? snapshotFor(savedScopeIds) : approvedSnapshot;
-  const scopeDiffers = !approvedIdsRestorable
-    || (savedScopeIdsProvided && !sameIds(savedScopeIds, targetIds))
-    || Boolean(expanded?.editableIds?.length && !sameIds(expanded.editableIds, targetIds));
-  if (scopeDiffers) {
-    return {
-      status: 'scope_mismatch',
-      scopeSnapshot: currentScopeSnapshot,
-      approvedTargetCount: targetIds.length,
-      savedScopeTargetCount: savedScopeIds.length,
-      currentTargetCount: currentScopeSnapshot.editableIds.length
-    };
-  }
-
+  // The approved target IDs are the authority for this continuation. Re-expanding
+  // the selected roots can produce a different set after hierarchy changes and
+  // must not silently replace (or block) the targets the user approved.
   const scopeSnapshot = {
     ...approvedSnapshot,
     scope: { ...approvedSnapshot.scope, rootIds: savedScope?.rootIds || approvedSnapshot.scope.rootIds }

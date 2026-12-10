@@ -1081,8 +1081,12 @@ async function start() {
           includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
         });
       }
+      // During structure approval, the approved target IDs are restored directly;
+      // a fresh whole-scope signature can differ without changing those targets.
+      // Keep the dataset version guard, and retain signature checks for other work.
       if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
-        || (savedScope.stateSignature && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
+        || (!isStructureApproval && savedScope.stateSignature
+          && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
         if (pendingInteraction?.id === 'move-tool-retry') {
           await runtimeReference.cancelMoveWorkRef?.(conversationState.activeWorkId);
           await runtime.repositories.work.update({
