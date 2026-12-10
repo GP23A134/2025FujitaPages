@@ -81,10 +81,14 @@ export async function requestReorganizationStructurePlan({
       if (invalidDestinations.length && invalidDestinationRetries < 1) {
         invalidDestinationRetries += 1;
         const invalidLabels = invalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
+        const hasCrossParentLabelConflict = invalidDestinations.some((item) => item.k === 'new_middle');
+        const repairInstruction = hasCrossParentLabelConflict
+          ? `新設クラスのラベルが別の親配下にある既存中間クラスと衝突しています（${invalidLabels.join('、')}）。既存クラスは再利用・移動・改名せず、そのまま維持してください。衝突している新設クラス側のラベルを変更してください。親子関係やその他の有効な分類先は保ち、categories全体を返してください。`
+          : `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使ってください。選択対象と同じ上位クラス配下の既存中間クラスも候補として利用できます。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。`;
         const repairInput = [
           ...selectedInput.input,
           { role: 'assistant', content: JSON.stringify(parsedPlan) },
-          { role: 'user', content: `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使い、選択対象と同じ上位クラス配下の既存中間クラスは使わないでください。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。` }
+          { role: 'user', content: repairInstruction }
         ];
         const repairResponse = await client.request({
           apiKey: config.apiKey, model: config.model, input: repairInput,
@@ -92,11 +96,17 @@ export async function requestReorganizationStructurePlan({
           maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
         });
         const repairedPlan = JSON.parse(requireText(repairResponse));
-        if (Array.isArray(repairedPlan?.categories) && repairedPlan.categories.length > 0) {
+        const remainingInvalidDestinations = findInvalidDestinations(repairedPlan);
+        if (Array.isArray(repairedPlan?.categories) && repairedPlan.categories.length > 0
+          && remainingInvalidDestinations.length === 0) {
           rawPlan = repairedPlan;
           error = null;
           break;
         }
+        error = Object.assign(new Error('別の親にある既存中間クラスとのラベル衝突を構造案側で解消できませんでした。'), {
+          code: 'structure_plan_label_conflict'
+        });
+        break;
       }
       rawPlan = parsedPlan;
       error = null;

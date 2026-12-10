@@ -2077,7 +2077,7 @@ export const createProposalPreview = ({
       const knownTemporaryIds = new Map(Object.entries(currentProposal.resolvedTemporaryIds || {}));
       (candidate.idRemaps || new Map()).forEach((realId, temporaryId) => knownTemporaryIds.set(temporaryId, realId));
       const temporaryToReal = new Map(knownTemporaryIds);
-      const currentFingerprint = stateFingerprint();
+      let currentFingerprint = stateFingerprint();
       let appliedHash = '';
       try { appliedHash = await currentDataHash(); } catch { /* Keep dependent proposals stale until the next preview can revalidate data. */ }
       for (const dependent of conversationItems.filter((item) => item.type === 'proposal'
@@ -2139,6 +2139,57 @@ export const createProposalPreview = ({
           dependent.baseFingerprint = currentFingerprint;
           dependent.baseDataHash = appliedHash;
           dependent.status = appliedHash ? 'pending' : 'stale';
+          if (dependent.stage === 'cleanup' && appliedHash
+            && (dependent.proposal.operations || []).length
+            && (dependent.proposal.operations || []).every((operation) => operation.type === 'deleteClass')) {
+            const deletionOperations = dependent.proposal.operations;
+            const deletionFingerprint = stateFingerprint();
+            dependent.executionJob = {
+              ...(dependent.executionJob || {}), status: 'applying',
+              operationIndexes: deletionOperations.map((_, index) => index),
+              completedOperationIndexes: [], totalOperations: deletionOperations.length,
+              expectedFingerprint: deletionFingerprint, failureReason: ''
+            };
+            try {
+              await dependent.onBatchCheckpoint?.(dependent.executionJob);
+              const deletionCandidate = editor.applyOperations(deletionOperations, deletionFingerprint,
+                dependent.editableIds, dependent.availableIds, dependent.operationPolicy);
+              const deletionBefore = editor.getState();
+              editor.commitCandidate(deletionCandidate, {
+                aiProposalId: dependent.proposal.id,
+                aiProposalItem: dependent,
+                proposalStatusesBefore: conversationItems.filter((item) => item.type === 'proposal')
+                  .map((item) => ({ item, status: item.status }))
+              });
+              dependent.status = 'applied';
+              dependent.executionJob = {
+                ...dependent.executionJob, status: 'completed',
+                completedOperationIndexes: deletionOperations.map((_, index) => index),
+                expectedFingerprint: stateFingerprint(), failureReason: ''
+              };
+              dependent.appliedPreviewSnapshot = {
+                before: { classes: deletionBefore.classes.map((item) => ({ ...item })),
+                  relations: deletionBefore.relations.map((item) => ({ ...item })), counts: deletionBefore.counts },
+                after: { classes: deletionCandidate.classes.map((item) => ({ ...item })),
+                  relations: deletionCandidate.relations.map((item) => ({ ...item })),
+                  idRemaps: new Map(deletionCandidate.idRemaps || []) }
+              };
+              await dependent.onBatchCheckpoint?.(dependent.executionJob);
+              currentFingerprint = stateFingerprint();
+              try { appliedHash = await currentDataHash(); } catch { appliedHash = ''; }
+            } catch (error) {
+              dependent.status = 'pending';
+              dependent.executionJob = {
+                ...(dependent.executionJob || {}), status: 'failed',
+                failureReason: String(error?.message || '旧中間クラスの自動削除に失敗しました。').slice(0, 1200),
+                expectedFingerprint: stateFingerprint()
+              };
+              dependent.baseFingerprint = stateFingerprint();
+              try { dependent.baseDataHash = await currentDataHash(); } catch { dependent.baseDataHash = ''; }
+              await dependent.onBatchCheckpoint?.(dependent.executionJob);
+              console.error('[AIチャット 旧中間クラスの自動削除失敗]', error);
+            }
+          }
         } else {
           dependent.status = 'waiting_structure';
         }

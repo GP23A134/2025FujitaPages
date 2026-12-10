@@ -115,9 +115,13 @@ test('work repository restores paged reorganization results and iteration checkp
       scopeRestorationNotice: { previousTargetCount: 1, currentTargetCount: 3 }, partialReorganization: {
       remainingIds: ['target-2', 'target-3'], sourceFingerprint: 'before-apply-fingerprint'
     }, pagedReorganization: {
-      version: 'paged-reorganization-v1', scopeSignature: 'scope-signature',
+      version: 'paged-reorganization-v1', structurePlanState: 'ready', scopeSignature: 'scope-signature',
       sourceFingerprint: 'fingerprint', sourceStateSignature: '42-abc', pageSize: 40, revisionCount: 1,
-      structurePlan: { version: 'fixed-reorganization-structure-v8', targetIds: ['target-1'], targetTypes: ['class', 'invalid'], sourceStateSignature: '42-abc' },
+      structurePlan: { version: 'fixed-reorganization-structure-v8', targetIds: ['target-1'], targetTypes: ['class', 'invalid'], sourceStateSignature: '42-abc',
+        categories: [{ id: 'category-1', kind: 'existing_middle', classId: 'middle-1', label: '既存分類',
+          parentId: 'new-middle-1', parentKey: 'new-parent', currentParentId: 'top-old', criteria: '分類基準' }],
+        additions: [{ temporaryId: 'new-middle-1', label: '新しい親', parentId: 'top-new', classType: 'middle' }],
+        moves: [{ type: 'moveClass', classId: 'middle-1', destinationId: 'new-middle-1' }] },
       pages: [{ id: 'page-1', targetIds: ['target-1'], status: 'completed', result: {
         status: 'proposal_review', message: 'ページ結果',
         targetReviews: [{ targetId: 'target-1', disposition: 'move', destinationId: 'middle-1' }],
@@ -135,11 +139,17 @@ test('work repository restores paged reorganization results and iteration checkp
   assert.equal(restored.checkpoint.pagedReorganization.sourceFingerprint, 'fingerprint');
   assert.equal(restored.checkpoint.pagedReorganization.sourceStateSignature, '42-abc');
   assert.equal(restored.checkpoint.pagedReorganization.revisionCount, 1);
+  assert.equal(restored.checkpoint.pagedReorganization.structurePlanState, 'ready');
   assert.equal(restored.checkpoint.scopeRestorationRevisionCount, 1);
   assert.deepEqual(restored.checkpoint.scopeRestorationNotice, { previousTargetCount: 1, currentTargetCount: 3 });
   assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.targetIds, ['target-1']);
   assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.targetTypes, ['class']);
   assert.equal(restored.checkpoint.pagedReorganization.structurePlan.sourceStateSignature, '42-abc');
+  assert.equal(restored.checkpoint.pagedReorganization.structurePlan.categories[0].parentKey, 'new-parent');
+  assert.equal(restored.checkpoint.pagedReorganization.structurePlan.categories[0].currentParentId, 'top-old');
+  assert.deepEqual(restored.checkpoint.pagedReorganization.structurePlan.moves, [
+    { type: 'moveClass', classId: 'middle-1', destinationId: 'new-middle-1' }
+  ]);
   assert.deepEqual(restored.checkpoint.partialReorganization.remainingIds, ['target-2', 'target-3']);
   assert.equal(restored.checkpoint.partialReorganization.sourceFingerprint, 'before-apply-fingerprint');
   assert.deepEqual(restored.checkpoint.pagedReorganization.pages[0].result.targetReviews.map((item) => item.targetId), ['target-1']);

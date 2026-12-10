@@ -132,7 +132,7 @@ function normalizePagedReorganization(value) {
     sourceStateSignature: safeText(value.sourceStateSignature, 64),
     pageSize: Number.isSafeInteger(value.pageSize) ? Math.max(1, Math.min(value.pageSize, 1000)) : 100,
     revisionCount: Number.isSafeInteger(value.revisionCount) ? Math.max(0, Math.min(value.revisionCount, 2)) : 0,
-    structureApproval: value.structureApproval === 'approved' ? 'approved' : 'pending',
+    structurePlanState: value.structurePlanState === 'ready' || value.structureApproval === 'approved' ? 'ready' : 'planning',
     structurePlan: value.structurePlan && typeof value.structurePlan === 'object' ? {
       version: safeText(value.structurePlan.version, 80),
       structureSignature: safeText(value.structurePlan.structureSignature, 500000),
@@ -152,7 +152,9 @@ function normalizePagedReorganization(value) {
           id, kind: item.kind,
           classId: item.kind === 'existing_middle' ? safeText(item.classId, 256) || null : null,
           tempId: item.kind === 'new_middle' ? safeText(item.tempId, 256) || null : null,
-          label, parentId: safeText(item.parentId, 256) || null, criteria
+          label, parentId: safeText(item.parentId, 256) || null, criteria,
+          ...(item.parentKey ? { parentKey: safeText(item.parentKey, 40) } : {}),
+          ...(item.currentParentId ? { currentParentId: safeText(item.currentParentId, 256) } : {})
         }];
       }) : [],
       additions: Array.isArray(value.structurePlan.additions) ? value.structurePlan.additions.slice(0, 100).flatMap((item) => {
@@ -162,6 +164,11 @@ function normalizePagedReorganization(value) {
         const parentId = safeText(item.parentId, 256);
         if (!temporaryId || !label || !parentId) return [];
         return [{ temporaryId, label, parentId, classType: 'middle', description: safeText(item.description, 500) }];
+      }) : [],
+      moves: Array.isArray(value.structurePlan.moves) ? value.structurePlan.moves.slice(0, 100).flatMap((item) => {
+        const classId = safeText(item?.classId, 256);
+        const destinationId = safeText(item?.destinationId, 256);
+        return classId && destinationId ? [{ type: 'moveClass', classId, destinationId }] : [];
       }) : [],
       rejectedCategories: Array.isArray(value.structurePlan.rejectedCategories)
         ? value.structurePlan.rejectedCategories.slice(0, 100).flatMap((item) => {

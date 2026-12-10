@@ -9,6 +9,7 @@ export function buildPagedReorganizationCheckpoint({
   pageSize,
   revisionCount,
   structurePlan,
+  structurePlanState,
   structureApproval,
   pages
 }) {
@@ -34,7 +35,7 @@ export function buildPagedReorganizationCheckpoint({
       version: 'fixed-structure-paged-reorganization-v8', scopeSignature,
       sourceFingerprint: sourceFingerprint || '', sourceStateSignature: sourceStateSignature || '',
       pageSize, revisionCount,
-      structurePlan, structureApproval,
+      structurePlan, structurePlanState: structurePlanState === 'ready' || structureApproval === 'approved' ? 'ready' : 'planning',
       pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
     }
   };

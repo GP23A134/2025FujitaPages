@@ -42,7 +42,11 @@ function canonicalizeStructurePlan(structurePlan) {
     ...(idMap.has(category.tempId) ? { tempId: idMap.get(category.tempId) } : {}),
     ...(idMap.has(category.parentId) ? { parentId: idMap.get(category.parentId) } : {})
   }));
-  return { ...structurePlan, additions, categories };
+  const moves = (structurePlan.moves || []).map((operation) => ({
+    ...operation,
+    ...(idMap.has(operation.destinationId) ? { destinationId: idMap.get(operation.destinationId) } : {})
+  }));
+  return { ...structurePlan, additions, categories, moves };
 }
 
 function addSourceDetails(group, item) {
@@ -107,7 +111,7 @@ function makePreview({ sourceBase, proposalId, parentId, parentLabel, operations
     structureDependencyId: dependencyId,
     structureGateIds: [],
     structureGateGroups: [],
-    status: dependencyId ? 'waiting_structure' : 'pending',
+    status: 'pending',
     sourceProposalIds: [],
     parentGroupKey: String(parentId || ''),
     parentGroupChunkIndex: chunkIndex
@@ -115,17 +119,12 @@ function makePreview({ sourceBase, proposalId, parentId, parentLabel, operations
 }
 
 function bundleDependentProposals(proposals, bundleIdPrefix) {
-  for (const root of proposals.filter((item) => !item.structureDependencyId && !item.choiceBundleRootId)) {
-    const members = [];
-    const collect = (parentId) => {
-      for (const item of proposals) {
-        if (item.structureDependencyId !== parentId || members.includes(item)) continue;
-        members.push(item);
-        collect(item.proposal.id);
-      }
-    };
-    collect(root.proposal.id);
-    if (!members.length) continue;
+  const root = proposals.find((item) => !item.structureDependencyId && !item.choiceBundleRootId);
+  if (root) {
+    // One selected reorganization plan owns every destination group and chunk.
+    // The proposal preview aggregates these members, and only the root is applicable.
+    const members = proposals.filter((item) => item !== root);
+    if (!members.length) return proposals;
     const bundleId = `${bundleIdPrefix}:${root.proposal.id}`;
     root.choiceBundleId = bundleId;
     root.choiceBundleMemberIds = members.map((item) => item.proposal.id);
@@ -168,7 +167,7 @@ function bundleDependentProposals(proposals, bundleIdPrefix) {
 function buildParentGroupedProposals(proposals, editor, structurePlanId, structurePlan = null) {
   structurePlan = canonicalizeStructurePlan(structurePlan);
   const items = Array.isArray(proposals) ? [...proposals] : [];
-  if (!items.length && (structurePlan?.additions || []).length) {
+  if (!items.length && ((structurePlan?.additions || []).length || (structurePlan?.moves || []).length)) {
     const state = editor.getState();
     const availableIds = [...new Set([
       ...(state.classes || []).map((item) => item.id),
@@ -197,6 +196,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const approvedAdditionIds = new Set();
   const movesByClassId = new Map();
   const sourceByOperationKey = new Map();
+  const sourceByMoveClassId = new Map();
 
   for (const addition of structurePlan?.additions || []) {
     if (!addition?.temporaryId || !addition?.parentId) continue;
@@ -207,6 +207,11 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     };
     additionsById.set(operation.temporaryId, operation);
     approvedAdditionIds.add(operation.temporaryId);
+  }
+
+  for (const operation of structurePlan?.moves || []) {
+    if (!operation?.classId || !operation?.destinationId) continue;
+    movesByClassId.set(operation.classId, operation);
   }
 
   for (const item of items) {
@@ -224,63 +229,65 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
         if (!operation.classId || !operation.destinationId) throw assemblyError('移動元または移動先が不足しているため統合できません。');
         const previous = movesByClassId.get(operation.classId);
         if (previous && previous.destinationId !== operation.destinationId) throw assemblyError('同じクラスに複数の移動先が指定されているため統合できません。');
-        if (!previous) movesByClassId.set(operation.classId, operation);
+        if (!previous) {
+          movesByClassId.set(operation.classId, operation);
+          sourceByMoveClassId.set(operation.classId, item);
+        }
       } else throw assemblyError('統合に対応していない操作が含まれています。');
     }
   }
 
   const parentByChild = new Map((state.relations || []).map(({ child, parent }) => [child, parent]));
-  const replacementsByTemporaryId = new Map();
-  const replacementDescendantsByClassId = new Map();
-  const replacedClassIds = new Set();
-  for (const [temporaryId, addition] of additionsById) {
-    const normalizedLabel = String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase();
-    const duplicates = classes.filter((item) => item.type === addition.classType
-      && String(item.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel);
-    if (duplicates.length > 1) throw assemblyError(`同じ種類の「${addition.label}」が複数あるため、削除対象を特定できません。`);
-    if (!duplicates.length) continue;
-    const existing = duplicates[0];
-    if (replacedClassIds.has(existing.id)) throw assemblyError(`既存「${existing.label}」を複数の新設クラスへ置き換える案は統合できません。`);
-    replacedClassIds.add(existing.id);
-    movesByClassId.delete(existing.id);
-    const oldParentId = parentByChild.get(existing.id);
-    if (!oldParentId || !classes.some((item) => item.id === oldParentId)) {
-      throw assemblyError(`既存「${existing.label}」の親クラスを特定できないため、安全に置き換えられません。`);
-    }
-    let temporaryLabel = `__reorg_removed_${stableHash(`${existing.id}:${existing.label}`)}`;
-    let suffix = 1;
-    while (classes.some((item) => String(item.label || '').trim() === temporaryLabel)
-      || [...additionsById.values()].some((item) => String(item.label || '').trim() === temporaryLabel)) {
-      temporaryLabel = `__reorg_removed_${stableHash(`${existing.id}:${existing.label}`)}_${suffix++}`;
-    }
-    replacementsByTemporaryId.set(temporaryId, {
-      existing,
-      temporaryLabel,
-      rename: { type: 'renameClass', classId: existing.id, label: temporaryLabel, internalReplacementRename: true },
-      remove: { type: 'deleteClass', classId: existing.id }
-    });
-    const descendants = [];
-    const queue = [...(state.relations || []).filter((relation) => relation.parent === existing.id).map((relation) => relation.child)];
-    while (queue.length) {
-      const id = queue.pop();
-      descendants.push(id);
-      queue.push(...(state.relations || []).filter((relation) => relation.parent === id).map((relation) => relation.child));
-    }
-    if (addition.parentId === existing.id || descendants.includes(addition.parentId)) {
-      throw assemblyError(`新設「${addition.label}」の親が削除対象クラスの配下にあるため、置き換えできません。`);
-    }
-    replacementDescendantsByClassId.set(existing.id, descendants);
-    // Reparent the old class's direct children so its whole descendant tree
-    // follows the new class without flattening any nested middle classes.
-    for (const relation of state.relations || []) {
-      if (relation.parent !== existing.id) continue;
-      const child = classes.find((item) => item.id === relation.child);
-      if (!child || !['middle', 'class'].includes(child.type)) {
-        throw assemblyError(`既存「${existing.label}」の配下を安全に新設クラスへ移せません。`);
+  const reusedAdditionIds = new Map();
+  const unresolvedAdditionIds = new Set(additionsById.keys());
+  while (unresolvedAdditionIds.size) {
+    let madeProgress = false;
+    for (const temporaryId of [...unresolvedAdditionIds]) {
+      const addition = additionsById.get(temporaryId);
+      if (unresolvedAdditionIds.has(addition.parentId)) continue;
+      const resolvedParentId = reusedAdditionIds.get(addition.parentId) || addition.parentId;
+      const normalizedLabel = String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase();
+      const duplicates = classes.filter((item) => item.type === addition.classType
+        && String(item.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel);
+      if (duplicates.length > 1) throw assemblyError(`同じ種類の「${addition.label}」が複数あるため、再利用先を特定できません。`);
+      if (duplicates.length) {
+        const existing = duplicates[0];
+        if (addition.classType !== 'middle') {
+          throw assemblyError(`同名の既存「${existing.label}」があるため、新しい上位クラスを追加できません。`);
+        }
+        if (parentByChild.get(existing.id) !== resolvedParentId) {
+          throw assemblyError(`既存中間クラス「${existing.label}」は別の親の下にあります。別の親の同名クラスとの衝突を構造案側で解消してください。`);
+        }
+        reusedAdditionIds.set(temporaryId, existing.id);
+        additionsById.delete(temporaryId);
       }
-      movesByClassId.set(child.id, { type: 'moveClass', classId: child.id, destinationId: temporaryId });
+      unresolvedAdditionIds.delete(temporaryId);
+      madeProgress = true;
     }
+    if (!madeProgress) throw assemblyError('既存中間クラスの再利用後に新設クラスの親を解決できません。');
   }
+  const resolveReusedId = (id) => {
+    let current = id;
+    const visited = new Set();
+    while (reusedAdditionIds.has(current)) {
+      if (visited.has(current)) throw assemblyError('既存中間クラスの再利用関係に循環があります。');
+      visited.add(current);
+      current = reusedAdditionIds.get(current);
+    }
+    return current;
+  };
+  for (const addition of additionsById.values()) addition.parentId = resolveReusedId(addition.parentId);
+  const remappedMoves = new Map();
+  for (const move of movesByClassId.values()) {
+    move.destinationId = resolveReusedId(move.destinationId);
+    const previous = remappedMoves.get(move.classId);
+    if (previous && previous.destinationId !== move.destinationId) {
+      throw assemblyError('既存クラスの再利用後、同じクラスに複数の移動先が指定されました。');
+    }
+    if (!previous) remappedMoves.set(move.classId, move);
+  }
+  movesByClassId.clear();
+  remappedMoves.forEach((move, id) => movesByClassId.set(id, move));
 
   const validAdditionIds = new Set(additionsById.keys());
   for (const move of movesByClassId.values()) {
@@ -314,21 +321,13 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     const operation = additionsById.get(id);
     const group = ensureGroup(id);
     group.additions.push(operation);
-    const replacement = replacementsByTemporaryId.get(id);
-    if (replacement) {
-      group.preOperations.push(replacement.rename);
-      group.deletions.push(replacement.remove);
-      group.editableIds.add(replacement.existing.id);
-      (replacementDescendantsByClassId.get(replacement.existing.id) || []).forEach((id) => group.editableIds.add(id));
-      group.uncertainties.add(`同名の既存「${replacement.existing.label}」を削除し、配下を新設クラスへ移します。`);
-    }
     const source = sourceByOperationKey.get(JSON.stringify(operation));
     if (source) addSourceDetails(group, source);
   }
   for (const move of movesByClassId.values()) {
     const group = ensureGroup(move.destinationId);
     group.moves.push(move);
-    const source = sourceByOperationKey.get(JSON.stringify(move));
+    const source = sourceByMoveClassId.get(move.classId) || sourceByOperationKey.get(JSON.stringify(move));
     if (source) addSourceDetails(group, source);
     const sourceReason = source?.proposal?.reason;
     if (sourceReason && sourceReason !== '理由は判定後に作成します。') group.reasons.add(sourceReason);
@@ -355,12 +354,10 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     return depth;
   };
   const validationOperations = uniqueOperations([
-    ...[...replacementsByTemporaryId.values()].map((item) => item.rename),
     ...[...validAdditionIds].map((id) => additionsById.get(id))
       .sort((left, right) => depthOfAddition(left.temporaryId) - depthOfAddition(right.temporaryId)
         || left.temporaryId.localeCompare(right.temporaryId)),
-    ...movesByClassId.values(),
-    ...[...replacementsByTemporaryId.values()].map((item) => item.remove)
+    ...movesByClassId.values()
   ]);
   const hasAuthoritativeStructurePlan = Array.isArray(structurePlan?.additions);
   const unapprovedAdditionIds = hasAuthoritativeStructurePlan
@@ -368,24 +365,21 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   if (unapprovedAdditionIds.length) throw assemblyError('固定済み構造案に含まれていない新設クラスがあるため統合できません。');
   const approvedAdditionTypes = [...new Set([...validAdditionIds]
     .map((id) => additionsById.get(id)?.classType).filter(Boolean))];
+  const moveSourceTypes = [...new Set([
+    ...(base.operationPolicy?.moveSourceTypes || []),
+    ...[...movesByClassId.keys()].map((id) => classes.find((item) => item.id === id)?.type).filter(Boolean)
+  ])];
   const validationPolicy = {
     ...(base.operationPolicy || {}),
     allowedTypes: [...new Set([
       ...(base.operationPolicy?.allowedTypes || []),
       ...(movesByClassId.size ? ['moveClass'] : []),
-      ...(validAdditionIds.size ? ['addClass'] : []),
-      ...(replacementsByTemporaryId.size ? ['renameClass', 'deleteClass'] : [])
+      ...(validAdditionIds.size ? ['addClass'] : [])
     ])],
-    ...(replacementsByTemporaryId.size ? {
-      ...(base.operationPolicy?.moveSourceTypes
-        ? { moveSourceTypes: [...new Set([...base.operationPolicy.moveSourceTypes, 'middle', 'class'])] } : {}),
-      allowDelete: true
-    } : {}),
+    ...(moveSourceTypes.length ? { moveSourceTypes } : {}),
     ...(approvedAdditionTypes.length ? { addClassTypes: approvedAdditionTypes } : {})
   };
-  const validationEditableIds = [...new Set([...movesByClassId.keys(),
-    ...[...replacementsByTemporaryId.values()].flatMap((item) => [item.existing.id,
-      ...(replacementDescendantsByClassId.get(item.existing.id) || [])])])];
+  const validationEditableIds = [...new Set(movesByClassId.keys())];
   const validationAvailableIds = new Set(items.flatMap((item) => item.availableIds || []));
   validationOperations.forEach((operation) => {
     for (const id of [operation.classId, operation.destinationId, operation.parentId, operation.temporaryId]) {
@@ -481,7 +475,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
 export function createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
   const items = Array.isArray(proposals) ? proposals : [];
   const alternatives = Array.isArray(alternativeGroups) ? alternativeGroups : [];
-  if (!items.length && !(structurePlan?.additions || []).length) {
+  if (!items.length && !(structurePlan?.additions || []).length && !(structurePlan?.moves || []).length) {
     const empty = [];
     empty.alternativeGroups = [];
     return empty;

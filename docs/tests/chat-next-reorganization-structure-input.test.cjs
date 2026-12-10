@@ -62,6 +62,7 @@ test('structure revision fallback preserves a prior nonempty plan and restores o
   const source = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
   assert.match(source, /if \(!structureCategories\.length\) \{[\s\S]*?previousStructure\.map/u);
   assert.match(source, /const missingUnselected = previousStructure\.filter\([\s\S]*?!returnedKeys\.has\(item\.selectionKey\)/u);
-  assert.match(source, /修正結果が空だったため、現在の構造案/u);
+  assert.match(source, /structureRevisionWasEmpty = true/u);
+  assert.match(source, /preservedPreviousStructureCount = missingUnselected\.length/u);
   assert.match(source, /未選択カテゴリ\$\{preservedPreviousStructureCount\}件は前回案のまま維持/u);
 });

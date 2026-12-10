@@ -17,7 +17,7 @@ test('builds the existing paged reorganization checkpoint shape from completed p
     stage: 'reorganization_page_completed', pageResultMap, orderedTargetIds: ['a', 'b', 'c'],
     dataVersion: 'data-v1', scopeSignature: 'scope-signature', sourceFingerprint: 'fingerprint',
     sourceStateSignature: 'state-signature', pageSize: 100, revisionCount: 1,
-    structurePlan: plan, structureApproval: 'approved', pages: [first, second]
+    structurePlan: plan, structurePlanState: 'ready', pages: [first, second]
   });
 
   assert.deepEqual(checkpoint, {
@@ -26,7 +26,7 @@ test('builds the existing paged reorganization checkpoint shape from completed p
     pagedReorganization: {
       version: 'fixed-structure-paged-reorganization-v8', scopeSignature: 'scope-signature',
       sourceFingerprint: 'fingerprint', sourceStateSignature: 'state-signature',
-      pageSize: 100, revisionCount: 1, structurePlan: plan, structureApproval: 'approved',
+      pageSize: 100, revisionCount: 1, structurePlan: plan, structurePlanState: 'ready',
       pages: [
         { ...first, result: resultA },
         { ...second, result: null }

@@ -26,7 +26,7 @@ export function createReorganizationPageRunner({
     if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
     }
-    // Use the approved destinations as the page's only move allowlist.
+    // Use the fixed plan's destinations as the page's only move allowlist.
     const referenceHierarchy = false;
     const pageSnapshot = editorContext.createSnapshot({
       message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,

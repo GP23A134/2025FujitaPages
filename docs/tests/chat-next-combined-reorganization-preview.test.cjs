@@ -71,7 +71,30 @@ test('groups new classes with their moves and exposes child cards through a pare
   assert.equal(parent.candidate, null, '候補グラフを提案に保持しない');
 });
 
-test('replaces a same-name existing class and moves its children into the new class', () => {
+test('bundles independent destination groups into one applicable reorganization plan', () => {
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '上位1' }, { id: 'top-2', type: 'top', label: '上位2' },
+    { id: 'middle-1', type: 'middle', label: '分類1' }, { id: 'middle-2', type: 'middle', label: '分類2' },
+    { id: 'class-a', type: 'class', label: '対象A' }, { id: 'class-b', type: 'class', label: '対象B' }
+  ], [
+    { child: 'middle-1', parent: 'top-1' }, { child: 'middle-2', parent: 'top-2' },
+    { child: 'class-a', parent: 'top-1' }, { child: 'class-b', parent: 'top-2' }
+  ]);
+  const grouped = createCombinedReorganizationPreviews([
+    item('move-a', [move('class-a', 'middle-1')], ['class-a']),
+    item('move-b', [move('class-b', 'middle-2')], ['class-b'])
+  ], [], editor, 'whole-reorganization');
+  assert.equal(grouped.length, 2, '親ごとの確認カードを残す');
+  const root = grouped.find((proposal) => proposal.choiceBundleMemberIds?.length);
+  assert.ok(root, '一括適用する親カードを持つ');
+  assert.equal(grouped.some((proposal) => proposal.status === 'waiting_structure'), false);
+  assert.equal(root.choiceBundleMemberIds.length, 1);
+  assert.equal(root.editableIds.includes('class-b'), true);
+  assert.equal(grouped.find((proposal) => proposal.choiceBundleRootId === root.proposal.id)?.status, 'pending');
+  assert.match(root.proposal.summary, /まとめて確認・適用/u);
+});
+
+test('reuses a same-name existing middle class under the same parent without deleting it', () => {
   const existing = { id: 'middle-existing', type: 'middle', label: '既存分類' };
   const existingChild = { id: 'middle-child', type: 'middle', label: '配下分類' };
   const editor = createEditor([
@@ -90,16 +113,8 @@ test('replaces a same-name existing class and moves its children into the new cl
     categories: [{ kind: 'new_middle', tempId: 'reorg:existing', label: '既存分類', parentId: 'top-1' }]
   });
   assert.equal(grouped.length, 1);
-  assert.deepEqual(grouped[0].operations.map((operation) => operation.type), [
-    'renameClass', 'addClass', 'moveClass', 'moveClass', 'deleteClass'
-  ]);
-  assert.equal(grouped[0].operations[0].classId, 'middle-existing');
-  assert.equal(grouped[0].operations[2].destinationId, 'reorg:existing');
-  assert.equal(grouped[0].operations[3].classId, 'middle-child');
-  assert.equal(grouped[0].operations[3].destinationId, 'reorg:existing');
-  assert.equal(grouped[0].operations[4].classId, 'middle-existing');
-  assert.equal(grouped[0].editableIds.includes('class-b'), true, '範囲外の配下も削除前に新設クラスへ移す');
-  assert.match(grouped[0].proposal.uncertainties.join(' '), /既存「既存分類」を削除/u);
+  assert.deepEqual(grouped[0].operations, [move('class-a', 'middle-existing')]);
+  assert.equal(grouped[0].editableIds.includes('middle-existing'), false, '既存中間クラス自体を変更しない');
   const realEditor = {
     getState: () => ({
       classes: [
@@ -117,32 +132,53 @@ test('replaces a same-name existing class and moves its children into the new cl
   const candidate = realEditor.applyOperations(grouped[0].operations,
     JSON.stringify({ classes: state.classes, relations: state.relations }), grouped[0].editableIds,
     grouped[0].availableIds, grouped[0].operationPolicy);
-  assert.equal(candidate.classes.some((item) => item.id === 'middle-existing'), false);
-  const created = candidate.classes.find((item) => item.type === 'middle' && item.label === '既存分類');
-  assert.ok(created);
-  assert.equal(candidate.relations.find((relation) => relation.child === 'class-a')?.parent, created.id);
-  assert.equal(candidate.relations.find((relation) => relation.child === 'middle-child')?.parent, created.id);
+  assert.equal(candidate.classes.some((item) => item.id === 'middle-existing'), true);
+  assert.equal(candidate.relations.find((relation) => relation.child === 'class-a')?.parent, 'middle-existing');
+  assert.equal(candidate.relations.find((relation) => relation.child === 'middle-child')?.parent, 'middle-existing');
   assert.equal(candidate.relations.find((relation) => relation.child === 'class-b')?.parent, 'middle-child');
 });
 
-test('replaces an out-of-scope same-name class even when its old parent differs', () => {
+test('does not replace a same-name middle class under a different parent', () => {
   const existing = { id: 'middle-existing', type: 'middle', label: '既存分類' };
   const editor = createEditor([
     { id: 'top-1', type: 'top', label: '上位分類' }, { id: 'top-2', type: 'top', label: '別の上位分類' },
     existing, { id: 'class-a', type: 'class', label: '対象' }
   ], [{ child: existing.id, parent: 'top-2' }, { child: 'class-a', parent: 'top-1' }]);
-  const grouped = createCombinedReorganizationPreviews([item('replace-other-parent', [
+  assert.throws(() => createCombinedReorganizationPreviews([item('replace-other-parent', [
     add('reorg:new', '既存分類', 'top-1'), move('class-a', 'reorg:new')
   ], ['class-a'])], [], editor, 'work-replace-other-parent', {
     additions: [{ temporaryId: 'reorg:new', classType: 'middle', label: '既存分類', parentId: 'top-1' }],
     categories: [{ kind: 'new_middle', tempId: 'reorg:new', label: '既存分類', parentId: 'top-1' }]
+  }), /別の親の同名クラスとの衝突/u);
+});
+
+test('applies an explicitly selected existing middle class parent move with the combined proposal', () => {
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '上位分類' }, { id: 'top-2', type: 'top', label: '別の上位分類' },
+    { id: 'middle-existing', type: 'middle', label: '既存分類' },
+    { id: 'class-a', type: 'class', label: '対象' }
+  ], [{ child: 'middle-existing', parent: 'top-2' }, { child: 'class-a', parent: 'middle-existing' }]);
+  editor.applyOperations = loadProductionApplyOperations();
+  const state = editor.getState();
+  const source = item('move-child', [move('class-a', 'middle-existing')], ['class-a']);
+  source.baseFingerprint = JSON.stringify({ classes: state.classes, relations: state.relations });
+  source.availableIds = state.classes.map((entry) => entry.id);
+  source.operationPolicy = { allowedTypes: ['moveClass'], moveSourceTypes: ['class'], allowDelete: false };
+  const proposals = createCombinedReorganizationPreviews([source], [], editor, 'work-existing-parent-move', {
+    additions: [],
+    moves: [{ type: 'moveClass', classId: 'middle-existing', destinationId: 'top-1' }],
+    categories: [{ kind: 'existing_middle', classId: 'middle-existing', parentId: 'top-1', currentParentId: 'top-2' }],
+    targetIds: ['class-a']
   });
-  assert.equal(grouped[0].operations.some((operation) => operation.type === 'renameClass'
-    && operation.classId === 'middle-existing'), true);
-  assert.equal(grouped[0].operations.some((operation) => operation.type === 'deleteClass'
-    && operation.classId === 'middle-existing'), true);
-  assert.equal(grouped[0].operations.some((operation) => operation.type === 'moveClass'
-    && operation.destinationId === 'reorg:new'), true);
+  const combined = proposals[0];
+  const members = proposals.filter((proposal) => proposal.choiceBundleRootId === combined.proposal.id);
+  const operations = [...(combined.proposal.operations || []), ...members.flatMap((proposal) => proposal.proposal.operations || [])];
+  assert.ok(operations.some((operation) => operation.type === 'moveClass'
+    && operation.classId === 'middle-existing' && operation.destinationId === 'top-1'));
+  assert.deepEqual(new Set(combined.operationPolicy.moveSourceTypes), new Set(['class', 'middle']));
+  const candidate = editor.applyOperations(operations, JSON.stringify({ classes: state.classes, relations: state.relations }),
+    combined.editableIds, combined.availableIds, combined.operationPolicy);
+  assert.equal(candidate.relations.find((relation) => relation.child === 'middle-existing')?.parent, 'top-1');
 });
 
 test('resolves fixed structure-plan temporary parent IDs to the same canonical IDs used by paged proposals', () => {

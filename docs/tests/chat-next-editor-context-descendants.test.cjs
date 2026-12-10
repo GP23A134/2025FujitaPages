@@ -177,6 +177,6 @@ test('pending structure approval is wired through the saved-scope restoration he
   const page = fs.readFileSync(path.join(__dirname, '../edit.html'), 'utf8');
   assert.match(page, /entry\.js\?v=[^'"\s]+/u);
   const capabilities = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/app/ai-capabilities.js'), 'utf8');
-  assert.match(capabilities, /構造案の確認待ちではありません/u);
+  assert.match(capabilities, /構造案だけの承認待ちは作らず/u);
   assert.match(capabilities, /scopeRestorationNotice\.previousTargetCount/u);
 });

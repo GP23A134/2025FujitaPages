@@ -68,21 +68,21 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(source, /checkpoint\.lastFailure = \{/u);
   assert.match(source, /nonAiElapsedMs: assemblyMeasurement\s*\?[^:]+:\s*null/u);
   assert.match(source, /message: actionableReason \|\| reason/u);
-  assert.match(source, /duplicateWarnings: duplicateMatches\.map/u);
+  assert.match(source, /reorganization_plan_ready/u);
+  assert.doesNotMatch(source, /reorganization_structure_awaiting_approval/u);
   assert.match(source, /applyDirectStructureLabelOverrides\(structureCategories, selectedStructureNodes, previousStructure\)/u);
   assert.match(entry, /ai-structure-plan-duplicate-warning/u);
   assert.match(entry, /ai-structure-plan-label-input/u);
   assert.match(entry, /ai-structure-plan-edit-label/u);
   assert.match(entry, /名称を編集/u);
-  assert.match(entry, /この構造案で続ける/u);
-  assert.match(entry, /編集したラベルで再計画/u);
+  assert.match(entry, /この構造案で続ける/u, '既存の保存済み確認状態は復元できる');
   assert.match(entry, /requestsStructureLabelRevision/u);
   assert.match(entry, /labelInput\.addEventListener\('keydown'/u);
   assert.match(entry, /labelInput\.select\(\)/u);
   assert.match(entry, /labelValidation\.textContent/u);
   assert.doesNotMatch(entry, /continueButton|replanButton|ai-structure-plan-replan/u);
   assert.match(source, /directStructureLabelAction === 'continue'/u);
-  assert.match(source, /利用可能な分類先が0件でした/u);
+  assert.doesNotMatch(source, /reorganization_structure_awaiting_approval/u);
   assert.doesNotMatch(source, /if \(!categories\.length && rejectedCategories\.length\) structureApproval = 'approved'/u);
 });
 
@@ -267,17 +267,10 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(initial.status, 'awaiting_user', initial.message);
-  assert.equal(initial.pendingInteraction?.id, 'reorganization-structure-approval');
+  assert.equal(initial.status, 'proposal_review', initial.message);
+  assert.equal(initial.pendingInteraction, undefined, '構造案だけの承認を挟まず、移動案を含む全体を確認できる');
   assert.equal(structurePlanCalls, 2, '再編開始時に構造案を作成し、サイズ超過時は縮小して再試行する');
-  const result = await capabilities.buildProposal({
-    work: { id: 'design-work', objective: '再編', policy: '構造設計', structureMode: 'design', scope: { editableIds: targets, dataVersion: 'v1' },
-      checkpoint: { ...(initial.checkpoint || {}), ...(checkpoints.at(-1) || {}) },
-      pendingInteraction: initial.pendingInteraction },
-    plan: { effectiveOperations: ['move_target_class'], structureMode: 'design', reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} },
-    message: 'この構造案で続ける', workContext: { scopeSnapshot: snapshot(targets), expandedScopeSnapshot: null, scope: { editableIds: targets, dataVersion: 'v1' } },
-    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
-  });
+  const result = initial;
 
   assert.equal(aiCalls, 5, 'ページ判定と構造案生成に加え、確定結果の全体説明を1回生成する');
   assert.equal(result.status, 'proposal_review');
@@ -398,9 +391,9 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   assert.equal(pageRequests[0].targets[0].currentParent.type, 'middle');
   assert.equal(pageRequests[0].categories.some((item) => item.destinationId === pageRequests[0].targets[0].currentParent.id), false,
     '現在の親クラスは構造案で許可された移動先でない限り移動先候補にしない');
-  assert.equal(pageRequests[0].structureApproval, 'approved');
-  assert.equal(pageRequests[1].structureApproval, 'approved');
-  assert.match(pageRequests[1].reevaluationInstruction, /確認して承認済み/u);
+  assert.equal(pageRequests[0].reorganizationPlanStatus, 'ready');
+  assert.equal(pageRequests[1].reorganizationPlanStatus, 'ready');
+  assert.match(pageRequests[1].reevaluationInstruction, /全体再編計画/u);
   assert.equal(pageRequests[1].previousTargetReviews[0].disposition, 'unprocessed');
   assert.doesNotMatch(pageRequests[1].previousTargetReviews[0].reason, /確認後/u);
   assert.deepEqual(result.targetReviews.map((review) => [review.targetId, review.disposition]), [
@@ -481,6 +474,8 @@ test('continues through every target even when the first 200 have a high hold ra
       const request = JSON.parse(input.at(-1).content);
       const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
       assert.ok(destination);
+      assert.ok(request.eligibleDestinations.some((item) => item.id === opaqueIdByLocalId.get('middle-1')),
+        '選択対象と同じ上位クラス配下の既存中間クラスも再利用候補にする');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
         message: '既存の受け皿を使用します。', rationale: '分類対象に適合するためです。', categories: [{ k: 'existing_middle', c: destination.id, i: null,
           n: destination.label, p: null, q: null, r: '既存の分類先' }]
@@ -496,28 +491,14 @@ test('continues through every target even when the first 200 have a high hold ra
     reorganizationStyle: 'rebuild_subclasses', targetTypes: ['class'], scopeNeeds: {}, dataNeeds: {} };
   const workContext = { scopeSnapshot: snapshot(targets), scope: snapshot(targets).scope };
   const checkpoints = [];
-  const structureApproval = await capabilities.buildProposal({
+  const result = await capabilities.buildProposal({
     work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope },
     plan, message: '再編する', workContext,
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
-  assert.equal(structureApproval.status, 'awaiting_user', structureApproval.message);
-  assert.equal(structureApproval.pendingInteraction?.id, 'reorganization-structure-approval');
+  assert.equal(result.status, 'proposal_review', result.message);
+  assert.equal(result.pendingInteraction, undefined, '全ページの移動判定まで終えてから一度にプレビューする');
   assert.equal(structureCalls, 1, '事前確認なしで構造案を作成する');
-  const savedCheckpoint = JSON.parse(JSON.stringify(checkpoints.at(-1)));
-  savedCheckpoint.pagedReorganization.sourceFingerprint = 'legacy-fingerprint-truncated-by-storage';
-  savedCheckpoint.pagedReorganization.scopeSignature = 'legacy-scope-signature-truncated-by-storage';
-  delete savedCheckpoint.pagedReorganization.sourceStateSignature;
-  savedCheckpoint.pagedReorganization.structurePlan.sourceFingerprint = 'legacy-fingerprint-truncated-by-storage';
-  savedCheckpoint.pagedReorganization.structurePlan.structureSignature = 'legacy-structure-signature-truncated-by-storage';
-  delete savedCheckpoint.pagedReorganization.structurePlan.sourceStateSignature;
-  const confirmed = await capabilities.buildProposal({
-    work: { id: 'high-hold-work', objective: '再編', structureMode: 'design', scope: workContext.scope,
-      checkpoint: { ...(structureApproval.checkpoint || {}), ...savedCheckpoint }, pendingInteraction: structureApproval.pendingInteraction },
-    plan, message: 'この構造案で続ける', workContext,
-    onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
-  });
-  const result = confirmed;
 
   assert.equal(structureCalls, 1);
   assert.equal(pageCalls, 6, '初回3ページ、再判定2ページ、全体説明を評価する');
@@ -526,17 +507,15 @@ test('continues through every target even when the first 200 have a high hold ra
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined);
-  assert.equal(result.proposals.length, 4, '移動先ごとに分割し、最後に依存する旧構造削除案を出す');
+  assert.equal(result.proposals.length, 1, '移動案だけを作り、保持する中間クラスの削除案を作らない');
   assert.equal(result.targetReviews.length, 201);
-  assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 201);
-  assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 0);
+  assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 1);
+  assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 200);
   const fallbackMoves = result.proposals.flatMap((item) => item.proposal.operations)
     .filter((operation) => operation.type === 'moveClass' && operation.destinationId === 'unclassified');
-  assert.equal(fallbackMoves.length, 200, '保留対象は未分類へ移動する');
+  assert.equal(fallbackMoves.length, 0, '元の中間クラスを残すため保留対象を未分類へ移さない');
   const cleanup = result.proposals.find((item) => item.stage === 'cleanup');
-  assert.ok(cleanup);
-  assert.equal(cleanup.status, 'waiting_structure');
-  assert.ok(cleanup.structureGateIds.length, '旧構造の削除は移動案の適用後に解放する');
+  assert.equal(cleanup, undefined, '再編では既存中間クラスを削除しない');
   assert.ok(result.proposals.every((item) => item.proposal.operations.length <= 100));
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 0);
   assert.equal(checkpoints.filter((checkpoint) => checkpoint.stage === 'reorganization_page_batch_completed').length, 1,
