@@ -1086,6 +1086,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ...structureClasses.filter((item) => item.type === 'top'),
           ...eligibleDestinations
         ].map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, access: item.access }));
+        const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
         const sourceTopClasses = [...sourceTopIds].map((id) => ({
           id: fullSnapshot.opaqueIdByLocalId.get(id), label: classById.get(id)?.label || ''
         })).filter((item) => item.id);
@@ -1225,7 +1226,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const temporaryClassIds = new Map();
         const categories = [];
         const rejectedCategories = [];
-        const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
         const destinationByOpaqueId = new Map(eligibleDestinations.map((item) => [item.id, item]));
         let nextTemporaryClassNumber = 1;
         for (const [categoryIndex, rawItem] of structureCategories.entries()) {
