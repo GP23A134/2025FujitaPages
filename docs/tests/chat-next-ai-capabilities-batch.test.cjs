@@ -84,6 +84,32 @@ test('reorganization assembly failures surface and persist the underlying valida
   assert.match(source, /directStructureLabelAction === 'continue'/u);
   assert.doesNotMatch(source, /reorganization_structure_awaiting_approval/u);
   assert.doesNotMatch(source, /if \(!categories\.length && rejectedCategories\.length\) structureApproval = 'approved'/u);
+  assert.match(source, /savedStructure\.categories\.length > 0/u, '空の保存済み構造案は再利用しない');
+  assert.match(source, /reorganization_structure_validation_failed/u);
+  assert.match(source, /if \(!fixedStructurePlan\.categories\.length && !reorganizationMoveDestinations\.length\)/u,
+    '構造案も参照移動先も空ならページ判定前に停止する');
+  assert.match(source, /referenceDestinations: \(workContext\.reorganizationMoveDestinations \|\| \[\]\)/u);
+  assert.match(source, /移動先はcategoriesまたはreferenceDestinationsにある分類先だけ/u,
+    '参照先も移動先の許可リストとして明示する');
+  assert.doesNotMatch(source, /移動先はcategoriesにある分類先だけです/u,
+    'categoriesだけを移動先にする古い制約を残さない');
+  assert.match(source, /!savedStructure\.categories\.some\(\(category\) => category\.kind === 'existing_middle'[\s\S]*?reorganizationMoveDestinations\.some/u,
+    '外部参照先を含む保存済み構造案は再利用しない');
+});
+
+test('empty structure plan responses are retried once and remain empty only after the retry', async () => {
+  let requests = 0;
+  const result = await requestReorganizationStructurePlan({
+    client: { request: async () => { requests += 1; return JSON.stringify({ categories: [] }); } },
+    config: { model: 'test-model' },
+    candidates: [{ profileIndex: 0, input: [{ role: 'user', content: 'plan' }] }],
+    responseSchema: {}, maxRequestBytes: 10000, requireText: (value) => value,
+    selectReorganizationStructureInput: undefined,
+    findInvalidDestinations: () => []
+  });
+  assert.equal(requests, 2);
+  assert.deepEqual(result.rawPlan, { categories: [] });
+  assert.equal(result.error, null);
 });
 
 test('large move selections run in bounded units, retain all target reviews, and combine by parent', async () => {
@@ -212,7 +238,7 @@ test('design reorganization keeps valid moves and holds missing decisions after 
     }
     const targetId = Array.isArray(targets[0]) ? targets[0][0] : targets[0].id;
     const targetLabel = Array.isArray(targets[0]) ? targets[0][1] : targets[0].label;
-    const destinationId = request.categories[0].destinationId || request.categories[0][1];
+      const destinationId = request.referenceDestinations.find((item) => item.label === '既存の受け皿').id;
     const shouldMove = targetLabel.startsWith('対象A');
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
       message: '既存の親へ移動します。', structureAssessment: { needsRevision: false, reason: '', affectedTargetIds: [] },
@@ -245,15 +271,15 @@ test('design reorganization keeps valid moves and holds missing decisions after 
         tooLarge.code = 'request_too_large';
         throw tooLarge;
       }
-      const request = JSON.parse(input.at(-1).content);
+      const request = JSON.parse([...input].reverse().find((item) => item.role === 'user'
+        && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
       assert.equal(request.latestInstruction, '中間クラスの部分から作り直し',
         '構造案の初回生成では確認応答でなく元の依頼を渡す');
-      const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
-      assert.ok(destination, '構造案入力には旧分類を除いた既存の中間クラスが含まれる');
+      assert.equal(request.referenceHierarchy, false, '参照範囲は構造案入力から除外する');
+      assert.equal(request.eligibleDestinations.some((item) => item.label === '既存の受け皿'), false,
+        '参照先は構造案の候補ではない');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
-        message: '既存の受け皿を共通分類先にします。', rationale: '分類領域が一致するため',
-        categories: [{ k: 'existing_middle', c: destination.id, i: null,
-          n: destination.label, p: null, q: null, r: '分類領域に属する対象' }]
+        message: '参照先は移動候補として扱います。', rationale: '構造案に参照先を含めないため', categories: []
       }) }] }] };
     }
   };
@@ -269,13 +295,16 @@ test('design reorganization keeps valid moves and holds missing decisions after 
 
   assert.equal(initial.status, 'proposal_review', initial.message);
   assert.equal(initial.pendingInteraction, undefined, '構造案だけの承認を挟まず、移動案を含む全体を確認できる');
-  assert.equal(structurePlanCalls, 2, '再編開始時に構造案を作成し、サイズ超過時は縮小して再試行する');
+  assert.equal(structurePlanCalls, 3, 'サイズ超過時の縮小と空構造案の再試行を行う');
   const result = initial;
 
   assert.equal(aiCalls, 5, 'ページ判定と構造案生成に加え、確定結果の全体説明を1回生成する');
   assert.equal(result.status, 'proposal_review');
-  assert.equal(structurePlanCalls, 2);
+  assert.equal(structurePlanCalls, 3);
   assert.ok(structureInputSizes[1] < structureInputSizes[0]);
+  assert.ok(result.checkpoint.pagedReorganization.structurePlan.categories.length === 0,
+    '参照先候補があれば空の構造案でも移動判定を続ける');
+  assert.ok(aiCalls >= 3);
   assert.deepEqual(result.targetReviews.map((review) => review.targetId).sort(), targets);
   assert.equal(result.proposals.length, 1, '一部の対象判定が欠けても有効な移動案を残す');
   assert.equal(result.targetReviews.find((review) => review.targetId === 'class-b')?.disposition, 'unprocessed');
@@ -321,13 +350,14 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   let pageCalls = 0;
   let structureCalls = 0;
   const runScopedAgentLoop = async ({ input }) => {
-    const request = JSON.parse(input.at(-1).content);
+    const request = JSON.parse([...input].reverse().find((item) => item.role === 'user'
+      && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
     const ids = request.targets.map((item) => Array.isArray(item) ? item[0] : item.id);
     requestTargetIds.push(ids);
     pageRequests.push(request);
     pageCalls += 1;
     const targetId = ids[0];
-    const destinationId = request.categories[0].destinationId;
+    const destinationId = request.referenceDestinations.find((item) => item.label === '受け皿').id;
     const shouldMove = pageCalls === 1 || pageCalls === 2;
     const deferringTarget = pageCalls === 1 ? request.targets[1] : null;
     const deferringTargetId = Array.isArray(deferringTarget) ? deferringTarget[0] : deferringTarget?.id;
@@ -356,11 +386,12 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
   });
   const client = { request: async ({ input }) => {
     structureCalls += 1;
-    const request = JSON.parse(input.at(-1).content);
-    const destination = request.eligibleDestinations.find((item) => item.label === '受け皿');
+    const request = JSON.parse([...input].reverse().find((item) => item.role === 'user'
+      && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
+    assert.equal(request.referenceHierarchy, false);
+    assert.equal(request.eligibleDestinations.some((item) => item.label === '受け皿'), false);
     return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
-      message: '受け皿を共通分類先にします。', rationale: '構造案を固定します。',
-      categories: [{ k: 'existing_middle', c: destination.id, i: null, n: destination.label, p: null, q: null, r: '対象を集約する分類先' }]
+      message: '参照先を移動候補として使います。', rationale: '参照先は構造案から分離します。', categories: []
     }) }] }] };
   } };
   const editorContext = { editor, createSnapshot: ({ selectedIds }) => snapshot(selectedIds), getFingerprint: () => fingerprint };
@@ -382,13 +413,15 @@ test('fixed reorganization reevaluates only unresolved IDs and keeps first-pass 
     onCheckpoint: async (checkpoint) => checkpoints.push(checkpoint)
   });
 
-  assert.equal(structureCalls, 1, result.message);
+  assert.equal(structureCalls, 2, result.message);
   assert.equal(pageCalls, 2);
   const opaqueIds = snapshot(targets).opaqueIdByLocalId;
   assert.deepEqual(requestTargetIds[0], targets.map((id) => opaqueIds.get(id)));
   assert.deepEqual(requestTargetIds[1], [opaqueIds.get('class-b')], '再判定入力に初回確定済みのIDを含めない');
   assert.equal(pageRequests[0].targets[0].currentParent.label, '旧分類', '移動先判定には対象の現在の親クラスを文脈として渡す');
   assert.equal(pageRequests[0].targets[0].currentParent.type, 'middle');
+  assert.ok(pageRequests[0].referenceDestinations.some((item) => item.label === '受け皿'),
+    '参照範囲の既存クラスは移動先候補としてページ判定に渡す');
   assert.equal(pageRequests[0].categories.some((item) => item.destinationId === pageRequests[0].targets[0].currentParent.id), false,
     '現在の親クラスは構造案で許可された移動先でない限り移動先候補にしない');
   assert.equal(pageRequests[0].reorganizationPlanStatus, 'ready');
@@ -444,7 +477,7 @@ test('continues through every target even when the first 200 have a high hold ra
     assert.ok(Array.isArray(request.targets), JSON.stringify(request));
     const ids = request.targets.map((item) => Array.isArray(item) ? item[0] : item.id);
     pageCallTargetIds.push(ids);
-    const destinationId = request.categories[0].destinationId || request.categories[0][1];
+    const destinationId = request.referenceDestinations.find((item) => item.label === '既存の受け皿').id;
     const movedId = emittedOneMove ? null : ids[0];
     if (movedId) emittedOneMove = true;
     return { response: { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
@@ -471,14 +504,13 @@ test('continues through every target even when the first 200 have a high hold ra
   const capabilities = makeCapabilities({
     client: { request: async ({ input }) => {
       structureCalls += 1;
-      const request = JSON.parse(input.at(-1).content);
-      const destination = request.eligibleDestinations.find((item) => item.label === '既存の受け皿');
-      assert.ok(destination);
-      assert.ok(request.eligibleDestinations.some((item) => item.id === opaqueIdByLocalId.get('middle-1')),
-        '選択対象と同じ上位クラス配下の既存中間クラスも再利用候補にする');
+      const request = JSON.parse([...input].reverse().find((item) => item.role === 'user'
+        && item.content.trim().startsWith('{'))?.content || input.at(-1).content);
+      assert.equal(request.referenceHierarchy, false);
+      assert.equal(request.eligibleDestinations.some((item) => item.id === opaqueIdByLocalId.get('middle-2')), false,
+        '参照先は構造案に含めず、移動判定でだけ扱う');
       return { output: [{ content: [{ type: 'output_text', text: JSON.stringify({
-        message: '既存の受け皿を使用します。', rationale: '分類対象に適合するためです。', categories: [{ k: 'existing_middle', c: destination.id, i: null,
-          n: destination.label, p: null, q: null, r: '既存の分類先' }]
+        message: '構造案に参照先を含めません。', rationale: '参照先は移動先候補です。', categories: []
       }) }] }] };
     } },
     getApiRequestConfig: () => ({ apiKey: 'key', model: 'test', maxOutputTokens: 1000 }),
@@ -498,9 +530,9 @@ test('continues through every target even when the first 200 have a high hold ra
   });
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined, '全ページの移動判定まで終えてから一度にプレビューする');
-  assert.equal(structureCalls, 1, '事前確認なしで構造案を作成する');
+  assert.equal(structureCalls, 2, '空の構造案を一度だけ再試行し、参照先を分離して判定する');
 
-  assert.equal(structureCalls, 1);
+  assert.equal(structureCalls, 2);
   assert.equal(pageCalls, 6, '初回3ページ、再判定2ページ、全体説明を評価する');
   assert.deepEqual(pageCallTargetIds.slice(3).map((ids) => ids.length), [100, 100],
     '保留対象を元ページごとではなく全体から集約して再判定する');

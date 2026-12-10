@@ -28,6 +28,7 @@ test('shrinks structure request content while preserving complete editable count
   assert.ok(selected.profileIndex > 0);
   const payload = JSON.parse(selected.input.at(-1).content);
   assert.equal(payload.summary.editableCount, 1059);
+  assert.equal(payload.referenceHierarchy, false, '参照範囲は構造案の生成対象にしない');
   assert.deepEqual(payload.eligibleDestinations.map((item) => item.id), destinations.map((item) => item.id));
   assert.ok(payload.eligibleDestinations.every((item) => item.label.length <= REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].destinationLabelLength));
   assert.match(selected.input[0].content, /上位・下位関係がある場合/u);

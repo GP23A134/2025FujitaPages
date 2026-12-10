@@ -11,6 +11,7 @@ export function createReorganizationPageRunner({
   onProgress,
   structurePlan,
   structureParentIds,
+  reorganizationMoveDestinations = [],
   classes,
   buildProposalInUnit,
   addMetrics,
@@ -30,7 +31,8 @@ export function createReorganizationPageRunner({
     const referenceHierarchy = false;
     const pageSnapshot = editorContext.createSnapshot({
       message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,
-      targetTypes: fullSnapshot.targetTypes, additionalReferenceIds: structureParentIds
+      targetTypes: fullSnapshot.targetTypes,
+      additionalReferenceIds: [...structureParentIds, ...reorganizationMoveDestinations.map((item) => item.classId)]
     });
     if (pageSnapshot.fingerprint !== fullSnapshot.fingerprint) {
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
@@ -49,6 +51,7 @@ export function createReorganizationPageRunner({
         workContext: {
           ...workContext,
           reorganizationStructurePlan: structurePlan,
+          reorganizationMoveDestinations,
           reorganizationPageNumber: pageNumber,
           ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
           scopeSnapshot: pageSnapshot,
