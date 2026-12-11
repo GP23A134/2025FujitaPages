@@ -172,6 +172,7 @@
 .ai-proposal-queue-preview { align-self: center; }
 .ai-proposal-queue-content { display: grid; gap: 0.4rem; padding: 0 0.5rem 0.5rem; }
 .ai-proposal-queue-compact .ai-proposal-queue-content { padding-top: 0.45rem; }
+.ai-proposal-queue-count-note { margin: 0; color: #64748b; font-size: 0.72rem; line-height: 1.35; }
 .ai-proposal-list { display: grid; gap: 0.3rem; }
 .ai-proposal-alternative-group { display: grid; gap: 0.35rem; padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #f1f5f9; }
 .ai-proposal-alternative-heading { color: #334155; font-size: 0.75rem; }

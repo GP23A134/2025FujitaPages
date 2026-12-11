@@ -1349,6 +1349,7 @@ export const createProposalPreview = ({
     proposalItem.resolvedTemporaryIds = {
       ...(proposalItem.resolvedTemporaryIds || {}), ...Object.fromEntries(resolved.temporaryToReal)
     };
+    proposalItem.availableIds = [...new Set([...(proposalItem.availableIds || []), ...resolved.temporaryToReal.values()])];
     proposalItem.structureDependencyId = null;
     if (!(proposalItem.structureGateIds?.length || proposalItem.structureGateGroups?.length)) {
       proposalItem.status = 'pending';
@@ -1448,9 +1449,11 @@ export const createProposalPreview = ({
       && previewPlan.operationSignature === operationSignature
       && previewPlan.expectedFingerprint === expectedFingerprint;
     const hasCompletedBatches = (proposalItem.executionJob?.completedOperationIndexes || []).length > 0;
+    const completedAdditionIds = new Set(operations.flatMap((operation, index) =>
+      operation.type === 'addClass' && proposalItem.excludedOperationIndexes.has(index) ? [operation.temporaryId] : []));
     const activeCandidateOperations = hasCompletedBatches
       ? remapKnownTemporaryReferences(activeOperations, proposalItem.resolvedTemporaryIds,
-        new Set(operations.filter((operation) => operation.type === 'addClass').map((operation) => operation.temporaryId)))
+        completedAdditionIds)
       : { operations: activeOperations, unresolved: false };
     if (activeCandidateOperations.unresolved) {
       throw new Error('再開に必要な新設クラスのIDを確認できません。作業を再計画してください。');
@@ -1936,9 +1939,10 @@ export const createProposalPreview = ({
           await currentProposal.onBatchCheckpoint?.(currentProposal.executionJob);
           if (stateFingerprint() !== expectedJobFingerprint) throw new Error('次の分割を適用する前に編集データが変わりました。');
           const knownTemporaryIds = new Map(Object.entries(currentProposal.resolvedTemporaryIds || {}));
+          const completedAdditionIds = new Set(plan.operations.flatMap((operation, index) =>
+            operation.type === 'addClass' && completed.has(index) ? [operation.temporaryId] : []));
           const batchOperations = remapKnownTemporaryReferences(batch.map(({ operation }) => operation),
-            knownTemporaryIds, new Set(plan.operations.filter((operation) => operation.type === 'addClass')
-              .map((operation) => operation.temporaryId)));
+            knownTemporaryIds, completedAdditionIds);
           if (batchOperations.unresolved) throw new Error('分割再開に必要な新設クラスのIDが見つかりません。');
           const chunkCandidate = editor.applyOperations(batchOperations.operations, expectedJobFingerprint,
             currentProposal.editableIds, currentProposal.availableIds, currentProposal.operationPolicy);
@@ -1953,6 +1957,9 @@ export const createProposalPreview = ({
             currentProposal.resolvedTemporaryIds ||= {};
             currentProposal.resolvedTemporaryIds[temporaryId] = realId;
           });
+          if (chunkCandidate.idRemaps?.size) {
+            currentProposal.availableIds = [...new Set([...(currentProposal.availableIds || []), ...chunkCandidate.idRemaps.values()])];
+          }
           batch.forEach((entry) => {
             completed.add(entry.originalIndex);
             currentProposal.excludedOperationIndexes.add(entry.originalIndex);
@@ -2005,6 +2012,9 @@ export const createProposalPreview = ({
         currentProposal.resolvedTemporaryIds ||= {};
         currentProposal.resolvedTemporaryIds[temporaryId] = realId;
       });
+      if (candidate.idRemaps?.size) {
+        currentProposal.availableIds = [...new Set([...(currentProposal.availableIds || []), ...candidate.idRemaps.values()])];
+      }
     }
     const completedOperationIndexes = new Set(currentProposal.executionJob?.completedOperationIndexes || []);
     activeIndexes.forEach((index) => completedOperationIndexes.add(index));
@@ -2040,6 +2050,7 @@ export const createProposalPreview = ({
         member.resolvedTemporaryIds = {
           ...(member.resolvedTemporaryIds || {}), ...(currentProposal.resolvedTemporaryIds || {})
         };
+        member.availableIds = [...new Set([...(member.availableIds || []), ...Object.values(currentProposal.resolvedTemporaryIds || {})])];
         member.executionJob = {
           ...(member.executionJob || {}), status: 'completed',
           operationIndexes: (member.proposal.operations || []).map((_, index) => index),

@@ -1,6 +1,6 @@
 const statusOf = (item) => {
   if (item.status === 'applied') return { key: 'applied', label: '適用済み' };
-  if (item.status === 'waiting_structure') return { key: 'unjudged', label: '未判断' };
+  if (item.status === 'waiting_structure') return { key: 'unjudged', label: '構造待ち' };
   if (item.status === 'dismissed' || item.status === 'alternative-rejected') return { key: 'dismissed', label: '見送り' };
   if (item.status === 'invalid') return { key: 'unjudged', label: '適用不可' };
   return { key: 'unjudged', label: '未判断' };
@@ -32,19 +32,43 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
   let currentCounts = null;
   let currentPreviewAll = null;
 
-  const previewableProposals = () => currentProposals.filter((item) => !item.choiceBundleRootId
+  const previewableProposals = () => currentProposals.filter((item) => !item.choiceBundleRootId && item.status !== 'waiting_structure'
     && !['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status));
+
+  function decisionUnits(proposals, alternativeGroups) {
+    const byId = new Map(proposals.map((item) => [item.proposal.id, item]));
+    const includedInAlternative = new Set();
+    const units = [];
+    for (const group of alternativeGroups || []) {
+      const choices = (group.proposalIds || []).map((id) => byId.get(id)).filter(Boolean);
+      if (!choices.length) continue;
+      choices.forEach((item) => includedInAlternative.add(item.proposal.id));
+      const chosen = choices.find((item) => item.status === 'applied');
+      const allDismissed = choices.every((item) => ['dismissed', 'alternative-rejected'].includes(item.status));
+      units.push({
+        status: chosen ? statusOf(chosen)
+          : allDismissed ? { key: 'dismissed', label: '見送り' }
+            : { key: 'unjudged', label: '未判断' }
+      });
+    }
+    for (const item of proposals) {
+      if (item.choiceBundleRootId || includedInAlternative.has(item.proposal.id)) continue;
+      units.push({ status: statusOf(item) });
+    }
+    return units;
+  }
 
   function renderStatusCounts() {
     if (!currentCounts) return;
+    const units = decisionUnits(currentProposals, currentAlternativeGroups);
     currentCounts.replaceChildren(...[
-      ['unjudged', '未判断', currentProposals.filter((item) => statusOf(item).key === 'unjudged').length],
-      ['applied', '適用済み', currentProposals.filter((item) => statusOf(item).key === 'applied').length],
-      ['dismissed', '見送り', currentProposals.filter((item) => statusOf(item).key === 'dismissed').length]
+      ['unjudged', '未判断', units.filter((unit) => unit.status.key === 'unjudged').length],
+      ['applied', '適用済み', units.filter((unit) => unit.status.key === 'applied').length],
+      ['dismissed', '見送り', units.filter((unit) => unit.status.key === 'dismissed').length]
     ].map(([key, label, count]) => {
       const badge = document.createElement('span');
       badge.className = `ai-proposal-status-badge is-${key}`;
-      badge.textContent = `${label} ${count}件`;
+      badge.textContent = `${label}：${count}件`;
       return badge;
     }));
   }
@@ -59,9 +83,10 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       if (badge) { badge.className = `ai-proposal-status-badge is-${state.key}`; badge.textContent = state.label; }
       const button = row.querySelector('.ai-proposal-preview');
       if (button) {
-        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers'].includes(item.status);
+        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers', 'waiting_structure'].includes(item.status);
         button.disabled = disabled;
-        button.textContent = state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
+        button.textContent = item.status === 'waiting_structure' ? '構造待ち'
+          : state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
       }
     });
     if (currentPreviewAll) currentPreviewAll.disabled = previewableProposals().length === 0;
@@ -131,7 +156,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     const summary = document.createElement('summary');
     const title = document.createElement('span');
     title.className = 'ai-proposal-queue-title';
-    title.textContent = `変更案 ${result.proposals.length}件`;
+    const units = decisionUnits(currentProposals, currentAlternativeGroups);
+    title.textContent = `変更案 ${units.length}件`;
     const counts = document.createElement('span');
     counts.className = 'ai-proposal-queue-status-counts';
     currentCounts = counts;
@@ -139,6 +165,9 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     summary.append(title, counts);
     const content = document.createElement('div');
     content.className = 'ai-proposal-queue-content';
+    const countNote = document.createElement('p');
+    countNote.className = 'ai-proposal-queue-count-note';
+    countNote.textContent = '件数は個別に確認・適用する単位です。連動分割と代替案の内訳は各グループにまとめています。';
     const list = document.createElement('div');
     list.className = 'ai-proposal-list';
 
@@ -187,7 +216,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.type = 'button';
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
-      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed'].includes(item.status);
+      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status);
+      button.textContent = item.status === 'waiting_structure' ? '構造待ち' : 'プレビュー';
       button.addEventListener('click', () => {
         const previewTarget = item.choiceBundleRootId
           ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item
@@ -230,7 +260,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       section.className = 'ai-proposal-alternative-group';
       const groupHeading = document.createElement('strong');
       groupHeading.className = 'ai-proposal-alternative-heading';
-      groupHeading.textContent = `代替案（${alternatives.length}件）`;
+      groupHeading.textContent = `代替案（${alternatives.length}案・いずれか一案を選択）`;
       const rows = document.createElement('div');
       rows.className = 'ai-proposal-list ai-proposal-alternative-options';
       alternatives.forEach((candidate) => rows.append(createRowWithBundle(candidate, result.proposals.indexOf(candidate))));
@@ -238,7 +268,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       list.append(section);
     });
 
-    content.append(list);
+    content.append(countNote, list);
     disclosure.append(summary, content);
     disclosure.addEventListener('toggle', () => { previewAll.hidden = disclosure.open; });
     previewAll.hidden = disclosure.open;

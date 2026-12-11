@@ -26,22 +26,37 @@ function stableHash(value) {
 function canonicalizeStructurePlan(structurePlan) {
   if (!structurePlan || !Array.isArray(structurePlan.additions)) return structurePlan;
   const idMap = new Map();
-  const additions = structurePlan.additions.map((addition) => {
-    const parentId = idMap.get(addition.parentId) || addition.parentId;
-    const temporaryId = String(addition.temporaryId || '').startsWith('reorg:')
-      ? addition.temporaryId
+  const additionsByTemporaryId = new Map(structurePlan.additions
+    .filter((addition) => addition?.temporaryId).map((addition) => [addition.temporaryId, addition]));
+  const canonicalIdFor = (temporaryId, visiting = new Set()) => {
+    if (idMap.has(temporaryId)) return idMap.get(temporaryId);
+    const addition = additionsByTemporaryId.get(temporaryId);
+    if (!addition) return temporaryId;
+    if (visiting.has(temporaryId)) throw assemblyError('新設クラスの親子関係に循環があります。');
+    const nextVisiting = new Set(visiting).add(temporaryId);
+    const parentId = additionsByTemporaryId.has(addition.parentId)
+      ? canonicalIdFor(addition.parentId, nextVisiting) : addition.parentId;
+    const canonicalId = String(temporaryId).startsWith('reorg:')
+      ? temporaryId
       : `reorg:${stableHash(JSON.stringify([
         addition.classType || 'middle',
         String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase(),
         parentId || ''
       ]))}`;
-    idMap.set(addition.temporaryId, temporaryId);
-    return { ...addition, temporaryId, parentId };
-  });
+    idMap.set(temporaryId, canonicalId);
+    return canonicalId;
+  };
+  structurePlan.additions.forEach((addition) => canonicalIdFor(addition.temporaryId));
+  const additions = structurePlan.additions.map((addition) => ({
+    ...addition,
+    temporaryId: idMap.get(addition.temporaryId) || addition.temporaryId,
+    parentId: idMap.get(addition.parentId) || addition.parentId
+  }));
   const categories = (structurePlan.categories || []).map((category) => ({
     ...category,
     ...(idMap.has(category.tempId) ? { tempId: idMap.get(category.tempId) } : {}),
-    ...(idMap.has(category.parentId) ? { parentId: idMap.get(category.parentId) } : {})
+    ...(idMap.has(category.parentId) ? { parentId: idMap.get(category.parentId) } : {}),
+    ...(idMap.has(category.parentKey) ? { parentKey: idMap.get(category.parentKey) } : {})
   }));
   const moves = (structurePlan.moves || []).map((operation) => ({
     ...operation,
@@ -468,6 +483,17 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
 
   const groups = new Map();
   const classById = new Map(classes.map((item) => [item.id, item]));
+  const rootNewCategoryId = (id) => {
+    let current = id;
+    const visited = new Set();
+    while (current && additionsById.has(current) && !visited.has(current)) {
+      visited.add(current);
+      const parentId = additionsById.get(current).parentId;
+      if (!additionsById.has(parentId)) return current;
+      current = parentId;
+    }
+    return id;
+  };
   const sourceMiddleFor = (id) => {
     let current = classById.get(id);
     const visited = new Set();
@@ -541,15 +567,18 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   for (const id of validAdditionIds) {
     const operation = additionsById.get(id);
     const sourceIds = sourceMiddlesByNewDestination.get(id);
+    const rootCategoryId = rootNewCategoryId(id);
     const groupKey = (sourceIds?.size ? groupForSourceMiddle(sourceIds.values().next().value) : null)
-      || groupForSourceMiddle(sourceMiddleFor(operation.parentId)) || id;
-    const group = ensureGroup(id, groupKey);
+      || groupForSourceMiddle(sourceMiddleFor(operation.parentId)) || rootCategoryId;
+    const group = ensureGroup(rootCategoryId, groupKey);
     group.additions.push(operation);
     const source = sourceByOperationKey.get(JSON.stringify(operation));
     if (source) addSourceDetails(group, source);
   }
   for (const move of movesByClassId.values()) {
-    const group = ensureGroup(move.destinationId, groupForSourceMiddle(sourceMiddleFor(move.classId)) || move.destinationId);
+    const destinationRoot = additionsById.has(move.destinationId)
+      ? rootNewCategoryId(move.destinationId) : move.destinationId;
+    const group = ensureGroup(destinationRoot, groupForSourceMiddle(sourceMiddleFor(move.classId)) || destinationRoot);
     group.moves.push(move);
     const source = sourceByMoveClassId.get(move.classId) || sourceByOperationKey.get(JSON.stringify(move));
     if (source) addSourceDetails(group, source);
@@ -659,7 +688,10 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     }
     const sourceItems = [...group.sourceItems];
     const sourceBase = sourceItems[0] || base;
-    const orderedOperations = [...group.preOperations, ...group.additions, ...group.moves, ...group.deletions];
+    const parentFirstAdditions = [...group.additions].sort((left, right) =>
+      depthOfAddition(left.temporaryId) - depthOfAddition(right.temporaryId)
+        || left.temporaryId.localeCompare(right.temporaryId));
+    const orderedOperations = [...group.preOperations, ...parentFirstAdditions, ...group.moves, ...group.deletions];
     const chunks = splitOperationsBySubclass(orderedOperations, structurePlan);
     const chunkCount = chunks.length;
     let previousId = null;
