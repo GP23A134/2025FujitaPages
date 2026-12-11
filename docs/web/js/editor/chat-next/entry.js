@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261210-scope-replan-confirmation-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261210-fetch-retry-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-scope-replan-confirmation-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-reorg-continuation-diagnostics-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261210-linked-reorganization-preview-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261210-linked-reorganization-preview-v1';
@@ -14,10 +14,10 @@ import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261208-
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
-import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261210-scope-replan-confirmation-v1';
+import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261211-replan-scope-rebuild-v1';
 import { reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 if (new URLSearchParams(globalThis.location?.search || '').get('dev') === '3') {
-  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261210-task-manager-diagnostics-v1');
+  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261210-task-manager-terminal-status-v1');
   installReorganizationPerformanceDiagnostics();
 }
 const $ = (selector) => document.querySelector(selector);
@@ -1047,9 +1047,17 @@ async function start() {
         && /現在の対象範囲で構造案を作り直す/u.test(String(message || '').normalize('NFKC'));
       const savedStructure = isStructureApproval
         ? work.checkpoint?.pagedReorganization?.structurePlan : null;
+      const structureReply = String(message || '').normalize('NFKC').trim();
+      const approvesSavedStructure = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureReply)
+        || uiSnapshot?.directStructureLabelReplan === true;
+      const cancelsSavedStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureReply);
+      const isStructureReplanRequest = isStructureApproval && !approvesSavedStructure && !cancelsSavedStructure;
       const structureTargetTypes = Array.isArray(savedStructure?.targetTypes) && savedStructure.targetTypes.length
         ? savedStructure.targetTypes : Array.isArray(work.targetTypes) ? work.targetTypes : [];
-      const referenceHierarchy = fullGraphScope.getAttribute('aria-checked') === 'true'
+      const referenceHierarchy = isStructureApproval
+        ? savedScope.referenceHierarchy === true
+          || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true)
+        : fullGraphScope.getAttribute('aria-checked') === 'true'
           || savedScope.referenceHierarchy === true
           || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true);
       let scopeSnapshot;
@@ -1058,11 +1066,12 @@ async function start() {
         const restored = restoreConfirmedReorganizationScope({
           editorContext, savedScope, savedStructure,
           targetTypes: structureTargetTypes, referenceHierarchy,
-          reorganizationStyle: work.reorganizationStyle
+          reorganizationStyle: work.reorganizationStyle,
+          replan: isStructureReplanRequest
         });
-        if (restored.status === 'scope_mismatch') {
+        if (restored.status === 'scope_mismatch' || restored.status === 'replan') {
           scopeSnapshot = restored.scopeSnapshot;
-          restoredScopeDiffersFromConfirmedStructure = true;
+          restoredScopeDiffersFromConfirmedStructure = restored.status === 'scope_mismatch';
         } else if (restored.status !== 'restored') {
           return markWorkStale(restored.reason === 'fingerprint_changed'
             ? '構造案の確認後にクラス階層が変わったため、確認済みの対象範囲を使えません。最新の階層で再編を依頼してください。'
@@ -1081,10 +1090,7 @@ async function start() {
           includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
         });
       }
-      // During structure approval, the approved target IDs are restored directly;
-      // a fresh whole-scope signature can differ without changing those targets.
-      // Keep the dataset version guard, and retain signature checks for other work.
-      if ((savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
+      if ((!isStructureReplanRequest && savedScope.dataVersion && scopeSnapshot.dataVersion !== savedScope.dataVersion)
         || (!isStructureApproval && savedScope.stateSignature
           && scopeSnapshot.scope.stateSignature !== savedScope.stateSignature)) {
         if (pendingInteraction?.id === 'move-tool-retry') {

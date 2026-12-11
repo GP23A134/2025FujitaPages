@@ -18,8 +18,8 @@ import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverri
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261210-reorg-structure-first-v1';
-import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261210-unified-reorg-preview-v1';
-import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-task-manager-diagnostics-v1';
+import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
 
@@ -953,7 +953,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         || /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureAnswer);
       const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
       const reviseStructure = work.pendingInteraction?.id === 'reorganization-structure-approval'
-        && savedPages?.structureApproval !== 'approved' && !approvesStructure && !cancelsStructure;
+        && savedPages?.structureApproval !== 'approved'
+        && savedPages?.structurePlanState !== 'ready'
+        && !approvesStructure && !cancelsStructure;
       const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v8' });
       const legacyStructureSignature = JSON.stringify({ scopeSignature: legacyScopeSignature, version: 'fixed-reorganization-structure-v8' });
       const savedScopeIdentityMatches = Boolean(work.scope?.stateSignature)
@@ -961,6 +963,23 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         && sameIdSets(work.scope.editableIds, orderedTargetIds)
         && sameIdSets(work.scope.referenceIds, fullSnapshot?.referenceIds || [])
         && work.scope.referenceHierarchy === (fullSnapshot?.context?.referenceHierarchy === true);
+      const currentClassIds = new Set((editorContext.editor.getState().classes || []).map((item) => item.id));
+      const approvedTemporaryIds = new Set((savedStructure?.additions || [])
+        .map((item) => item.temporaryId).filter(Boolean));
+      const isAvailableStructureId = (id) => !id || currentClassIds.has(id) || approvedTemporaryIds.has(id);
+      const approvedStructureReferencesExist = Boolean(savedStructure)
+        && (savedStructure.categories || []).every((item) =>
+          (!item.classId || currentClassIds.has(item.classId))
+          && isAvailableStructureId(item.parentId)
+          && (!item.currentParentId || currentClassIds.has(item.currentParentId)))
+        && (savedStructure.additions || []).every((item) => isAvailableStructureId(item.parentId))
+        && (savedStructure.moves || []).every((item) =>
+          currentClassIds.has(item.classId) && isAvailableStructureId(item.destinationId));
+      const approvedStructureContinuation = (approvesStructure || directLabelApproval)
+        && sameIdSets(savedStructure?.targetIds, orderedTargetIds)
+        && sameIdSets(work.scope?.editableIds, orderedTargetIds)
+        && approvedStructureReferencesExist
+        && (!work.scope?.dataVersion || work.scope.dataVersion === fullSnapshot?.scope?.dataVersion);
       const savedStructureIdentityMatches = savedStructure?.sourceStateSignature
         ? savedStructure.sourceStateSignature === fullSnapshot?.scope?.stateSignature
         : savedStructure?.sourceFingerprint === fullSnapshot?.fingerprint || savedScopeIdentityMatches;
@@ -997,9 +1016,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         : [];
       const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v8'
         && (savedStructure.structureContextMode || 'selected_targets_only') === (work.structureContextMode || 'selected_targets_only')
-        && savedStructureIdentityMatches
+        && (savedStructureIdentityMatches || approvedStructureContinuation)
         && (savedStructure?.structureSignature === structureSignature
-          || savedStructure?.structureSignature === legacyStructureSignature || savedScopeIdentityMatches)
+          || savedStructure?.structureSignature === legacyStructureSignature || savedScopeIdentityMatches
+          || approvedStructureContinuation)
         && sameIdSets(savedStructure?.targetIds, orderedTargetIds)
         && sameIdSets(savedStructure?.targetTypes?.length ? savedStructure.targetTypes : work.targetTypes, fullSnapshot?.targetTypes || [])
         && Array.isArray(savedStructure.categories)
@@ -1699,7 +1719,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           scopeSignature: nextScopeSignature,
           sourceFingerprint: nextSnapshot.fingerprint,
           sourceStateSignature: nextSnapshot.scope?.stateSignature || '',
-          pageSize, revisionCount: 0, structurePlanState: 'ready',
+          pageSize, revisionCount: 0, structurePlanState: 'ready', structureApproval: 'approved',
           structurePlan: readyStructurePlan, pages: nextPages
         };
         await onCheckpoint?.({

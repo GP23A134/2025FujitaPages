@@ -4,13 +4,12 @@ function sameIds(left, right) {
 }
 
 export function restoreConfirmedReorganizationScope({
-  editorContext, savedScope, savedStructure, targetTypes, referenceHierarchy, reorganizationStyle
+  editorContext, savedScope, savedStructure, targetTypes, referenceHierarchy, reorganizationStyle, replan = false
 }) {
   if (!editorContext || typeof editorContext.createSnapshot !== 'function') {
     throw new TypeError('再編対象を復元する編集コンテキストが必要です。');
   }
   const targetIds = Array.isArray(savedStructure?.targetIds) ? savedStructure.targetIds : [];
-  if (!targetIds.length) return { status: 'stale', reason: 'missing_targets' };
 
   const types = reorganizationStyle === 'rebuild_subclasses'
     ? ['class']
@@ -22,28 +21,28 @@ export function restoreConfirmedReorganizationScope({
     additionalReferenceIds: savedScope?.referenceIds || [],
     referenceHierarchy: referenceHierarchy === true
   });
+  if (replan) {
+    const roots = Array.isArray(savedScope?.rootIds) && savedScope.rootIds.length
+      ? savedScope.rootIds : (savedScope?.editableIds || []);
+    const scopeSnapshot = editorContext.createSnapshot({
+      message: '', selectedIds: roots,
+      targetTypes: types.length ? types : null,
+      includeDescendantTargets: reorganizationStyle === 'rebuild_subclasses',
+      additionalReferenceIds: savedScope?.referenceIds || [],
+      referenceHierarchy: referenceHierarchy === true
+    });
+    if (!scopeSnapshot.editableIds.length) return { status: 'stale', reason: 'missing_replan_targets' };
+    return { status: 'replan', scopeSnapshot };
+  }
+
+  if (!targetIds.length) return { status: 'stale', reason: 'missing_targets' };
   const approvedSnapshot = snapshotFor(targetIds);
   const approvedIdsRestorable = approvedSnapshot.editableIds.length === new Set(targetIds).size
     && sameIds(approvedSnapshot.editableIds, targetIds);
+  if (!approvedIdsRestorable) return { status: 'stale', reason: 'missing_approved_targets' };
 
-  let expanded = null;
-  if (Array.isArray(savedScope?.rootIds) && savedScope.rootIds.length && types.length) {
-    expanded = editorContext.createSnapshot({
-      message: '', selectedIds: savedScope.rootIds,
-      targetTypes: types,
-      includeDescendantTargets: true,
-      additionalReferenceIds: savedScope.referenceIds || [],
-      referenceHierarchy: referenceHierarchy === true
-    });
-  }
-
-  if (!approvedIdsRestorable) {
-    return { status: 'stale', reason: 'missing_approved_targets' };
-  }
-
-  // The approved target IDs are the authority for this continuation. Re-expanding
-  // the selected roots can produce a different set after hierarchy changes and
-  // must not silently replace (or block) the targets the user approved.
+  // Resume against the exact targets shown in the approved structure plan.
+  // Re-expanding selected roots can add or remove targets after approval.
   const scopeSnapshot = {
     ...approvedSnapshot,
     scope: { ...approvedSnapshot.scope, rootIds: savedScope?.rootIds || approvedSnapshot.scope.rootIds }

@@ -132,6 +132,7 @@ function normalizePagedReorganization(value) {
     sourceStateSignature: safeText(value.sourceStateSignature, 64),
     pageSize: Number.isSafeInteger(value.pageSize) ? Math.max(1, Math.min(value.pageSize, 1000)) : 100,
     revisionCount: Number.isSafeInteger(value.revisionCount) ? Math.max(0, Math.min(value.revisionCount, 2)) : 0,
+    structureApproval: ['pending', 'approved'].includes(value.structureApproval) ? value.structureApproval : null,
     structurePlanState: value.structurePlanState === 'ready' || value.structureApproval === 'approved' ? 'ready' : 'planning',
     structurePlan: value.structurePlan && typeof value.structurePlan === 'object' ? {
       version: safeText(value.structurePlan.version, 80),

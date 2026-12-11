@@ -1,6 +1,6 @@
 const DIAGNOSTICS_SLOT = '__chatNextReorganizationPerformanceDiagnostics';
 const ALLOWED_PHASES = new Set([
-  'ai_request', 'ai_response', 'ai_client_request', 'ai_client_request_failed', 'page_processing', 'page_processing_failed', 'page_checkpoint_save',
+  'ai_request', 'ai_response', 'ai_client_request', 'ai_client_request_failed', 'page_processing', 'page_processing_failed', 'page_processing_terminal', 'page_checkpoint_save',
   'repository_save', 'checkpoint_build', 'post_batch_assembly', 'proposal_render_after_frame'
 ]);
 const NUMERIC_FIELDS = new Set([
@@ -22,10 +22,12 @@ const PHASE_LABELS = {
   ai_request: 'AI要求（ページ判定）', ai_response: 'AI応答（判定結果）',
   ai_client_request: 'API通信', ai_client_request_failed: 'API通信失敗',
   page_processing: 'ページ処理完了', page_processing_failed: 'ページ処理失敗',
+  page_processing_terminal: 'ページ処理の終了状態',
   page_checkpoint_save: 'ページ保存', repository_save: '作業保存', checkpoint_build: 'チェックポイント作成',
   post_batch_assembly: '提案の統合', proposal_render_after_frame: 'プレビュー描画'
 };
 const TASK_LABELS = new Set(['初回判定', '保留再判定', '新設移動再判定', '構造見直し', '統合エラー修復', '再判定', 'ページ判定']);
+const RESULT_STATUSES = new Set(['awaiting_user', 'needs_clarification', 'scope_blocked', 'failed', 'stale', 'unsupported', 'interrupted', 'completed', 'proposal_review']);
 
 function numericRecord(input) {
   const output = { phase: ALLOWED_PHASES.has(input?.phase) ? input.phase : 'unknown' };
@@ -34,6 +36,7 @@ function numericRecord(input) {
     output[key] = Number.isFinite(value) ? Math.round(value) : null;
   }
   output.taskLabel = TASK_LABELS.has(input?.taskLabel) ? input.taskLabel : null;
+  output.resultStatus = RESULT_STATUSES.has(input?.resultStatus) ? input.resultStatus : null;
   return output;
 }
 
@@ -195,7 +198,7 @@ export function installReorganizationPerformanceDiagnostics() {
       card.append(caption, strong);
       summary.append(card);
     };
-    const pageRuns = visible.filter((record) => ['page_processing', 'page_processing_failed'].includes(record.phase));
+    const pageRuns = visible.filter((record) => ['page_processing', 'page_processing_failed', 'page_processing_terminal'].includes(record.phase));
     const apiEvents = visible.filter((record) => ['ai_client_request', 'ai_client_request_failed'].includes(record.phase));
     const totalApiCalls = apiEvents.reduce((sum, record) => sum + (record.apiCalls || 0), 0);
     const aiMs = apiEvents.reduce((sum, record) => sum + (record.elapsedMs || 0), 0);
@@ -214,7 +217,9 @@ export function installReorganizationPerformanceDiagnostics() {
     setHead(overviewHead, ['#', '処理', 'ページ', '状態', '対象', '所要時間', 'AI待ち', 'その他', 'API回数', 'token', '移動', '維持', '保留', '未処理']);
     overviewBody.replaceChildren();
     pageRuns.forEach((record, index) => appendRow(overviewBody, [
-      index + 1, record.taskLabel || 'ページ判定', record.pageNumber, record.phase === 'page_processing' ? '完了' : '失敗',
+      index + 1, record.taskLabel || 'ページ判定', record.pageNumber,
+      record.phase === 'page_processing' ? '完了'
+        : record.phase === 'page_processing_failed' ? '失敗' : `終了: ${record.resultStatus || '不明'}`,
       format(record.targetCount), seconds(record.elapsedMs), seconds(record.aiRequestElapsedMs), seconds(record.nonAiElapsedMs),
       format(record.apiCalls), format(record.totalTokens),
       format(record.moveCount), format(record.unchangedCount), format(record.holdCount), format(record.unprocessedCount)
@@ -245,6 +250,7 @@ export function installReorganizationPerformanceDiagnostics() {
       const parts = [`${record.recordedAt || '--:--:--'}`, PHASE_LABELS[record.phase] || record.phase];
       if (record.taskLabel) parts.push(record.taskLabel);
       if (Number.isFinite(record.pageNumber)) parts.push(`ページ${record.pageNumber}`);
+      if (record.resultStatus) parts.push(`結果 ${record.resultStatus}`);
       if (Number.isFinite(record.evaluationPass)) parts.push(`評価${record.evaluationPass}回目`);
       if (Number.isFinite(record.requestNumber)) parts.push(`要求${record.requestNumber}`);
       const details = [];

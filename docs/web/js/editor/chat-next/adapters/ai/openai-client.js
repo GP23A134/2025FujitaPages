@@ -63,12 +63,31 @@ export function createOpenAIClient({ fetchImpl = fetch, sleepImpl = null, random
         }
         try { onRequest?.({ model, requestBytes: new TextEncoder().encode(requestBody).byteLength, attempt }); }
         catch { /* Metrics callbacks must not interrupt the API request. */ }
-        const response = await fetchImpl(RESPONSES_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
-          body: requestBody,
-          signal
-        });
+        let response;
+        try {
+          response = await fetchImpl(RESPONSES_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
+            body: requestBody,
+            signal
+          });
+        } catch (error) {
+          const retryableTransportFailure = error?.name === 'TypeError' || error?.name === 'NetworkError';
+          if (signal?.aborted || error?.name === 'AbortError' || !retryableTransportFailure || attempt >= maxRetries) {
+            throw error;
+          }
+          const backoffMs = Math.round(1000 * (2 ** attempt) + Math.max(0, random()) * 500);
+          if (totalWaitMs + backoffMs > MAX_RETRY_DELAY_MS) {
+            error.deferred = true;
+            throw error;
+          }
+          totalWaitMs += backoffMs;
+          try { onRetry?.({ error, attempt: attempt + 1, waitMs: backoffMs }); }
+          catch { /* Progress callbacks must not interrupt retry handling. */ }
+          await wait(backoffMs, signal, sleepImpl);
+          await beforeRetry?.({ error, attempt: attempt + 1 });
+          continue;
+        }
         const body = await response.json().catch(() => ({}));
         if (response.ok) {
           const usage = body?.usage || null;

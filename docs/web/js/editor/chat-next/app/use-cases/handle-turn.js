@@ -240,17 +240,21 @@ export function createHandleTurn({
     if (structureApprovalPending && !isExplicitCancellation(message)) {
       const explicitStructureApproval = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u
         .test(String(message || '').normalize('NFKC'));
+      const explicitStructureReplan = /(?:作り直し|作りなおし|再作成|再生成|構造案をやり直|案をやり直)/u
+        .test(String(message || '').normalize('NFKC'));
       const directStructureLabelReplan = uiSnapshot?.directStructureLabelReplan === true
         && Array.isArray(uiSnapshot?.selectedStructureNodes)
         && (uiSnapshot.directStructureLabelAction === 'replan'
           || uiSnapshot.selectedStructureNodes.some((item) => item?.directLabelOverride === true));
-      plannedTurn = directStructureLabelReplan || explicitStructureApproval ? {
+      plannedTurn = directStructureLabelReplan || explicitStructureApproval || explicitStructureReplan ? {
         turnDisposition: 'answer_pending', status: 'ready', taskType: 'change',
         targetTypes: conversationState.activeWork?.targetTypes?.length
           ? conversationState.activeWork.targetTypes : ['class'],
         summary: directStructureLabelReplan
           ? '構造案カードで編集された内容を保留中の構造案へ反映する。'
-          : '利用者が承認した構造案を適用する。', reply: '',
+          : explicitStructureReplan
+            ? '保留中の構造案を現在の対象範囲と指示から作り直す。'
+            : '利用者が承認した構造案を適用する。', reply: '',
         changeOperations: [], questions: [], unsupportedParts: [],
         dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
         scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }

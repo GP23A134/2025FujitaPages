@@ -67,7 +67,24 @@ export function createReorganizationPageRunner({
       if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
         return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ評価中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
       }
-      if (result.status !== 'proposal_review' && result.status !== 'completed') return { terminal: result };
+      if (result.status !== 'proposal_review' && result.status !== 'completed') {
+        if (pageMeasurement) {
+          reportReorganizationMeasurement('page_processing_terminal', pageMeasurement, {
+            taskLabel,
+            pageNumber,
+            targetCount: page.targetIds.length,
+            resultStatus: result.status,
+            apiCalls: Number(result.metrics?.apiCalls) || 0,
+            retries: Number(result.metrics?.retries) || 0,
+            requestBytes: Number(result.metrics?.requestBytes) || 0,
+            inputTokens: Number(result.metrics?.inputTokens) || 0,
+            outputTokens: Number(result.metrics?.outputTokens) || 0,
+            totalTokens: Number(result.metrics?.totalTokens) || 0,
+            aiRequestElapsedMs: Math.round(Number(result.metrics?.requestElapsedMs) || 0)
+          });
+        }
+        return { terminal: result };
+      }
       result.pageSummary = summarizePage(result, classes);
       if (pageMeasurement) {
         const aiRequestElapsedMs = Number(result.metrics?.requestElapsedMs) || 0;
