@@ -55,6 +55,7 @@ export function createTurnPlanner({ client, getApiRequestConfig }) {
     const response = await client.request({
       apiKey: config.apiKey,
       model: config.model,
+      diagnosticTaskLabel: '依頼内容の整理',
       signal,
       input: [
         { role: 'system', content: TURN_PLAN_SYSTEM_PROMPT },

@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261210-fetch-retry-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261211-task-labeled-requests-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261210-reorg-continuation-diagnostics-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261211-task-flow-chart-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261210-linked-reorganization-preview-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261210-linked-reorganization-preview-v1';
@@ -15,9 +15,9 @@ import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/fe
 import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261208-display-version-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261211-replan-scope-rebuild-v1';
-import { reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
+import { recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 if (new URLSearchParams(globalThis.location?.search || '').get('dev') === '3') {
-  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261210-task-manager-terminal-status-v1');
+  const { installReorganizationPerformanceDiagnostics } = await import('./diagnostics/reorganization-performance-diagnostics.js?v=20261211-task-flow-chart-v1');
   installReorganizationPerformanceDiagnostics();
 }
 const $ = (selector) => document.querySelector(selector);
@@ -1052,6 +1052,10 @@ async function start() {
         || uiSnapshot?.directStructureLabelReplan === true;
       const cancelsSavedStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureReply);
       const isStructureReplanRequest = isStructureApproval && !approvesSavedStructure && !cancelsSavedStructure;
+      if (isStructureApproval) recordReorganizationPerformanceValues({
+        phase: 'reorganization_flow',
+        flowStage: isStructureReplanRequest ? 'structure_revision_requested' : 'structure_approval_received'
+      }, conversationState.id);
       const structureTargetTypes = Array.isArray(savedStructure?.targetTypes) && savedStructure.targetTypes.length
         ? savedStructure.targetTypes : Array.isArray(work.targetTypes) ? work.targetTypes : [];
       const referenceHierarchy = isStructureApproval
@@ -1447,6 +1451,7 @@ async function start() {
       await runtime.client.request({
         apiKey: config.apiKey,
         model: config.model,
+        diagnosticTaskLabel: 'API接続確認',
         input: [{ role: 'user', content: 'Reply with OK.' }]
       });
       settingsStatus.textContent = `接続を確認しました（${config.model}）。短いテスト依頼を送信しました。`;

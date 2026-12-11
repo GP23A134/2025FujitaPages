@@ -117,6 +117,7 @@ export function createToolOrchestrator({ client, getApiRequestConfig, searchClas
         const config = getApiRequestConfig();
         return client.request({
           apiKey: config.apiKey, model: config.model, input: requestInput,
+          diagnosticTaskLabel: '依頼の振り分け',
           tools: TOOL_DEFINITIONS, maxOutputTokens: Math.min(config.maxOutputTokens || 1200, 1200),
           maxRequestBytes: 250_000, signal: requestSignal
         });

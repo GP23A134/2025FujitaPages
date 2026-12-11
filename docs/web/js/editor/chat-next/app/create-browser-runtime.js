@@ -1,5 +1,5 @@
 import { createOpenAIClient } from '../adapters/ai/openai-client.js?v=20261210-fetch-retry-v1';
-import { createInstrumentedAiClient } from '../diagnostics/ai-request-instrumentation.js?v=20261209-all-ai-request-diagnostics-v1';
+import { createInstrumentedAiClient } from '../diagnostics/ai-request-instrumentation.js?v=20261211-task-labeled-requests-v1';
 import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore, createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from '../adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261203-session-persistence-v1';
@@ -8,7 +8,7 @@ import { createApiRequestConfig } from '../settings/api/api-settings.js?v=202612
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261210-reorg-structure-first-v1';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
-import { createChatApplication } from './bootstrap.js?v=20261211-structure-replan-routing-v1';
+import { createChatApplication } from './bootstrap.js?v=20261211-task-labeled-requests-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
@@ -40,7 +40,7 @@ export function createBrowserChatRuntime({
   const client = createInstrumentedAiClient(createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage }));
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261209-readonly-consult-guard-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261211-task-labeled-requests-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;

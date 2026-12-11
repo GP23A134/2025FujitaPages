@@ -9,11 +9,11 @@ import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-alternative-choice-bundles-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261209-reorganization-performance-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-task-labeled-requests-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-structure-context-choice-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261210-empty-structure-retry-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261211-task-labeled-requests-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -316,7 +316,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       .slice(-6);
     try {
       const result = await runScopedAgentLoop({
-        client, apiKey: config.apiKey, model: config.model, signal,
+        client, apiKey: config.apiKey, model: config.model, signal, diagnosticTaskLabel: '相談への回答',
         input: [
           { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
           { role: 'user', content: JSON.stringify({ message, taskType: plan.taskType, summary: conversationState.aiSummary || '', recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary }) }
@@ -508,6 +508,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       return runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
+        diagnosticTaskLabel: workContext.reorganizationTaskLabel
+          || (work.reorganizationStyle === 'rebuild_subclasses' ? '中間クラス構造案作成' : '変更案作成'),
         input: repairInput,
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
@@ -525,14 +527,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           onRequestTiming: ({ requestIndex, elapsedMs, heapBeforeBytes, heapAfterBytes, heapDeltaBytes }) => {
             requestMetrics.requestElapsedMs += elapsedMs;
             const pageNumber = workContext.reorganizationPageNumber;
+            const taskLabel = workContext.reorganizationTaskLabel
+              || (work.reorganizationStyle === 'rebuild_subclasses' ? '中間クラス構造案作成' : '変更案作成');
             const deltas = {};
             for (const key of Object.keys(lastTimedRequestMetrics)) {
               deltas[key] = requestMetrics[key] - lastTimedRequestMetrics[key];
               lastTimedRequestMetrics[key] = requestMetrics[key];
             }
-            if (Number.isInteger(pageNumber)) recordReorganizationPerformanceValues({
-              phase: 'ai_request', pageNumber, requestNumber: requestIndex, evaluationPass,
-              taskLabel: workContext.reorganizationTaskLabel || 'ページ判定',
+            recordReorganizationPerformanceValues({
+              phase: 'ai_request', ...(Number.isInteger(pageNumber) ? { pageNumber } : {}),
+              requestNumber: requestIndex, evaluationPass, taskLabel,
               elapsedMs, heapBeforeBytes, heapAfterBytes, heapDeltaBytes,
               apiCalls: deltas.apiCalls, retries: deltas.retries, requestBytes: deltas.requestBytes,
               inputTokens: deltas.inputTokens, outputTokens: deltas.outputTokens, totalTokens: deltas.totalTokens
@@ -600,7 +604,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             recordReorganizationPerformanceValues({
               phase: 'ai_response',
               evaluationPass,
-              taskLabel: workContext.reorganizationTaskLabel || 'ページ判定',
+              taskLabel: workContext.reorganizationTaskLabel
+                || (work.reorganizationStyle === 'rebuild_subclasses' ? '中間クラス構造案作成' : '変更案作成'),
               targetCount: validationSnapshot.editableIds.length,
               proposalCount: rawProposals.length,
               moveOperationCount: rawProposals.reduce((count, proposal) => count
@@ -1033,6 +1038,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         && !(savedStructure.moves || []).some((move) => externalReferenceIds.has(move.destinationId))
         && Array.isArray(savedStructure.additions)
         && Array.isArray(savedStructure.excludedOldMiddleIds);
+      recordReorganizationPerformanceValues({
+        phase: 'reorganization_flow', flowStage: 'structure_reuse_decided',
+        flowOutcome: canReuseStructure ? 'reused' : approvesStructure ? 'blocked' : 'regenerated'
+      }, work.conversationId);
       if (directLabelApproval && !canReuseStructure) {
         return {
           status: 'stale',
@@ -1077,6 +1086,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       let preservedPreviousStructureCount = 0;
       let structureRevisionWasEmpty = false;
       if (!fixedStructurePlan) {
+        recordReorganizationPerformanceValues({
+          phase: 'reorganization_flow', flowStage: 'structure_generation_started'
+        }, work.conversationId);
         const excludedOldMiddleIds = new Set();
         await onProgress?.({ type: 'reorganization_structure' });
         const config = getApiRequestConfig();
@@ -1519,6 +1531,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               ? '参照先候補から対象クラスの移動先を判定します。修正したい場合は内容を入力してください。'
               : '移動先候補がないため、再編案を作成できません。修正内容を入力してください。'}${rejectedNote}`;
           await persistPageState('reorganization_structure_awaiting_approval');
+          recordReorganizationPerformanceValues({
+            phase: 'reorganization_flow', flowStage: 'structure_awaiting_approval'
+          }, work.conversationId);
           return {
             status: 'awaiting_user', message: question,
             pendingInteraction: {
@@ -1536,210 +1551,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         ? [...(fixedStructurePlan.additions || []), ...(fixedStructurePlan.moves || [])]
         : [];
       if (structureApproval === 'approved' && pendingStructureOperations.length) {
-        if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
-          return { status: 'stale', message: '構造案の適用前に階層が変更されました。最新状態で構造案を確認し直してください。' };
-        }
-        const additions = [...(fixedStructurePlan.additions || [])];
-        const additionById = new Map(additions.map((item) => [item.temporaryId, item]));
-        const depthOfAddition = (item, visited = new Set()) => {
-          if (!additionById.has(item.parentId)) return 0;
-          if (visited.has(item.temporaryId)) return Number.MAX_SAFE_INTEGER;
-          return 1 + depthOfAddition(additionById.get(item.parentId), new Set([...visited, item.temporaryId]));
-        };
-        additions.sort((left, right) => depthOfAddition(left) - depthOfAddition(right));
-        const structureOperations = [
-          ...additions.map((item) => ({
-            type: 'addClass', temporaryId: item.temporaryId, label: item.label,
-            parentId: item.parentId, classType: 'middle', ...(item.description ? { description: item.description } : {})
-          })),
-          ...(fixedStructurePlan.moves || [])
-        ];
-        const stateBeforeStructure = editorContext.editor.getState();
-        const structureMoveIds = [...new Set((fixedStructurePlan.moves || []).map((item) => item.classId).filter(Boolean))];
-        const availableStructureIds = [...new Set([
-          ...(stateBeforeStructure.classes || []).map((item) => item.id),
-          ...structureOperations.flatMap((item) => [item.classId, item.destinationId, item.parentId, item.temporaryId]).filter(Boolean)
-        ])];
-        let structureCandidate;
-        try {
-          structureCandidate = editorContext.editor.applyOperations(
-            structureOperations, fullSnapshot.fingerprint, structureMoveIds, availableStructureIds,
-            {
-              allowedTypes: ['addClass', 'moveClass'], moveSourceTypes: ['middle'], addClassTypes: ['middle'],
-              allowDelete: false, requireAllDescendantsEditableForDelete: true,
-              reparentDescendantsOnDelete: false, allowTargetRename: false
-            }
-          );
-          editorContext.editor.commitCandidate(structureCandidate, { aiProposalId: `reorganization-structure:${work.id}` });
-        } catch (error) {
-          const structureWasCommitted = Boolean(structureCandidate)
-            && editorContext.getFingerprint() !== fullSnapshot.fingerprint;
-          let checkpointStructurePlan = fixedStructurePlan;
-          let checkpointScope = null;
-          let checkpointScopeSignature = scopeSignature;
-          let checkpointFingerprint = fullSnapshot.fingerprint;
-          let checkpointStateSignature = fullSnapshot.scope?.stateSignature || '';
-          let checkpointDataVersion = work.scope?.dataVersion || '';
-          if (structureWasCommitted) {
-            const idRemaps = structureCandidate.idRemaps instanceof Map
-              ? structureCandidate.idRemaps : new Map(Object.entries(structureCandidate.idRemaps || {}));
-            const resolveAppliedId = (id) => idRemaps.get(id) || id;
-            const afterParentByChild = new Map((editorContext.editor.getState().relations || [])
-              .map(({ child, parent }) => [child, parent]));
-            const appliedCategories = (fixedStructurePlan.categories || []).map((category) => {
-              const classId = resolveAppliedId(category.kind === 'new_middle' ? category.tempId : category.classId);
-              return {
-                ...category, kind: 'existing_middle', classId, tempId: null,
-                parentId: resolveAppliedId(category.parentId), currentParentId: afterParentByChild.get(classId) || null
-              };
-            });
-            const appliedClassIds = [...new Set(appliedCategories.map((item) => item.classId).filter(Boolean))];
-            const recoverySnapshot = editorContext.createSnapshot({
-              message: work.objective,
-              selectedIds: orderedTargetIds,
-              referenceHierarchy: fullSnapshot.context.referenceHierarchy === true,
-              targetTypes: fullSnapshot.targetTypes,
-              additionalReferenceIds: [...new Set([
-                ...(fullSnapshot.referenceIds || []), ...appliedClassIds,
-                ...(fixedStructurePlan.moves || []).flatMap((item) => [item.classId, item.destinationId]).map(resolveAppliedId)
-              ])]
-            });
-            const referenceIds = recoverySnapshot.referenceIds.filter((id) => !targetIdSet.has(id))
-              .sort((left, right) => String(left).localeCompare(String(right)));
-            checkpointScopeSignature = JSON.stringify({
-              version: 'fixed-structure-paged-reorganization-v8', structureMode,
-              structureContextMode: work.structureContextMode || 'selected_targets_only',
-              sourceStateSignature: recoverySnapshot.scope?.stateSignature || '',
-              targetIds: orderedTargetIds, referenceIds,
-              referenceHierarchy: recoverySnapshot.context?.referenceHierarchy === true,
-              targetTypes: [...(recoverySnapshot.targetTypes || [])].sort(), pageSize
-            });
-            checkpointFingerprint = recoverySnapshot.fingerprint;
-            checkpointStateSignature = recoverySnapshot.scope?.stateSignature || '';
-            checkpointDataVersion = recoverySnapshot.scope?.dataVersion || checkpointDataVersion;
-            checkpointScope = recoverySnapshot.scope;
-            checkpointStructurePlan = {
-              ...fixedStructurePlan,
-              structureSignature: JSON.stringify({
-                scopeSignature: checkpointScopeSignature, version: 'fixed-reorganization-structure-v8'
-              }),
-              sourceFingerprint: checkpointFingerprint,
-              sourceStateSignature: checkpointStateSignature,
-              structureContextMode: work.structureContextMode || 'selected_targets_only',
-              structureApplied: true, appliedClassIds,
-              categories: appliedCategories, additions: [], moves: [], excludedOldMiddleIds: []
-            };
-          }
-          const checkpoint = buildPagedReorganizationCheckpoint({
-            stage: structureWasCommitted ? 'reorganization_structure_commit_recovery_required' : 'reorganization_structure_apply_failed',
-            pageResultMap, orderedTargetIds, dataVersion: checkpointDataVersion, scopeSignature: checkpointScopeSignature,
-            sourceFingerprint: checkpointFingerprint,
-            sourceStateSignature: checkpointStateSignature, pageSize, revisionCount,
-            structurePlan: checkpointStructurePlan, structurePlanState: 'ready', structureApproval: 'approved', pages
-          });
-          checkpoint.lastFailure = {
-            code: 'REORGANIZATION_STRUCTURE_APPLY_FAILED',
-            message: String(error?.message || '構造案を適用できませんでした。').slice(0, 1200),
-            occurredAt: Date.now()
-          };
-          await onCheckpoint?.({ ...checkpoint, ...(checkpointScope ? { scope: checkpointScope } : {}) });
-          return {
-            status: 'failed', message: structureWasCommitted
-              ? `構造案は反映されましたが、後続処理でエラーが発生しました。適用済み状態を保存して再開できます。${String(error?.message || '').slice(0, 500)}`
-              : `構造案を適用できませんでした。構造は変更されていません。${String(error?.message || '').slice(0, 500)}`,
-            checkpoint, metrics: totalMetrics
-          };
-        }
-
-        const idRemaps = structureCandidate.idRemaps instanceof Map
-          ? structureCandidate.idRemaps : new Map(Object.entries(structureCandidate.idRemaps || {}));
-        const resolveAppliedId = (id) => idRemaps.get(id) || id;
-        const afterParentByChild = new Map((structureCandidate.relations || []).map(({ child, parent }) => [child, parent]));
-        const appliedCategories = (fixedStructurePlan.categories || []).map((category) => {
-          const classId = resolveAppliedId(category.kind === 'new_middle' ? category.tempId : category.classId);
-          return {
-            ...category, kind: 'existing_middle', classId, tempId: null,
-            parentId: resolveAppliedId(category.parentId), currentParentId: afterParentByChild.get(classId) || null
-          };
-        });
-        const appliedClassIds = [...new Set(appliedCategories.map((item) => item.classId).filter(Boolean))];
-        const appliedStructurePlan = {
-          ...fixedStructurePlan,
-          sourceFingerprint: editorContext.getFingerprint(),
-          structureContextMode: work.structureContextMode || 'selected_targets_only',
-          structureApplied: true, appliedClassIds,
-          categories: appliedCategories,
-          additions: [], moves: [], excludedOldMiddleIds: []
-        };
-        const nextSnapshot = editorContext.createSnapshot({
-          message: work.objective,
-          selectedIds: orderedTargetIds,
-          referenceHierarchy: fullSnapshot.context.referenceHierarchy === true,
-          targetTypes: fullSnapshot.targetTypes,
-          additionalReferenceIds: [...new Set([
-            ...(fullSnapshot.referenceIds || []), ...appliedClassIds,
-            ...(fixedStructurePlan.moves || []).flatMap((item) => [item.classId, item.destinationId]).map(resolveAppliedId)
-          ])]
-        });
-        const nextReferences = nextSnapshot.referenceIds.filter((id) => !targetIdSet.has(id))
-          .sort((left, right) => String(left).localeCompare(String(right)));
-        const nextScopeSignature = JSON.stringify({
-          version: 'fixed-structure-paged-reorganization-v8', structureMode,
-          structureContextMode: work.structureContextMode || 'selected_targets_only',
-          sourceStateSignature: nextSnapshot.scope?.stateSignature || '',
-          targetIds: orderedTargetIds, referenceIds: nextReferences,
-          referenceHierarchy: nextSnapshot.context?.referenceHierarchy === true,
-          targetTypes: [...(nextSnapshot.targetTypes || [])].sort(), pageSize
-        });
-        const readyStructurePlan = {
-          ...appliedStructurePlan,
-          structureSignature: JSON.stringify({ scopeSignature: nextScopeSignature, version: 'fixed-reorganization-structure-v8' }),
-          sourceFingerprint: nextSnapshot.fingerprint,
-          sourceStateSignature: nextSnapshot.scope?.stateSignature || ''
-        };
-        if (editorContext.getFingerprint() !== nextSnapshot.fingerprint || nextSnapshot.editableIds.length !== orderedTargetIds.length) {
-          const checkpoint = buildPagedReorganizationCheckpoint({
-            stage: 'reorganization_structure_applied_scope_refresh_failed', pageResultMap, orderedTargetIds,
-            dataVersion: nextSnapshot.scope?.dataVersion || work.scope?.dataVersion || '', scopeSignature: nextScopeSignature,
-            sourceFingerprint: nextSnapshot.fingerprint,
-            sourceStateSignature: nextSnapshot.scope?.stateSignature || '', pageSize, revisionCount,
-            structurePlan: readyStructurePlan, structurePlanState: 'ready', structureApproval: 'approved', pages
-          });
-          checkpoint.lastFailure = {
-            code: 'REORGANIZATION_SCOPE_REFRESH_FAILED',
-            message: '構造適用後の対象範囲を確認できません。', occurredAt: Date.now()
-          };
-          await onCheckpoint?.({ ...checkpoint, scope: nextSnapshot.scope });
-          return { status: 'failed', message: '構造案は適用されましたが、移動判定用の対象範囲を再取得できませんでした。保存済み作業から再開できます。', checkpoint, metrics: totalMetrics };
-        }
-        const nextPages = createReorganizationPages(orderedTargetIds, pageSize)
-          .map((page) => ({ ...page, status: 'pending', result: null }));
-        const nextPagedState = {
-          version: 'fixed-structure-paged-reorganization-v8',
-          scopeSignature: nextScopeSignature,
-          sourceFingerprint: nextSnapshot.fingerprint,
-          sourceStateSignature: nextSnapshot.scope?.stateSignature || '',
-          pageSize, revisionCount: 0, structurePlanState: 'ready', structureApproval: 'approved',
-          structurePlan: readyStructurePlan, pages: nextPages
-        };
-        await onCheckpoint?.({
-          stage: 'reorganization_structure_applied', cursor: 0, completedIds: [],
-          remainingIds: orderedTargetIds, dataVersion: nextSnapshot.scope?.dataVersion || '',
-          pagedReorganization: nextPagedState, scope: nextSnapshot.scope
-        });
-        work.scope = nextSnapshot.scope;
-        return buildProposal({
-          work, plan, message: work.objective, signal,
-          workContext: {
-            ...workContext, scope: nextSnapshot.scope,
-            scopeSnapshot: nextSnapshot,
-            expandedScopeSnapshot: nextSnapshot.context.referenceHierarchy ? nextSnapshot : null,
-            scopeIsStale: false,
-            reorganizationAccumulatedMetrics: totalMetrics
-          },
-          onProgress, onCheckpoint
-        });
+        recordReorganizationPerformanceValues({
+          phase: 'reorganization_flow', flowStage: 'structure_deferred_to_preview'
+        }, work.conversationId);
       }
+      recordReorganizationPerformanceValues({
+        phase: 'reorganization_flow', flowStage: 'move_judgment_started'
+      }, work.conversationId);
       const runPage = createReorganizationPageRunner({
         editorContext, fullSnapshot, work, workContext, plan, message, signal, onProgress,
         structurePlan: fixedStructurePlan, structureParentIds, reorganizationMoveDestinations, classes, buildProposalInUnit,
@@ -2126,6 +1944,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           try {
             const result = await runScopedAgentLoop({
               client, apiKey: config.apiKey, model: config.model, signal,
+              diagnosticTaskLabel: '再編理由の作成',
               input: [
                 { role: 'system', content: `あなたは確定済みのクラス変更案について、利用者向けの短い説明を作ります。移動先や操作は決定・変更しません。${includeOverallSummary ? 'overallSummaryは確定結果と提示された分類基準から、全体としてどの考え方で案をまとめたかを1〜2文で説明します。内部の思考過程や推測は書かず、結果にない内容を加えません。' : ''} reasonsは各グループについて、移動先の分類基準と対象例の具体的な共通点を結び付けて説明してください。「分類基準に合致します」などの定型句だけは禁止です。対象例から根拠を説明できない場合はreasonをnullにしてください。入力情報にない事実を補わず、簡潔にしてください。` },
                 { role: 'user', content: JSON.stringify({ ...(includeOverallSummary ? { outcome: summaryContext } : {}), groups: requestGroups }) }
@@ -2223,6 +2042,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const planNotices = [];
       if (fixedStructurePlan.structureApplied) {
         planNotices.push('承認された構造案を先に適用し、適用後の階層を使って移動先ごとの変更案を作成しました。');
+      } else if ((fixedStructurePlan.additions || []).length || (fixedStructurePlan.moves || []).length) {
+        planNotices.push('承認済みの構造案と対象クラスの移動を一つのプレビューにまとめました。クラスの追加・構造変更はプレビューの適用時に反映されます。');
       }
       if (work.checkpoint?.scopeRestorationNotice) {
         planNotices.push(`対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案と移動案を作り直しました。`);
@@ -2481,6 +2302,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const config = getApiRequestConfig();
       const outcomeResult = await runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
+        diagnosticTaskLabel: '変更結果の要約',
         input: [
           { role: 'system', content: 'あなたはクラス変更案の最終報告文を作ります。提示された集計と提案概要から、どの基準・考え方で変更案をまとめたかを日本語で1〜2文にしてください。内部の思考過程は書かず、根拠のない解釈や個別の理由を加えず、結果に含まれる分類基準と提案概要を要約してください。' },
           { role: 'user', content: JSON.stringify({

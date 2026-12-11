@@ -80,7 +80,9 @@ export function createReorganizationPageRunner({
             inputTokens: Number(result.metrics?.inputTokens) || 0,
             outputTokens: Number(result.metrics?.outputTokens) || 0,
             totalTokens: Number(result.metrics?.totalTokens) || 0,
-            aiRequestElapsedMs: Math.round(Number(result.metrics?.requestElapsedMs) || 0)
+            aiRequestElapsedMs: Math.round(Number(result.metrics?.requestElapsedMs) || 0),
+            nonAiElapsedMs: Math.max(0, Math.round((globalThis.performance?.now?.() ?? Date.now())
+              - pageMeasurement.startedAt - (Number(result.metrics?.requestElapsedMs) || 0)))
           });
         }
         return { terminal: result };

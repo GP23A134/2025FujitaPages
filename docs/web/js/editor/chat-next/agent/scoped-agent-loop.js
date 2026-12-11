@@ -32,6 +32,7 @@ export async function runScopedAgentLoop({
   onRequest,
   onRequestTiming,
   onRequestUsage,
+  diagnosticTaskLabel,
   signal,
   onProgress
 }) {
@@ -62,7 +63,7 @@ export async function runScopedAgentLoop({
         apiKey, model, input: boundedInput,
         ...(toolsAvailable ? { tools } : {}),
         ...(textFormat ? { textFormat } : {}),
-        maxOutputTokens, maxRequestBytes, onRequest, onRequestUsage, signal
+        maxOutputTokens, maxRequestBytes, onRequest, onRequestUsage, signal, diagnosticTaskLabel
       });
     } finally {
       if (onRequestTiming) {

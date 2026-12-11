@@ -61,6 +61,7 @@ export async function requestReorganizationStructurePlan({
     try {
       const response = await client.request({
         apiKey: config.apiKey, model: config.model, input: selectedInput.input,
+        diagnosticTaskLabel: '中間クラス構造案作成',
         textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
         maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
       });
@@ -100,6 +101,7 @@ export async function requestReorganizationStructurePlan({
           ];
           const repairResponse = await client.request({
             apiKey: config.apiKey, model: config.model, input: repairInput,
+            diagnosticTaskLabel: '中間クラス構造案作成',
             textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
             maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
           });

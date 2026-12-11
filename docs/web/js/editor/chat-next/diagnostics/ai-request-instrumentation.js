@@ -53,6 +53,7 @@ export function createInstrumentedAiClient(client) {
           diagnostics.record({
             phase: failed ? 'ai_client_request_failed' : 'ai_client_request',
             conversationKey: diagnostics.getConversationKey?.() ?? null,
+            taskLabel: options.diagnosticTaskLabel || null,
             elapsedMs: Math.round(endedAt - startedAt),
             heapBeforeBytes,
             heapAfterBytes,
