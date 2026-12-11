@@ -199,6 +199,7 @@ test('groups upward moves and removal of an unused old middle class with its reo
   assert.ok(grouped[0].operations.some((operation) => operation.type === 'deleteClass'
     && operation.classId === 'middle-old'));
   assert.equal(grouped[0].operationPolicy.allowDelete, true);
+  assert.equal(grouped[0].operationPolicy.reparentDescendantsOnDelete, true);
 });
 
 test('does not delete an old middle class reused by a same-parent new category', () => {
@@ -224,6 +225,36 @@ test('does not delete an old middle class reused by a same-parent new category',
   assert.equal(proposal.operations.some((operation) => operation.type === 'deleteClass'), false);
   assert.ok(proposal.operations.some((operation) => operation.type === 'moveClass'
     && operation.destinationId === 'middle-existing'));
+});
+
+test('passes the full selected scope to deletion validation and reparents other selected descendants', () => {
+  const classes = [
+    { id: 't_1', type: 'top', label: '上位分類' },
+    { id: 'm_1', type: 'middle', label: '旧分類' },
+    { id: 'c_1', type: 'class', label: '移動対象' },
+    { id: 'c_2', type: 'class', label: '同じ選択範囲の配下' }
+  ];
+  const relations = [
+    { child: 'm_1', parent: 't_1', relation: 'subClassOf' },
+    { child: 'c_1', parent: 'm_1', relation: 'subClassOf' },
+    { child: 'c_2', parent: 'm_1', relation: 'subClassOf' }
+  ];
+  const editor = { getState: () => ({ classes, relations }), applyOperations: loadProductionApplyOperations() };
+  const fingerprint = JSON.stringify({ classes, relations });
+  const [proposal] = createCombinedReorganizationPreviews([
+    { ...item('scope-aware-delete', [move('c_1', 't_1')], ['c_1']), baseFingerprint: fingerprint,
+      availableIds: ['t_1', 'm_1', 'c_1', 'c_2'] }
+  ], [], editor, 'scope-aware-delete', {
+    additions: [], cleanupEditableIds: ['c_1', 'c_2'], excludedOldMiddleIds: ['m_1'], categories: []
+  });
+
+  assert.ok(proposal.editableIds.includes('c_2'));
+  assert.ok(proposal.availableIds.includes('c_2'));
+  const candidate = editor.applyOperations(proposal.operations, fingerprint,
+    proposal.editableIds, proposal.availableIds, proposal.operationPolicy);
+  assert.equal(candidate.classes.some((item) => item.id === 'm_1'), false);
+  assert.equal(candidate.relations.find((relation) => relation.child === 'c_1')?.parent, 't_1');
+  assert.equal(candidate.relations.find((relation) => relation.child === 'c_2')?.parent, 't_1');
 });
 
 test('does not replace a same-name middle class under a different parent', () => {

@@ -557,8 +557,11 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     .filter((classId) => classId && classById.has(classId)
       && !reusedClassIds.has(classId))
     .map((classId) => ({ type: 'deleteClass', classId })));
+  const cleanupEditableIds = [...new Set(structurePlan?.cleanupEditableIds || [])];
   for (const operation of oldClassDeletions) {
-    ensureGroup(operation.classId, groupForSourceMiddle(operation.classId) || operation.classId).deletions.push(operation);
+    const group = ensureGroup(operation.classId, groupForSourceMiddle(operation.classId) || operation.classId);
+    group.deletions.push(operation);
+    cleanupEditableIds.forEach((id) => group.editableIds.add(id));
   }
 
   const groupByParent = groups;
@@ -608,12 +611,15 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       ...(oldClassDeletions.length ? ['deleteClass'] : [])
     ])],
     ...(oldClassDeletions.length ? { allowDelete: true,
-      requireAllDescendantsEditableForDelete: true, reparentDescendantsOnDelete: false } : {}),
+      requireAllDescendantsEditableForDelete: true, reparentDescendantsOnDelete: true } : {}),
     ...(moveSourceTypes.length ? { moveSourceTypes } : {}),
     ...(approvedAdditionTypes.length ? { addClassTypes: approvedAdditionTypes } : {})
   };
-  const validationEditableIds = [...new Set([...movesByClassId.keys(), ...oldClassDeletions.map((operation) => operation.classId)])];
+  const validationEditableIds = [...new Set([
+    ...movesByClassId.keys(), ...oldClassDeletions.map((operation) => operation.classId), ...cleanupEditableIds
+  ])];
   const validationAvailableIds = new Set(items.flatMap((item) => item.availableIds || []));
+  cleanupEditableIds.forEach((id) => validationAvailableIds.add(id));
   validationOperations.forEach((operation) => {
     for (const id of [operation.classId, operation.destinationId, operation.parentId, operation.temporaryId]) {
       if (id) validationAvailableIds.add(id);
@@ -669,6 +675,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
         ...group.editableIds
       ])];
       const availableIds = new Set(sourceItems.flatMap((item) => item.availableIds || []));
+      if (group.deletions.length) cleanupEditableIds.forEach((id) => availableIds.add(id));
       for (const operation of operations) {
         for (const id of [operation.classId, operation.destinationId, operation.parentId, operation.temporaryId]) {
           if (id) availableIds.add(id);
