@@ -11,12 +11,23 @@ const { REORGANIZATION_STRUCTURE_INPUT_PROFILES, createReorganizationStructureIn
   `${source}\nreturn { REORGANIZATION_STRUCTURE_INPUT_PROFILES, createReorganizationStructureInputCandidates, selectReorganizationStructureInput };`
 )();
 
-test('shrinks structure request content while preserving selected targets and target groups', () => {
+test('preserves every clustered target label across input profiles while shrinking existing context', () => {
+  const selectedTargets = {
+    editableCount: 1059,
+    targetGroups: Array.from({ length: 3 }, (_, index) => ({ key: `R${index + 1}`, targetCount: 353,
+      clusters: [{ key: `R${index + 1}-C1`, targetCount: 353,
+        members: Array.from({ length: 353 }, (_, memberIndex) => ({ type: 'class', label: `対象${index}-${memberIndex}` })) }] }))
+  };
   const candidates = createReorganizationStructureInputCandidates({
     objective: '整理', latestInstruction: '再編', targetTypes: ['leaf'],
-    summarizeTargets: ({ maxExamples, maxGroups }) => ({ editableCount: 1059, maxExamples, maxGroups,
-      targetGroups: Array.from({ length: maxGroups }, (_, index) => ({ key: `R${index + 1}`, targetCount: maxExamples,
-        examples: Array(maxExamples).fill(null).map((_, exampleIndex) => ({ id: `target-${index}-${exampleIndex}`, label: '対象' })) })) })
+    summarizeTargets: () => selectedTargets,
+    existingStructureContext: {
+      sourceTopClasses: [{ id: 'top', label: '上'.repeat(160) }],
+      oldMiddleClasses: Array.from({ length: 3 }, (_, index) => ({ id: `middle-${index}`, label: `中間${index}`,
+        targetCount: 353, examples: selectedTargets.targetGroups[index].clusters[0].members })),
+      eligibleParents: [{ id: 'top', label: '上'.repeat(160), type: 'top' }],
+      eligibleDestinations: [{ id: 'middle-1', label: '中間'.repeat(160), type: 'middle', parentId: 'top' }]
+    }
   });
   const measureBytes = (input) => new TextEncoder().encode(JSON.stringify(input)).byteLength;
   const maxBytes = measureBytes(candidates[1].input);
@@ -26,15 +37,18 @@ test('shrinks structure request content while preserving selected targets and ta
   assert.ok(selected.profileIndex > 0);
   const payload = JSON.parse(selected.input.at(-1).content);
   assert.equal(payload.selectedTargets.editableCount, 1059);
-  assert.equal(payload.selectedTargets.targetGroups.length, REORGANIZATION_STRUCTURE_INPUT_PROFILES[selected.profileIndex].maxGroups);
+  assert.deepEqual(payload.selectedTargets, selectedTargets);
+  assert.equal(payload.selectedTargets.targetGroups.length, 3);
+  assert.equal(payload.selectedTargets.targetGroups.reduce((sum, group) => sum + group.clusters
+    .reduce((count, cluster) => count + cluster.members.length, 0), 0), 1059);
+  assert.equal(payload.existingStructureContext.oldMiddleClasses.length, 3);
+  assert.equal(Object.hasOwn(payload.existingStructureContext.oldMiddleClasses[0].examples[0], 'id'), false);
   assert.equal(Object.hasOwn(payload, 'referenceHierarchy'), false);
-  assert.equal(Object.hasOwn(payload, 'sourceTopClasses'), false);
-  assert.equal(Object.hasOwn(payload, 'eligibleParents'), false);
-  assert.equal(Object.hasOwn(payload, 'eligibleDestinations'), false);
-  assert.equal(Object.hasOwn(payload, 'oldMiddleClasses'), false);
-  assert.match(selected.input[0].content, /上下関係がある場合/u);
+  assert.match(selected.input[0].content, /意味の上下/u);
   assert.match(selected.input[0].content, /入れ子/u);
-  assert.match(selected.input[0].content, /既存クラスIDを出力しない/u);
+  assert.match(selected.input[0].content, /既存構造は参考情報/u);
+  assert.match(selected.input[0].content, /ローカルの参考グループ/u);
+  assert.match(selected.input[0].content, /分割・統合・無視/u);
 });
 
 test('returns no structure input when even the smallest profile exceeds the request limit', () => {
@@ -67,6 +81,7 @@ test('includes existing class context only when the organizer mode is selected',
   assert.match(organizeInput[0].content, /existing_middle/u);
   assert.match(organizeInput[0].content, /選択対象外のクラスは構造案に含めない/u);
   assert.match(freshInput[0].content, /new_middleだけ/u);
+  assert.match(freshInput[0].content, /既存クラスIDを出力しない/u);
 });
 
 test('revision input explicitly requires the complete structure and unchanged partial nodes', () => {
@@ -90,4 +105,22 @@ test('structure revision resets draft new categories and retains omitted existin
   assert.match(source, /preservedPreviousStructureCount = resetDraft\.preservedExistingCount/u);
   assert.match(source, /前回の新設案は再利用せず、既存クラス\$\{preservedPreviousStructureCount\}件を維持/u);
   assert.match(source, /未選択カテゴリ\$\{preservedPreviousStructureCount\}件は前回案のまま維持/u);
+});
+
+test('does not cap the number of locally clustered target names', () => {
+  const summarySource = fs.readFileSync(path.join(__dirname, '../web/js/editor/chat-next/proposals/reorganization-structure-summary.js'), 'utf8')
+    .replace(/^export function /gm, 'function ');
+  const { reorganizationStructureSummary } = new Function(`${summarySource}\nreturn { reorganizationStructureSummary };`)();
+  const targets = Array.from({ length: 640 }, (_, index) => ({
+    id: `opaque-${index}`, type: 'class', label: index % 2 ? `水質保全 対象${index}` : `河川保全 対象${index}`,
+    access: 'editable', parentId: 'top'
+  }));
+  const summary = reorganizationStructureSummary({ context: { classes: [
+    { id: 'top', type: 'top', label: '環境', access: 'reference_only' }, ...targets
+  ] } });
+  const members = summary.targetGroups.flatMap((group) => group.clusters.flatMap((cluster) => cluster.members));
+  assert.equal(summary.editableCount, 640);
+  assert.equal(members.length, 640);
+  assert.equal(members.some((member) => Object.hasOwn(member, 'id')), false);
+  assert.ok(summary.targetGroups[0].clusters.length < 640, '関連ラベルをローカルでまとめる');
 });

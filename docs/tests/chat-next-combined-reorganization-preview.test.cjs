@@ -166,7 +166,7 @@ test('reuses a same-name existing middle class under the same parent without del
   assert.equal(candidate.relations.find((relation) => relation.child === 'class-b')?.parent, 'middle-child');
 });
 
-test('groups upward moves and removal of an unused old middle class with its reorganization', () => {
+test('keeps old middle classes when their descendants are reorganized', () => {
   const classes = [
     { id: 'top-1', type: 'top', label: '上位分類' },
     { id: 'middle-old', type: 'middle', label: '旧分類' },
@@ -191,15 +191,11 @@ test('groups upward moves and removal of an unused old middle class with its reo
   });
 
   assert.equal(grouped.length, 1);
-  assert.deepEqual(grouped[0].operations.map((operation) => operation.type), [
-    'addClass', 'moveClass', 'moveClass', 'deleteClass'
-  ]);
+  assert.deepEqual(grouped[0].operations.map((operation) => operation.type), ['addClass', 'moveClass', 'moveClass']);
   assert.ok(grouped[0].operations.some((operation) => operation.type === 'moveClass'
     && operation.classId === 'class-hold' && operation.destinationId === 'top-1'));
-  assert.ok(grouped[0].operations.some((operation) => operation.type === 'deleteClass'
-    && operation.classId === 'middle-old'));
-  assert.equal(grouped[0].operationPolicy.allowDelete, true);
-  assert.equal(grouped[0].operationPolicy.reparentDescendantsOnDelete, true);
+  assert.equal(grouped[0].operations.some((operation) => operation.type === 'deleteClass'), false);
+  assert.equal(grouped[0].operations.some((operation) => operation.type === 'deleteClass'), false);
 });
 
 test('does not delete an old middle class reused by a same-parent new category', () => {
@@ -227,7 +223,7 @@ test('does not delete an old middle class reused by a same-parent new category',
     && operation.destinationId === 'middle-existing'));
 });
 
-test('passes the full selected scope to deletion validation and reparents other selected descendants', () => {
+test('does not delete an old middle class or reparent its other descendants', () => {
   const classes = [
     { id: 't_1', type: 'top', label: '上位分類' },
     { id: 'm_1', type: 'middle', label: '旧分類' },
@@ -241,20 +237,19 @@ test('passes the full selected scope to deletion validation and reparents other 
   ];
   const editor = { getState: () => ({ classes, relations }), applyOperations: loadProductionApplyOperations() };
   const fingerprint = JSON.stringify({ classes, relations });
-  const [proposal] = createCombinedReorganizationPreviews([
+  const [moveProposal] = createCombinedReorganizationPreviews([
     { ...item('scope-aware-delete', [move('c_1', 't_1')], ['c_1']), baseFingerprint: fingerprint,
       availableIds: ['t_1', 'm_1', 'c_1', 'c_2'] }
   ], [], editor, 'scope-aware-delete', {
     additions: [], cleanupEditableIds: ['c_1', 'c_2'], excludedOldMiddleIds: ['m_1'], categories: []
   });
 
-  assert.ok(proposal.editableIds.includes('c_2'));
-  assert.ok(proposal.availableIds.includes('c_2'));
-  const candidate = editor.applyOperations(proposal.operations, fingerprint,
-    proposal.editableIds, proposal.availableIds, proposal.operationPolicy);
-  assert.equal(candidate.classes.some((item) => item.id === 'm_1'), false);
+  assert.equal(moveProposal.operations.some((operation) => operation.type === 'deleteClass'), false);
+  const candidate = editor.applyOperations(moveProposal.operations, fingerprint,
+    moveProposal.editableIds, moveProposal.availableIds, moveProposal.operationPolicy);
+  assert.equal(candidate.classes.some((item) => item.id === 'm_1'), true);
   assert.equal(candidate.relations.find((relation) => relation.child === 'c_1')?.parent, 't_1');
-  assert.equal(candidate.relations.find((relation) => relation.child === 'c_2')?.parent, 't_1');
+  assert.equal(candidate.relations.find((relation) => relation.child === 'c_2')?.parent, 'm_1');
 });
 
 test('does not replace a same-name middle class under a different parent', () => {

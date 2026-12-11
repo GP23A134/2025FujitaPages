@@ -305,6 +305,7 @@ test('design reorganization keeps target coverage after reference-only retries o
   let aiCalls = 0;
   let structurePlanCalls = 0;
   const structureInputSizes = [];
+  const structureInstructionSizes = [];
   const runScopedAgentLoop = async ({ input }) => {
     aiCalls += 1;
     const payloadText = input.at(-1)?.content;
@@ -345,6 +346,7 @@ test('design reorganization keeps target coverage after reference-only retries o
       structurePlanCalls += 1;
       onRequest?.({ requestBytes: 128, attempt: 0 });
       structureInputSizes.push(input.at(-1).content.length);
+      structureInstructionSizes.push(input[0].content.length);
       if (structurePlanCalls === 1) {
         const tooLarge = new Error('provider input too large');
         tooLarge.code = 'request_too_large';
@@ -395,7 +397,8 @@ test('design reorganization keeps target coverage after reference-only retries o
   assert.ok(result.proposals.every((item) => item.baseDataHash === 'preview-data-hash'),
     'reorganization previews use the same data hash as the preview validator');
   assert.equal(structurePlanCalls, 3);
-  assert.ok(structureInputSizes[1] < structureInputSizes[0]);
+  assert.equal(structureInputSizes[1], structureInputSizes[0], '入力サイズ対応でも対象クラス名は省略しない');
+  assert.ok(structureInstructionSizes[1] < structureInstructionSizes[0], 'サイズ超過時は指示文を短くして全対象を保つ');
   assert.ok(result.checkpoint.pagedReorganization.structurePlan.categories.length === 0,
     '参照先候補があれば空の構造案でも移動判定を続ける');
   assert.ok(aiCalls >= 3);
@@ -655,15 +658,14 @@ test('continues through every target even when the first 200 have a high hold ra
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined);
-  assert.equal(result.proposals.length, 3, '中間クラス単位の変更を100操作以内に分割する');
+  assert.equal(result.proposals.length, 3, '中間クラス単位の移動案を100操作以内に分割する');
   assert.equal(result.targetReviews.length, 201);
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 1);
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 200);
   const finalOperations = result.proposals.flatMap((item) => item.proposal.operations);
   assert.equal(finalOperations.filter((operation) => operation.type === 'moveClass'
     && operation.destinationId === 'top-1').length, 200, '保留対象は旧中間クラスから上位クラスへ移す');
-  assert.equal(finalOperations.filter((operation) => operation.type === 'deleteClass'
-    && operation.classId === 'middle-1').length, 1, '再利用されない旧中間クラスを削除する');
+  assert.equal(finalOperations.filter((operation) => operation.type === 'deleteClass').length, 0, '旧中間クラスは削除しない');
   assert.equal(finalOperations.some((operation) => operation.type === 'moveClass'
     && operation.destinationId === 'unclassified'), false, '未分類を退避先として使わない');
   assert.ok(result.proposals.every((item) => item.proposal.operations.length <= 100));

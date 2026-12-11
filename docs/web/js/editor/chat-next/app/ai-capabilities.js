@@ -1129,9 +1129,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             });
             const group = oldMiddleGroups.get(current.id);
             group.targetCount += 1;
-            if (group.examples.length < 24) group.examples.push({
-              id: target.id, type: target.type, label: String(target.label || '').slice(0, 160)
-            });
+            group.examples.push({ type: target.type, label: String(target.label || '') });
           }
         }
         const existingStructureContext = useExistingStructure ? {
@@ -1408,36 +1406,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         await onCheckpoint?.(checkpoint);
         return { status: 'failed', message: failureMessage, metrics: totalMetrics, checkpoint };
       }
-      // Retire old editable middle classes that the approved structure does not
-      // reuse. The final proposal moves their retained/held targets upward first.
-      const reusedMiddleIds = new Set((fixedStructurePlan.categories || [])
-        .filter((item) => item.kind === 'existing_middle' && item.classId)
-        .map((item) => item.classId));
-      const childrenByParent = new Map();
-      for (const relation of editorContext.editor.getState().relations || []) {
-        if (!childrenByParent.has(relation.parent)) childrenByParent.set(relation.parent, []);
-        childrenByParent.get(relation.parent).push(relation.child);
-      }
-      const editableIds = new Set(fullSnapshot.editableIds || []);
-      fixedStructurePlan.cleanupEditableIds = [...editableIds];
-      const hasUnselectedDescendant = (rootId) => {
-        const pending = [...(childrenByParent.get(rootId) || [])];
-        const visited = new Set();
-        while (pending.length) {
-          const childId = pending.pop();
-          if (visited.has(childId)) continue;
-          visited.add(childId);
-          if (!editableIds.has(childId)) return true;
-          pending.push(...(childrenByParent.get(childId) || []));
-        }
-        return false;
-      };
-      const oldMiddleCandidates = classes.filter((item) => item.type === 'middle'
-        && sourceHierarchyIds.has(item.id) && !reusedMiddleIds.has(item.id));
-      fixedStructurePlan.preservedOldMiddleIds = oldMiddleCandidates
-        .filter((item) => hasUnselectedDescendant(item.id)).map((item) => item.id).sort();
-      fixedStructurePlan.excludedOldMiddleIds = oldMiddleCandidates
-        .filter((item) => !hasUnselectedDescendant(item.id)).map((item) => item.id).sort();
+      fixedStructurePlan.preservedOldMiddleIds = classes
+        .filter((item) => item.type === 'middle' && sourceHierarchyIds.has(item.id))
+        .map((item) => item.id).sort();
+      fixedStructurePlan.excludedOldMiddleIds = [];
+      fixedStructurePlan.cleanupEditableIds = [];
       fixedStructurePlan.moves = (fixedStructurePlan.categories || [])
         .filter((item) => item.kind === 'existing_middle' && item.currentParentId && item.parentId
           && item.currentParentId !== item.parentId)
@@ -2118,7 +2091,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (fixedStructurePlan.preservedOldMiddleIds?.length) {
         const retainedLabels = fixedStructurePlan.preservedOldMiddleIds
           .map((id) => classes.find((item) => item.id === id)?.label || id).slice(0, 8);
-        planNotices.push(`配下に未選択クラスがあるため、旧中間クラス${retainedLabels.join('、')}${fixedStructurePlan.preservedOldMiddleIds.length > retainedLabels.length ? ' ほか' : ''}は削除せず残します。`);
+        planNotices.push(`旧中間クラスは削除せず残します（${retainedLabels.join('、')}${fixedStructurePlan.preservedOldMiddleIds.length > retainedLabels.length ? ' ほか' : ''}）。`);
       }
       if (work.checkpoint?.scopeRestorationNotice) {
         planNotices.push(`対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案と移動案を作り直しました。`);

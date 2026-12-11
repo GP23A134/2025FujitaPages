@@ -76,6 +76,11 @@ test('applying a proposal releases dependent movement when its current source an
   assert.match(preview, /Object\.entries\(dependency\?\.resolvedTemporaryIds \|\| \{\}\)/u);
 });
 
+test('applying one proposal automatically opens the next unlocked preview', () => {
+  const controller = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview-controller.js');
+  assert.match(controller, /if \(result\.nextProposal\)\s*\{[\s\S]*?await proposalPreview\.transitionPreview\(\(\) => proposalPreview\.showPreview\(result\.nextProposal\)\)/u);
+});
+
 test('temporary class references use persisted real IDs and do not guess by duplicate labels', () => {
   const preview = read('web/js/editor/chat-next/ui/proposal-review/proposal-preview.js');
   const start = preview.indexOf('export function resolveTemporaryClassReferences(');

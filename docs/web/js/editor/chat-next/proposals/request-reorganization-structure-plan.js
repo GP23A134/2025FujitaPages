@@ -132,7 +132,9 @@ export async function requestReorganizationStructurePlan({
     } catch (requestError) {
       error = requestError;
       if (signal?.aborted || requestError?.name === 'AbortError' || requestError?.code !== 'request_too_large') break;
-      selectedInput = selectReorganizationStructureInput(candidates.filter((item) => item.profileIndex > selectedInput.profileIndex), {
+      const selectedContent = JSON.stringify(selectedInput.input);
+      selectedInput = selectReorganizationStructureInput(candidates.filter((item) => item.profileIndex > selectedInput.profileIndex
+        && JSON.stringify(item.input) !== selectedContent), {
         maxBytes: maxRequestBytes, measureBytes: measureRequestBytes
       });
       if (!selectedInput) break;

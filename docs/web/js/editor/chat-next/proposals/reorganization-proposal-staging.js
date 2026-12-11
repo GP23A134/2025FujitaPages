@@ -19,27 +19,52 @@ export function attachStructureProposalDependencies(staged) {
   const structureItems = staged.proposals.filter((item) => item.stage === 'structure' || containsAddition(item));
   const structureIds = structureItems.map((item) => item.proposal.id);
   const structureProposalByTemporaryId = new Map();
+  const proposalRootById = new Map(staged.proposals.map((item) => [item.proposal.id,
+    item.choiceBundleRootId || item.proposal.id]));
   structureItems.forEach((item) => {
     for (const operation of item.operations || item.proposal?.operations || []) {
       if (operation.type === 'addClass' && operation.temporaryId) {
-        structureProposalByTemporaryId.set(operation.temporaryId, item.proposal.id);
+        structureProposalByTemporaryId.set(operation.temporaryId,
+          proposalRootById.get(item.proposal.id) || item.proposal.id);
       }
     }
   });
+  const alternativeGroupByProposalId = new Map();
+  for (const group of staged.alternativeGroups || []) {
+    for (const id of group.proposalIds || []) alternativeGroupByProposalId.set(id, group.proposalIds);
+  }
   structureItems.forEach((item) => {
     const parentProposalIds = [...new Set((item.operations || item.proposal?.operations || [])
       .filter((operation) => operation.type === 'addClass')
       .map((operation) => structureProposalByTemporaryId.get(operation.parentId))
       .filter((id) => id && id !== item.proposal.id))];
     if (!parentProposalIds.length) return;
-    if (parentProposalIds.length > 1) {
-      throw new Error('複数の独立した新設親に依存する構造案は、安全な順序を確定できないため分けてください。');
+    const requiredIds = new Set([
+      ...(item.structureDependencyId ? [item.structureDependencyId] : []),
+      ...(item.structureGateIds || []), ...parentProposalIds
+    ].filter((id) => id && id !== item.proposal.id));
+    const requiredGroups = [...(item.structureGateGroups || [])].map((ids) => [...ids]);
+    for (const id of [...requiredIds]) {
+      const alternativeIds = alternativeGroupByProposalId.get(id);
+      if (!alternativeIds) continue;
+      alternativeIds.forEach((alternativeId) => requiredIds.delete(alternativeId));
+      if (!requiredGroups.some((group) => group.length === alternativeIds.length
+        && group.every((groupId) => alternativeIds.includes(groupId)))) {
+        requiredGroups.push([...alternativeIds]);
+      }
     }
-    if (item.structureDependencyId && item.structureDependencyId !== parentProposalIds[0]) {
-      throw new Error('親子クラスの提案依存先が一致しません。');
+    if (requiredIds.size === 1 && !requiredGroups.length) {
+      item.structureDependencyId = [...requiredIds][0];
+      item.structureGateIds = [];
+      item.structureGateGroups = [];
+    } else {
+      item.structureDependencyId = null;
+      item.structureGateIds = [...requiredIds];
+      item.structureGateGroups = requiredGroups;
     }
-    item.structureDependencyId = parentProposalIds[0];
-    item.status = 'waiting_structure';
+    if (item.structureDependencyId || item.structureGateIds.length || item.structureGateGroups.length) {
+      item.status = 'waiting_structure';
+    }
   });
   const parentLayerGroups = staged.proposals.length > 0
     && staged.proposals.every((item) => item.stage === 'combined');

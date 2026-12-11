@@ -173,12 +173,14 @@ function makePreview({ sourceBase, proposalId, parentId, parentLabel, operations
   const label = parentAddition?.label || parentLabel || '分類先';
   const reason = moves.length
     ? [...reasons].join('\n\n') || '確定した構造案に沿って対象クラスを移動します。'
+    : deletions.length && !additions.length && !renames.length
+      ? '再編後に使わなくなった旧中間クラスを削除します。'
     : approvedCriteria({ additions }, new Map(), structurePlan)
       || '承認済みの分類基準に基づいてクラス構造を追加します。';
   const proposal = {
     ...sourceBase.proposal,
     id: proposalId,
-    title: `${moves.length ? '再編案' : '構造案'}（${label}）${chunkCount > 1 ? ` ${chunkIndex + 1}` : ''}`,
+    title: `${deletions.length && !moves.length && !additions.length && !renames.length ? '削除案' : moves.length ? '再編案' : '構造案'}（${label}）${chunkCount > 1 ? ` ${chunkIndex + 1}` : ''}`,
     summary: [
       additions.length ? `追加${additions.length}件` : '', moves.length ? `移動${moves.length}件` : '',
       renames.length ? `改名${renames.length}件` : '', deletions.length ? `削除${deletions.length}件` : ''
@@ -210,7 +212,9 @@ function bundleDependentProposals(proposals, bundleIdPrefix) {
   // Keep larger middle-class groups independently reviewable. Only combine
   // low-volume groups, and keep the resulting card within the normal operation
   // limit so a small change cannot pull a large reorganization into one preview.
-  const smallGroups = proposals.filter((item) => !item.structureDependencyId
+  const smallGroups = proposals.filter((item) => !item.reorganizationCleanupDeletion
+    && !item.structureDependencyId
+    && !item.structureGateIds?.length
     && !item.choiceBundleRootId
     && (item.operations || item.proposal?.operations || []).length <= MAX_SMALL_GROUP_OPERATIONS);
   let combinedOperationCount = 0;
@@ -266,7 +270,7 @@ function bundleDependentProposals(proposals, bundleIdPrefix) {
 
 function bundleReorganizationChunksByDestination(proposals, bundleIdPrefix) {
   const groups = new Map();
-  for (const item of proposals) {
+  for (const item of proposals.filter((entry) => !entry.reorganizationCleanupDeletion && !entry.structureGateIds?.length)) {
     const key = item.parentGroupKey || '';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
@@ -530,7 +534,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const ensureGroup = (parentId, groupKey = parentId) => {
     const key = groupKey || parentId || '';
     if (!groups.has(key)) groups.set(key, {
-      ...newGroup(parentId), groupKey: key, preOperations: [], deletions: [], editableIds: new Set()
+      ...newGroup(parentId), groupKey: key, preOperations: [], deletions: [], editableIds: new Set(), isCleanupDeletion: false
     });
     return groups.get(key);
   };
@@ -553,16 +557,8 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     if (sourceReason && sourceReason !== '理由は判定後に作成します。') group.reasons.add(sourceReason);
   }
   const reusedClassIds = new Set(reusedAdditionIds.values());
-  const oldClassDeletions = uniqueOperations((structurePlan?.excludedOldMiddleIds || [])
-    .filter((classId) => classId && classById.has(classId)
-      && !reusedClassIds.has(classId))
-    .map((classId) => ({ type: 'deleteClass', classId })));
-  const cleanupEditableIds = [...new Set(structurePlan?.cleanupEditableIds || [])];
-  for (const operation of oldClassDeletions) {
-    const group = ensureGroup(operation.classId, groupForSourceMiddle(operation.classId) || operation.classId);
-    group.deletions.push(operation);
-    cleanupEditableIds.forEach((id) => group.editableIds.add(id));
-  }
+  const oldClassDeletions = [];
+  const cleanupEditableIds = [];
 
   const groupByParent = groups;
   for (const group of groupByParent.values()) {
@@ -633,6 +629,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   }
 
   const orderedGroups = [...groupByParent.values()].sort((left, right) => {
+    if (left.isCleanupDeletion !== right.isCleanupDeletion) return left.isCleanupDeletion ? 1 : -1;
     const leftDepth = depthOf(left.parentId);
     const rightDepth = depthOf(right.parentId);
     return leftDepth - rightDepth || String(left.parentId).localeCompare(String(right.parentId));
@@ -683,7 +680,8 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       }
       const proposalId = `hierarchy_reorganization_${structurePlanId || 'combined'}_parent_${groupIndex + 1}_${chunkIndex + 1}`;
       const dependencyId = chunkIndex > 0 ? previousId : parentDependency;
-      const parentLabel = classes.find((item) => item.id === group.groupKey)?.label
+      const parentLabel = group.isCleanupDeletion ? '旧構造の削除'
+        : classes.find((item) => item.id === group.groupKey)?.label
         || classes.find((item) => item.id === group.parentId)?.label
         || additionsById.get(group.parentId)?.label || '';
       const preview = makePreview({
@@ -695,6 +693,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       preview.sourceProposalIds = sourceItems.map((item) => item.proposal?.id).filter(Boolean);
       preview.parentGroupKey = String(group.groupKey || group.parentId || '');
       preview.parentGroupChunkIndex = chunkIndex;
+      if (group.isCleanupDeletion) preview.reorganizationCleanupDeletion = true;
       result.push(preview);
       operations.filter((operation) => operation.type === 'addClass').forEach((operation) => {
         proposalIdByAdditionId.set(operation.temporaryId, proposalId);
@@ -703,6 +702,22 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     }
   }
   return result;
+}
+
+function gateCleanupPreviews(proposals, alternativeGroups = []) {
+  const deletionPreviews = proposals.filter((item) => item.reorganizationCleanupDeletion);
+  const alternativeIds = new Set(alternativeGroups.flatMap((group) => group.proposalIds || []));
+  const priorPreviewIds = proposals.filter((item) => !item.reorganizationCleanupDeletion
+    && !alternativeIds.has(item.proposal.id)).map((item) => item.proposal.id);
+  const priorAlternativeGroups = alternativeGroups
+    .map((group) => (group.proposalIds || []).filter((id) => proposals.some((item) => item.proposal.id === id)))
+    .filter((ids) => ids.length > 1);
+  for (const item of deletionPreviews) {
+    item.structureGateIds = [...priorPreviewIds];
+    item.structureGateGroups = priorAlternativeGroups.map((ids) => [...ids]);
+    item.status = priorPreviewIds.length || priorAlternativeGroups.length ? 'waiting_structure' : 'pending';
+  }
+  return proposals;
 }
 
 export function createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
@@ -715,9 +730,10 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
   }
   if (!alternatives.length) {
     const grouped = buildParentGroupedProposals(items, editor, structurePlanId, structurePlan);
-    return structurePlan?.structureApplied
+    const bundled = structurePlan?.structureApplied
       ? bundleReorganizationChunksByDestination(grouped, `reorganization:${structurePlanId || 'combined'}`)
       : bundleDependentProposals(grouped, `reorganization:${structurePlanId || 'combined'}`);
+    return gateCleanupPreviews(bundled);
   }
   const itemById = new Map(items.map((item) => [item.proposal?.id, item]));
   const alternativeSourceIds = new Set(alternatives.flatMap((group) => group.proposalIds || []));
@@ -791,7 +807,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     outputAlternativeGroups.push({ id, proposalIds: choiceRoots.map((proposal) => proposal.proposal.id) });
   }
   output.alternativeGroups = outputAlternativeGroups;
-  return output;
+  return gateCleanupPreviews(output, outputAlternativeGroups);
 }
 
 export function createCombinedReorganizationPreview(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
