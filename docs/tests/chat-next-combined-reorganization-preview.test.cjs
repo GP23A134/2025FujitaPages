@@ -38,7 +38,7 @@ const createEditor = (classes = [{ id: 'top-1', type: 'top', label: '上位分�
   };
 };
 
-test('groups new classes with their moves and exposes child cards through a parent bundle', () => {
+test('groups new classes with their moves and keeps nested structure cards dependent by parent', () => {
   const editor = createEditor();
   const fillerMoves = Array.from({ length: 98 }, (_, index) => move(`extra-${index}`, 'reorg:middle'));
   const proposals = [item('page-1', [
@@ -63,9 +63,9 @@ test('groups new classes with their moves and exposes child cards through a pare
   ]);
   assert.deepEqual(child.operations, [add('reorg:leaf', '下位分類', 'reorg:middle', '下位分類の基準'), move('class-b', 'reorg:leaf')]);
   assert.equal(parent.structureDependencyId, null);
-  assert.deepEqual(parent.choiceBundleMemberIds, [child.proposal.id]);
-  assert.equal(child.structureDependencyId, null);
-  assert.equal(child.choiceBundleRootId, parent.proposal.id);
+  assert.equal(parent.choiceBundleMemberIds, undefined);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
+  assert.equal(child.choiceBundleRootId, undefined);
   assert.equal(child.status, 'pending');
   assert.equal(editor.applied.length, 1, '依存のない親案だけを先に検証する');
   assert.equal(parent.candidate, null, '候補グラフを提案に保持しない');
@@ -91,7 +91,7 @@ test('bundles independent destination groups into one applicable reorganization 
   assert.equal(root.choiceBundleMemberIds.length, 1);
   assert.equal(root.editableIds.includes('class-b'), true);
   assert.equal(grouped.find((proposal) => proposal.choiceBundleRootId === root.proposal.id)?.status, 'pending');
-  assert.match(root.proposal.summary, /まとめて確認・適用/u);
+  assert.match(root.proposal.summary, /小規模な変更をまとめます/u);
 });
 
 test('after structure approval, splits each destination into linked cards without bundling different destinations', () => {
@@ -164,6 +164,66 @@ test('reuses a same-name existing middle class under the same parent without del
   assert.equal(candidate.relations.find((relation) => relation.child === 'class-a')?.parent, 'middle-existing');
   assert.equal(candidate.relations.find((relation) => relation.child === 'middle-child')?.parent, 'middle-existing');
   assert.equal(candidate.relations.find((relation) => relation.child === 'class-b')?.parent, 'middle-child');
+});
+
+test('groups upward moves and removal of an unused old middle class with its reorganization', () => {
+  const classes = [
+    { id: 'top-1', type: 'top', label: '上位分類' },
+    { id: 'middle-old', type: 'middle', label: '旧分類' },
+    { id: 'class-hold', type: 'class', label: '保留対象' },
+    { id: 'class-move', type: 'class', label: '移動対象' }
+  ];
+  const editor = createEditor(classes, [
+    { child: 'middle-old', parent: 'top-1' },
+    { child: 'class-hold', parent: 'middle-old' },
+    { child: 'class-move', parent: 'middle-old' }
+  ]);
+  const grouped = createCombinedReorganizationPreviews([
+    item('reorganization', [
+      add('reorg:new-middle', '新分類', 'top-1'),
+      move('class-move', 'reorg:new-middle')
+    ], ['class-move'])
+  ], [], editor, 'cleanup-reorganization', {
+    additions: [{ temporaryId: 'reorg:new-middle', classType: 'middle', label: '新分類', parentId: 'top-1' }],
+    cleanupMoves: [move('class-hold', 'top-1')],
+    excludedOldMiddleIds: ['middle-old'],
+    categories: [{ kind: 'new_middle', tempId: 'reorg:new-middle', label: '新分類', parentId: 'top-1' }]
+  });
+
+  assert.equal(grouped.length, 1);
+  assert.deepEqual(grouped[0].operations.map((operation) => operation.type), [
+    'addClass', 'moveClass', 'moveClass', 'deleteClass'
+  ]);
+  assert.ok(grouped[0].operations.some((operation) => operation.type === 'moveClass'
+    && operation.classId === 'class-hold' && operation.destinationId === 'top-1'));
+  assert.ok(grouped[0].operations.some((operation) => operation.type === 'deleteClass'
+    && operation.classId === 'middle-old'));
+  assert.equal(grouped[0].operationPolicy.allowDelete, true);
+});
+
+test('does not delete an old middle class reused by a same-parent new category', () => {
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '上位分類' },
+    { id: 'middle-existing', type: 'middle', label: '再利用分類' },
+    { id: 'class-a', type: 'class', label: '対象' }
+  ], [
+    { child: 'middle-existing', parent: 'top-1' },
+    { child: 'class-a', parent: 'middle-existing' }
+  ]);
+  const [proposal] = createCombinedReorganizationPreviews([
+    item('reuse-with-cleanup', [
+      add('reorg:reuse', '再利用分類', 'top-1'),
+      move('class-a', 'reorg:reuse')
+    ], ['class-a'])
+  ], [], editor, 'reuse-with-cleanup', {
+    additions: [{ temporaryId: 'reorg:reuse', classType: 'middle', label: '再利用分類', parentId: 'top-1' }],
+    excludedOldMiddleIds: ['middle-existing'],
+    categories: [{ kind: 'new_middle', tempId: 'reorg:reuse', label: '再利用分類', parentId: 'top-1' }]
+  });
+
+  assert.equal(proposal.operations.some((operation) => operation.type === 'deleteClass'), false);
+  assert.ok(proposal.operations.some((operation) => operation.type === 'moveClass'
+    && operation.destinationId === 'middle-existing'));
 });
 
 test('does not replace a same-name middle class under a different parent', () => {
@@ -261,8 +321,8 @@ test('resolves fixed structure-plan temporary parent IDs to the same canonical I
   assert.ok(parent);
   assert.ok(child);
   assert.equal(child.operations.find((operation) => operation.type === 'addClass').parentId, parentId);
-  assert.equal(child.choiceBundleRootId, parent.proposal.id);
-  assert.equal(child.structureDependencyId, null);
+  assert.equal(child.choiceBundleRootId, undefined);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
 });
 
 test('allows only fixed-plan class additions during combined validation when page policy allows moves only', () => {
@@ -339,8 +399,8 @@ test('groups each new middle class separately, including classes without moved d
   const unused = all.find((proposal) => proposal.operations.some((operation) => operation.temporaryId === 'reorg:unused'));
   assert.deepEqual(parent.operations.map((operation) => operation.temporaryId), ['reorg:new-parent']);
   assert.deepEqual(child.operations.map((operation) => operation.temporaryId), ['reorg:child']);
-  assert.equal(child.choiceBundleRootId, parent.proposal.id);
-  assert.equal(child.structureDependencyId, null);
+  assert.equal(child.choiceBundleRootId, undefined);
+  assert.equal(child.structureDependencyId, parent.proposal.id);
   assert.deepEqual(unused.operations.map((operation) => operation.temporaryId), ['reorg:unused']);
   assert.equal(parent.proposal.reason, '親の基準');
 });
@@ -363,6 +423,94 @@ test('creates all approved additions from the structure plan even when no move p
   assert.deepEqual(grouped.map((proposal) => proposal.proposal.reason), ['分類Aの基準', '分類Bの基準']);
 });
 
+test('splits over-100 operations at subclass branches before subdividing within a branch', () => {
+  const classes = [
+    { id: 'top-1', type: 'top', label: '上位分類' },
+    { id: 'middle-old', type: 'middle', label: '旧中間' },
+    ...Array.from({ length: 140 }, (_, index) => ({
+      id: `class-${index}`, type: 'class', label: `対象${index}`, parentId: 'middle-old'
+    }))
+  ];
+  const relations = [
+    { child: 'middle-old', parent: 'top-1' },
+    ...classes.filter((item) => item.type === 'class').map((item) => ({ child: item.id, parent: 'middle-old' }))
+  ];
+  const editor = createEditor(classes, relations);
+  const categoryA = 'reorg:subclass-a';
+  const categoryB = 'reorg:subclass-b';
+  const operations = [
+    add('reorg:parent', '親分類', 'top-1'),
+    add(categoryA, 'サブクラスA', 'reorg:parent'),
+    add(categoryB, 'サブクラスB', 'reorg:parent'),
+    ...Array.from({ length: 70 }, (_, index) => move(`class-${index}`, categoryA)),
+    ...Array.from({ length: 70 }, (_, index) => move(`class-${index + 70}`, categoryB))
+  ];
+  const results = createCombinedReorganizationPreviews([
+    item('branch-split', operations, classes.filter((item) => item.type === 'class').map((item) => item.id))
+  ], [], editor, 'branch-split', {
+    additions: [
+      { temporaryId: 'reorg:parent', classType: 'middle', label: '親分類', parentId: 'top-1' },
+      { temporaryId: categoryA, classType: 'middle', label: 'サブクラスA', parentId: 'reorg:parent' },
+      { temporaryId: categoryB, classType: 'middle', label: 'サブクラスB', parentId: 'reorg:parent' }
+    ],
+    categories: [
+      { kind: 'new_middle', tempId: 'reorg:parent', label: '親分類', parentId: 'top-1' },
+      { kind: 'new_middle', tempId: categoryA, label: 'サブクラスA', parentId: 'reorg:parent' },
+      { kind: 'new_middle', tempId: categoryB, label: 'サブクラスB', parentId: 'reorg:parent' }
+    ]
+  });
+
+  assert.equal(results.length, 2);
+  assert.ok(results.every((proposal) => proposal.operations.length <= 100));
+  assert.equal(results[0].operations.some((operation) => operation.temporaryId === 'reorg:parent'), true);
+  assert.equal(results[0].operations.some((operation) => operation.destinationId === categoryA), true);
+  assert.equal(results[0].operations.some((operation) => operation.destinationId === categoryB), false);
+  assert.equal(results[1].operations.every((operation) => operation.type === 'addClass'
+    ? operation.temporaryId === categoryB
+    : operation.destinationId === categoryB), true);
+  assert.equal(results[1].structureDependencyId, results[0].proposal.id);
+});
+
+test('subdivides one subclass again when that subclass alone exceeds 100 operations', () => {
+  const classes = [
+    { id: 'top-1', type: 'top', label: '上位分類' },
+    { id: 'middle-old', type: 'middle', label: '旧中間' },
+    ...Array.from({ length: 120 }, (_, index) => ({
+      id: `class-${index}`, type: 'class', label: `対象${index}`, parentId: 'middle-old'
+    }))
+  ];
+  const relations = [
+    { child: 'middle-old', parent: 'top-1' },
+    ...classes.filter((item) => item.type === 'class').map((item) => ({ child: item.id, parent: 'middle-old' }))
+  ];
+  const editor = createEditor(classes, relations);
+  const destinationId = 'reorg:subclass';
+  const operations = [
+    add('reorg:parent', '親分類', 'top-1'),
+    add(destinationId, 'サブクラス', 'reorg:parent'),
+    ...Array.from({ length: 120 }, (_, index) => move(`class-${index}`, destinationId))
+  ];
+  const results = createCombinedReorganizationPreviews([
+    item('leaf-split', operations, classes.filter((item) => item.type === 'class').map((item) => item.id))
+  ], [], editor, 'leaf-split', {
+    additions: [
+      { temporaryId: 'reorg:parent', classType: 'middle', label: '親分類', parentId: 'top-1' },
+      { temporaryId: destinationId, classType: 'middle', label: 'サブクラス', parentId: 'reorg:parent' }
+    ],
+    categories: [
+      { kind: 'new_middle', tempId: 'reorg:parent', label: '親分類', parentId: 'top-1' },
+      { kind: 'new_middle', tempId: destinationId, label: 'サブクラス', parentId: 'reorg:parent' }
+    ]
+  });
+
+  assert.equal(results.length, 2);
+  assert.ok(results.every((proposal) => proposal.operations.length <= 100));
+  assert.equal(results[0].operations.some((operation) => operation.temporaryId === 'reorg:parent'), true);
+  assert.equal(results[0].operations.some((operation) => operation.temporaryId === destinationId), true);
+  assert.equal(results[1].operations.some((operation) => operation.type === 'addClass'), false);
+  assert.equal(results[1].structureDependencyId, results[0].proposal.id);
+});
+
 test('splits more than 100 moves to one existing middle class and chains the chunks', () => {
   const classes = [{ id: 'top-1', type: 'top', label: '上位分類' }, { id: 'middle-1', type: 'middle', label: '既存分類' }];
   const editor = createEditor(classes, [{ child: 'middle-1', parent: 'top-1' }]);
@@ -372,8 +520,8 @@ test('splits more than 100 moves to one existing middle class and chains the chu
   assert.equal(first.operations.length, 75);
   assert.equal(second.operations.length, 75);
   assert.equal(first.operations.every((operation) => operation.type === 'moveClass'), true);
-  assert.equal(second.choiceBundleRootId, first.proposal.id);
-  assert.equal(second.structureDependencyId, null);
+  assert.equal(second.choiceBundleRootId, undefined);
+  assert.equal(second.structureDependencyId, first.proposal.id);
   assert.equal(second.status, 'pending');
 });
 
@@ -388,8 +536,8 @@ test('balances movement chunks while counting the new middle class operation', (
   assert.equal(results[0].operations.filter((operation) => operation.type === 'moveClass').length, 50);
   assert.equal(results[1].operations.length, 51);
   assert.equal(results[1].operations.every((operation) => operation.type === 'moveClass'), true);
-  assert.equal(results[1].choiceBundleRootId, results[0].proposal.id);
-  assert.equal(results[1].structureDependencyId, null);
+  assert.equal(results[1].choiceBundleRootId, undefined);
+  assert.equal(results[1].structureDependencyId, results[0].proposal.id);
 });
 
 test('keeps additions in the first chunk and bundles later move chunks under it', () => {
@@ -403,11 +551,11 @@ test('keeps additions in the first chunk and bundles later move chunks under it'
   assert.equal(results[1].operations.length, 75);
   assert.equal(results[0].operations.filter((operation) => operation.type === 'addClass').length, 1);
   assert.equal(results[1].operations.some((operation) => operation.type === 'addClass'), false);
-  assert.equal(results[1].choiceBundleRootId, results[0].proposal.id);
-  assert.equal(results[1].structureDependencyId, null);
+  assert.equal(results[1].choiceBundleRootId, undefined);
+  assert.equal(results[1].structureDependencyId, results[0].proposal.id);
 });
 
-test('deeply nested structure proposals are exposed through one parent bundle', () => {
+test('deeply nested structure proposals remain separated with parent dependencies', () => {
   const editor = createEditor();
   const fillerMoves = Array.from({ length: 96 }, (_, index) => move(`class-extra-${index}`, 'reorg:grandchild'));
   const results = createCombinedReorganizationPreviews([item('nested-large', [
@@ -428,11 +576,11 @@ test('deeply nested structure proposals are exposed through one parent bundle', 
   assert.equal(child.operations.some((operation) => operation.classId === 'class-a'), true);
   assert.equal(grandchild.operations.some((operation) => operation.temporaryId === 'reorg:grandchild'), true);
   assert.equal(grandchild.operations.some((operation) => operation.classId === 'class-b'), true);
-  assert.deepEqual(root.choiceBundleMemberIds, [child.proposal.id, grandchild.proposal.id]);
-  assert.equal(child.choiceBundleRootId, root.proposal.id);
-  assert.equal(grandchild.choiceBundleRootId, root.proposal.id);
-  assert.equal(child.structureDependencyId, null);
-  assert.equal(grandchild.structureDependencyId, null);
+  assert.equal(root.choiceBundleMemberIds, undefined);
+  assert.equal(child.choiceBundleRootId, undefined);
+  assert.equal(grandchild.choiceBundleRootId, undefined);
+  assert.equal(child.structureDependencyId, root.proposal.id);
+  assert.equal(grandchild.structureDependencyId, child.proposal.id);
 });
 
 test('preserves each alternative choice as one integrated addition-and-move proposal', () => {

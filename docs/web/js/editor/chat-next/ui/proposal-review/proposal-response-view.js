@@ -207,7 +207,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       const bundle = document.createElement('section');
       bundle.className = 'ai-proposal-choice-bundle';
       const label = document.createElement('strong');
-      label.textContent = `連動する分割案（${members.length}件・先頭案から一括適用）`;
+      label.textContent = `少件数グループ（${members.length + 1}件・まとめて適用）`;
       const memberRows = document.createElement('div');
       memberRows.className = 'ai-proposal-list ai-proposal-choice-bundle-members';
       members.forEach((member) => memberRows.append(createRow(member, result.proposals.indexOf(member))));

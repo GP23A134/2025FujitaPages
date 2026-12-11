@@ -657,15 +657,17 @@ test('continues through every target even when the first 200 have a high hold ra
   assert.equal(pageCallTargetIds.some((ids) => ids.includes(opaqueIdByLocalId.get(targets[200]))), true, '3ページ目もAIへ送る');
   assert.equal(result.status, 'proposal_review', result.message);
   assert.equal(result.pendingInteraction, undefined);
-  assert.equal(result.proposals.length, 1, '移動案だけを作り、保持する中間クラスの削除案を作らない');
+  assert.equal(result.proposals.length, 3, '中間クラス単位の変更を100操作以内に分割する');
   assert.equal(result.targetReviews.length, 201);
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'move').length, 1);
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'hold').length, 200);
-  const fallbackMoves = result.proposals.flatMap((item) => item.proposal.operations)
-    .filter((operation) => operation.type === 'moveClass' && operation.destinationId === 'unclassified');
-  assert.equal(fallbackMoves.length, 0, '元の中間クラスを残すため保留対象を未分類へ移さない');
-  const cleanup = result.proposals.find((item) => item.stage === 'cleanup');
-  assert.equal(cleanup, undefined, '再編では既存中間クラスを削除しない');
+  const finalOperations = result.proposals.flatMap((item) => item.proposal.operations);
+  assert.equal(finalOperations.filter((operation) => operation.type === 'moveClass'
+    && operation.destinationId === 'top-1').length, 200, '保留対象は旧中間クラスから上位クラスへ移す');
+  assert.equal(finalOperations.filter((operation) => operation.type === 'deleteClass'
+    && operation.classId === 'middle-1').length, 1, '再利用されない旧中間クラスを削除する');
+  assert.equal(finalOperations.some((operation) => operation.type === 'moveClass'
+    && operation.destinationId === 'unclassified'), false, '未分類を退避先として使わない');
   assert.ok(result.proposals.every((item) => item.proposal.operations.length <= 100));
   assert.equal(result.targetReviews.filter((item) => item.disposition === 'unprocessed').length, 0);
   assert.equal(checkpoints.filter((checkpoint) => checkpoint.stage === 'reorganization_page_batch_completed').length, 1,

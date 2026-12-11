@@ -1402,9 +1402,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         await onCheckpoint?.(checkpoint);
         return { status: 'failed', message: failureMessage, metrics: totalMetrics, checkpoint };
       }
-      // Reorganization preserves existing middle classes; legacy checkpoints may
-      // still contain the former deletion list, so never carry it forward.
-      fixedStructurePlan.excludedOldMiddleIds = [];
+      // Retire old editable middle classes that the approved structure does not
+      // reuse. The final proposal moves their retained/held targets upward first.
+      const reusedMiddleIds = new Set((fixedStructurePlan.categories || [])
+        .filter((item) => item.kind === 'existing_middle' && item.classId)
+        .map((item) => item.classId));
+      fixedStructurePlan.excludedOldMiddleIds = classes
+        .filter((item) => item.type === 'middle' && sourceHierarchyIds.has(item.id) && !reusedMiddleIds.has(item.id))
+        .map((item) => item.id).sort();
       fixedStructurePlan.moves = (fixedStructurePlan.categories || [])
         .filter((item) => item.kind === 'existing_middle' && item.currentParentId && item.parentId
           && item.currentParentId !== item.parentId)
@@ -1816,6 +1821,33 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         unresolvedStructureReview = true;
       }
       let connected = connectAlternativeGroups(combined.proposals, combined.alternativeGroups);
+      const cleanupParentByChild = new Map((editorContext.editor.getState().relations || [])
+        .map(({ child, parent }) => [child, parent]));
+      const cleanupClassById = new Map(classes.map((item) => [item.id, item]));
+      const retainedMiddleTargetIds = new Set((combined.targetReviews || [])
+        .map((review) => review.targetId)
+        .filter((id) => cleanupClassById.get(id)?.type === 'middle'));
+      fixedStructurePlan.excludedOldMiddleIds = (fixedStructurePlan.excludedOldMiddleIds || [])
+        .filter((id) => !retainedMiddleTargetIds.has(id));
+      const upwardMoves = [];
+      for (const review of combined.targetReviews || []) {
+        if (!['unchanged', 'hold'].includes(review.disposition)) continue;
+        let current = cleanupClassById.get(review.targetId);
+        let ancestorId = current ? cleanupParentByChild.get(current.id) : null;
+        const visited = new Set();
+        let destinationId = null;
+        while (ancestorId && !visited.has(ancestorId)) {
+          visited.add(ancestorId);
+          const ancestor = cleanupClassById.get(ancestorId);
+          if (!ancestor) break;
+          if (ancestor.type === 'top') { destinationId = ancestor.id; break; }
+          ancestorId = cleanupParentByChild.get(ancestorId);
+        }
+        if (current && destinationId && cleanupParentByChild.get(current.id) !== destinationId) {
+          upwardMoves.push({ type: 'moveClass', classId: current.id, destinationId });
+        }
+      }
+      fixedStructurePlan.cleanupMoves = upwardMoves;
       const stageCombined = () => stageReorganizationProposals(
         connected.proposals, connected.alternativeGroups, editorContext.editor, work.id, fixedStructurePlan
       );

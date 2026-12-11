@@ -56,7 +56,7 @@ test('retains the legacy dependency helper behavior without using it as a stagin
   assert.equal(result, staged);
 });
 
-test('groups operations by new middle class and bundles child cards for one-step application', () => {
+test('groups operations by middle class and preserves parent dependencies without linked cards', () => {
   const combinedSource = fs.readFileSync(path.join(__dirname,
     '../web/js/editor/chat-next/proposals/combined-reorganization-preview.js'), 'utf8')
     .replace(/^export function /gm, 'function ');
@@ -90,9 +90,10 @@ test('groups operations by new middle class and bundles child cards for one-step
   assert.deepEqual(child.operations.map((operation) => operation.temporaryId || operation.classId), ['reorg:child', 'class-a']);
   assert.deepEqual(grandchild.operations.map((operation) => operation.temporaryId || operation.classId), ['reorg:grandchild', 'class-b']);
   assert.equal(parent.structureDependencyId, null);
-  assert.deepEqual(parent.choiceBundleMemberIds, [child.proposal.id, grandchild.proposal.id]);
-  assert.equal(child.choiceBundleRootId, parent.proposal.id);
-  assert.equal(grandchild.choiceBundleRootId, parent.proposal.id);
-  assert.deepEqual([parent.structureDependencyId, child.structureDependencyId, grandchild.structureDependencyId], [null, null, null]);
+  assert.equal(parent.choiceBundleMemberIds, undefined);
+  assert.equal(child.choiceBundleRootId, undefined);
+  assert.equal(grandchild.choiceBundleRootId, undefined);
+  assert.deepEqual([parent.structureDependencyId, child.structureDependencyId, grandchild.structureDependencyId],
+    [null, parent.proposal.id, child.proposal.id]);
   assert.deepEqual([parent.status, child.status, grandchild.status], ['pending', 'pending', 'pending']);
 });
