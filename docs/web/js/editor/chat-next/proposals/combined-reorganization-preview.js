@@ -657,11 +657,27 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     throw assemblyError('統合した変更案の事前検証に失敗しました。', error);
   }
 
+  const plannedClassOrder = new Map();
+  for (const [index, category] of (structurePlan?.categories || []).entries()) {
+    const id = category.tempId || category.classId;
+    if (id && !plannedClassOrder.has(id)) plannedClassOrder.set(id, index);
+  }
+  const existingClassOrder = new Map(classes.map((item, index) => [item.id, index]));
+  const groupOrder = (group) => {
+    const rootId = rootNewCategoryId(group.parentId);
+    return plannedClassOrder.get(rootId)
+      ?? plannedClassOrder.get(group.parentId)
+      ?? existingClassOrder.get(group.groupKey)
+      ?? existingClassOrder.get(group.parentId)
+      ?? Number.MAX_SAFE_INTEGER;
+  };
   const orderedGroups = [...groupByParent.values()].sort((left, right) => {
     if (left.isCleanupDeletion !== right.isCleanupDeletion) return left.isCleanupDeletion ? 1 : -1;
     const leftDepth = depthOf(left.parentId);
     const rightDepth = depthOf(right.parentId);
-    return leftDepth - rightDepth || String(left.parentId).localeCompare(String(right.parentId));
+    return leftDepth - rightDepth || groupOrder(left) - groupOrder(right)
+      || String(left.parentLabel || left.groupKey || left.parentId).localeCompare(
+        String(right.parentLabel || right.groupKey || right.parentId), 'ja');
   });
   function depthOf(id) {
     let depth = 0;

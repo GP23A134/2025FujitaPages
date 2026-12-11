@@ -53,6 +53,24 @@ function sanitizeFailureContext(context) {
   });
 }
 
+function summarizeFailure(error, context) {
+  const message = getErrorMessage(error);
+  const previewKinds = [
+    [/新しい中間クラスには上位または中間クラスの親が必要/u, 'invalid_middle_parent'],
+    [/再開に必要な新設クラスのIDを確認できません/u, 'resumed_class_id_unresolved'],
+    [/選択中または共有許可済みのクラスだけを移動先/u, 'destination_out_of_scope'],
+    [/新設クラスの親にあたる提案を特定できません/u, 'parent_proposal_missing'],
+    [/新設クラスの親クラスが変更案内で解決できません/u, 'new_class_parent_unresolved']
+  ];
+  const matched = previewKinds.find(([pattern]) => pattern.test(message));
+  const kind = context === 'AIチャット プレビュー' ? (matched?.[1] || 'preview_error') : 'other_error';
+  const safeName = ['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'DOMException']
+    .includes(error?.name) ? error.name : 'Error';
+  const safeCode = typeof error?.code === 'string'
+    && /^[A-Z][A-Z0-9_]{0,79}$/.test(error.code) ? error.code : null;
+  return Object.freeze({ kind, errorType: safeName, ...(safeCode ? { errorCode: safeCode } : {}) });
+}
+
 export function createErrorReporter({
   notice,
   messageElement,
@@ -87,6 +105,7 @@ export function createErrorReporter({
         ? getFeatureFlags().toolAdapterStage : 'off',
       route: SAFE_ROUTES[context] || 'other',
       failed: true,
+      ...(context === 'AIチャット プレビュー' ? { failure: summarizeFailure(error, context) } : {}),
       ...(latestToolSummary ? { toolSummary: latestToolSummary } : {}),
       ...(failureContext ? { failureContext } : {}),
       occurredAt: new Date().toISOString()
