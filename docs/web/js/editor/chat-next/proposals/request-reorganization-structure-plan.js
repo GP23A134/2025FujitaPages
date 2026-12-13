@@ -89,10 +89,10 @@ export async function requestReorganizationStructurePlan({
           const conflictDetails = conflicts.map((item) => {
             const existing = (item.conflictingExisting || []).map((match) =>
               `「${String(match.label || '名称未指定').slice(0, 80)}」（親: ${String(match.parentLabel || '未特定').slice(0, 80)}）`);
-            return `新設案「${String(item.n || '名称未指定').slice(0, 80)}」（予定親: ${String(item.plannedParentLabel || '未特定').slice(0, 80)}）は、${existing.join('、') || '別の親配下の既存中間クラス'}と同名です`;
+            return `新設案「${String(item.n || '名称未指定').slice(0, 80)}」（予定親: ${String(item.plannedParentLabel || '未特定').slice(0, 80)}）は、再利用対象外の${existing.join('、') || '既存中間クラス'}と同名です`;
           });
           const repairInstruction = conflicts.length
-            ? `新設中間クラスのラベルが別の親配下の既存中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを、既存ラベルと区別できる名称に変更してください。衝突していない分類先は変更せず、categories全体を返してください。`
+            ? `新設中間クラスのラベルが、今回再利用できない既存中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。eligibleDestinationsに含まれない既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを既存ラベルと区別できる名称に変更してください。衝突していない分類先は変更せず、categories全体を返してください。`
             : `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使ってください。選択対象と同じ上位クラス配下の既存中間クラスも候補として利用できます。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。`;
           const repairInput = [
             ...selectedInput.input,
@@ -116,10 +116,10 @@ export async function requestReorganizationStructurePlan({
           break;
         }
         const unresolvedLabels = remainingInvalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
-        const unresolvedCrossParentConflict = remainingInvalidDestinations.some((item) =>
+        const unresolvedLabelConflict = remainingInvalidDestinations.some((item) =>
           item.k === 'new_middle' && item.conflictingExisting?.length);
-        const message = unresolvedCrossParentConflict
-          ? `別の親にある既存中間クラスとのラベル衝突を2回修正依頼しましたが解消できませんでした。対象: ${unresolvedLabels.join('、')}`
+        const message = unresolvedLabelConflict
+          ? `再利用対象外の既存中間クラスとのラベル衝突を2回修正依頼しましたが解消できませんでした。対象: ${unresolvedLabels.join('、')}`
           : `構造案を2回修正依頼しましたが、移動先の指定を解消できませんでした。対象: ${unresolvedLabels.join('、')}`;
         error = Object.assign(new Error(message), {
           code: 'structure_plan_label_conflict'

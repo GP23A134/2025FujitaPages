@@ -78,7 +78,6 @@ function newGroup(parentId) {
 }
 
 function splitOperationsBySubclass(operations, structurePlan, maxOperations = MAX_PROPOSAL_OPERATIONS) {
-  if (operations.length <= maxOperations) return [operations];
   const balancedChunks = (items) => {
     const count = Math.ceil(items.length / maxOperations);
     const baseSize = Math.floor(items.length / count);
@@ -93,7 +92,17 @@ function splitOperationsBySubclass(operations, structurePlan, maxOperations = MA
     return chunks;
   };
   const categories = (structurePlan?.categories || [])
-    .filter((item) => ['new_middle', 'existing_middle'].includes(item.kind));
+    .filter((item) => ['new_top', 'existing_top', 'new_middle', 'existing_middle'].includes(item.kind));
+  const categoryIds = new Set(categories.map((item) => item.tempId || item.classId).filter(Boolean));
+  for (const operation of operations) {
+    if (operation.type !== 'addClass' || !operation.temporaryId || categoryIds.has(operation.temporaryId)) continue;
+    categories.push({
+      kind: operation.classType === 'top' ? 'new_top' : 'new_middle',
+      tempId: operation.temporaryId,
+      parentId: operation.parentId
+    });
+    categoryIds.add(operation.temporaryId);
+  }
   const categoryById = new Map();
   const childrenByParent = new Map();
   for (const category of categories) {
@@ -104,9 +113,7 @@ function splitOperationsBySubclass(operations, structurePlan, maxOperations = MA
     if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
     childrenByParent.get(parentId).push(id);
   }
-  if (!categoryById.size) {
-    return balancedChunks(operations);
-  }
+  if (!categoryById.size) return balancedChunks(operations);
 
   const operationsByCategory = new Map([...categoryById.keys()].map((id) => [id, []]));
   const unassigned = [];
@@ -119,49 +126,23 @@ function splitOperationsBySubclass(operations, structurePlan, maxOperations = MA
     else unassigned.push(operation);
   }
 
-  const pack = (operationGroups) => {
-    const packed = [];
-    let current = [];
-    for (const group of operationGroups) {
-      if (!group.length) continue;
-      if (current.length && current.length + group.length > maxOperations) {
-        packed.push(current);
-        current = [];
-      }
-      for (let offset = 0; offset < group.length; offset += maxOperations) {
-        const part = group.slice(offset, offset + maxOperations);
-        if (current.length + part.length > maxOperations) {
-          packed.push(current);
-          current = [];
-        }
-        current.push(...part);
-        if (current.length === maxOperations) {
-          packed.push(current);
-          current = [];
-        }
-      }
-    }
-    if (current.length) packed.push(current);
-    return packed;
-  };
   const splitCategory = (id) => {
     const ownOperations = operationsByCategory.get(id) || [];
     const childIds = childrenByParent.get(id) || [];
-    const childParts = childIds.flatMap(splitCategory);
-    const subtreeCount = ownOperations.length + childParts.reduce((total, part) => total + part.length, 0);
-    if (subtreeCount <= maxOperations) return [[...ownOperations, ...childParts.flat()]];
-    if (!childIds.length) return balancedChunks(ownOperations);
-    return pack([ownOperations, ...childParts]);
+    const ownParts = ownOperations.length <= maxOperations
+      ? (ownOperations.length ? [ownOperations] : [])
+      : balancedChunks(ownOperations);
+    return [...ownParts, ...childIds.flatMap(splitCategory)];
   };
   const roots = categories.map((item) => item.tempId || item.classId).filter((id) => id
     && !categoryById.has(categoryById.get(id)?.parentKey || categoryById.get(id)?.parentId || ''));
-  const categoryParts = pack(roots.flatMap(splitCategory));
-  const parts = pack([...categoryParts, ...(unassigned.length ? [unassigned] : [])]);
+  const categoryParts = roots.flatMap(splitCategory);
+  const parts = [...categoryParts, ...(unassigned.length ? balancedChunks(unassigned) : [])];
   if (deletions.length) {
     if (parts.length && parts.at(-1).length + deletions.length <= maxOperations) parts.at(-1).push(...deletions);
-    else parts.push(...pack([deletions]));
+    else parts.push(...balancedChunks(deletions));
   }
-  return parts.length ? parts : pack([operations]);
+  return parts.length ? parts : balancedChunks(operations);
 }
 
 function structureCriteriaFor(addition, structurePlan) {

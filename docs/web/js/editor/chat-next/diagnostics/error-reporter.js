@@ -36,26 +36,44 @@ function sanitizeToolSummary(summary) {
 }
 
 function sanitizeFailureContext(context) {
-  if (!context || typeof context !== 'object' || Array.isArray(context)
-    || context.failureKind !== 'add_parent_not_allowed'
-    || context.operationType !== 'addClass'
-    || !['existing', 'new_in_same_proposal', 'new_or_unresolved'].includes(context.destinationKind)
-    || !['top', 'middle', 'class', 'unknown'].includes(context.destinationClassType)
-    || context.destinationAllowed !== false
-    || typeof context.parentOperationInProposal !== 'boolean') return null;
-  return Object.freeze({
-    failureKind: context.failureKind,
-    operationType: context.operationType,
-    destinationKind: context.destinationKind,
-    destinationClassType: context.destinationClassType,
-    destinationAllowed: false,
-    parentOperationInProposal: context.parentOperationInProposal
-  });
+  if (!context || typeof context !== 'object' || Array.isArray(context)) return null;
+  if (context.failureKind === 'add_parent_not_allowed'
+    && context.operationType === 'addClass'
+    && ['existing', 'new_in_same_proposal', 'new_or_unresolved'].includes(context.destinationKind)
+    && ['top', 'middle', 'class', 'unknown'].includes(context.destinationClassType)
+    && context.destinationAllowed === false
+    && typeof context.parentOperationInProposal === 'boolean') {
+    return Object.freeze({
+      failureKind: context.failureKind,
+      operationType: context.operationType,
+      destinationKind: context.destinationKind,
+      destinationClassType: context.destinationClassType,
+      destinationAllowed: false,
+      parentOperationInProposal: context.parentOperationInProposal
+    });
+  }
+  if (context.failureKind === 'invalid_move_source_or_destination'
+    && typeof context.sourceExists === 'boolean'
+    && ['top', 'middle', 'class', 'unknown'].includes(context.sourceType)
+    && typeof context.destinationExists === 'boolean'
+    && ['top', 'middle', 'class', 'unknown'].includes(context.destinationType)
+    && typeof context.sameClass === 'boolean') {
+    return Object.freeze({
+      failureKind: context.failureKind,
+      sourceExists: context.sourceExists,
+      sourceType: context.sourceType,
+      destinationExists: context.destinationExists,
+      destinationType: context.destinationType,
+      sameClass: context.sameClass
+    });
+  }
+  return null;
 }
 
 function summarizeFailure(error, context) {
   const message = getErrorMessage(error);
   const previewKinds = [
+    [/クラスの移動先または対象が不正/u, 'invalid_move_source_or_destination'],
     [/新しい中間クラスには上位または中間クラスの親が必要/u, 'invalid_middle_parent'],
     [/再開に必要な新設クラスのIDを確認できません/u, 'resumed_class_id_unresolved'],
     [/選択中または共有許可済みのクラスだけを移動先/u, 'destination_out_of_scope'],

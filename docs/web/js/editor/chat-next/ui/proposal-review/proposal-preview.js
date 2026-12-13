@@ -485,6 +485,16 @@ export const createProposalPreview = ({
     const after = document.getElementById('ai-preview-after');
     const beforeRows = indexPreviewNodeRows(before);
     const afterRows = indexPreviewNodeRows(after);
+    const rowBoundsCache = new WeakMap();
+    const boundsForRow = (row) => {
+      if (!row) return null;
+      let rowBounds = rowBoundsCache.get(row);
+      if (!rowBounds) {
+        rowBounds = row.getBoundingClientRect();
+        rowBoundsCache.set(row, rowBounds);
+      }
+      return rowBounds;
+    };
     const beforeBounds = before.getBoundingClientRect();
     const afterBounds = after.getBoundingClientRect();
     if (addOrigin) {
@@ -499,9 +509,9 @@ export const createProposalPreview = ({
       const color = previewArrowColors[arrow.kind];
       if (!color) return null;
       const source = arrow.kind === 'is-add' && !arrow.from
-        ? addOriginBounds : beforeRows.get(arrow.from)?.getBoundingClientRect();
+        ? addOriginBounds : boundsForRow(beforeRows.get(arrow.from));
       const target = arrow.kind === 'is-delete' && !arrow.to
-        ? deleteTargetBounds : afterRows.get(arrow.to)?.getBoundingClientRect();
+        ? deleteTargetBounds : boundsForRow(afterRows.get(arrow.to));
       if (!source && !target) return null;
       return { arrow, color, source, target };
     }).filter(Boolean).sort((left, right) => {
@@ -568,6 +578,7 @@ export const createProposalPreview = ({
     };
     assignPorts('source');
     assignPorts('target');
+    const routePaths = document.createDocumentFragment();
     const appendRoutePath = ({ commands, arrow, color, marker = true }) => {
       const path = document.createElementNS(namespace, 'path');
       path.setAttribute('d', commands.join(' '));
@@ -580,7 +591,7 @@ export const createProposalPreview = ({
       path.dataset.operationIndex = String(arrow.operationIndex);
       if (arrow.excluded) path.setAttribute('stroke-dasharray', '4 3');
       if (arrow.excluded) path.setAttribute('opacity', '0.45');
-      svg.append(path);
+      routePaths.append(path);
     };
     routes.forEach(({ arrow, color, source, target, laneIndex }, index) => {
       const laneX = gutterLeft + trackBankInset + (laneGroups.length - laneIndex - 0.5) * trackGap;
@@ -609,6 +620,7 @@ export const createProposalPreview = ({
       }
       appendRoutePath({ commands, arrow, color });
     });
+    svg.append(routePaths);
   };
   const clearPreviewHover = () => {
     document.querySelectorAll([

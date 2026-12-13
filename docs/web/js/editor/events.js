@@ -967,7 +967,19 @@ window.classEditorAI = {
         if (item && isUnclassified(item)) throw new Error('未分類は受け皿のため移動できません。');
         const convertsTopToMiddle = item?.type === 'top' && ['top', 'middle'].includes(destination?.type);
         if (!item || !destination || (!['middle', 'class'].includes(item.type) && !convertsTopToMiddle)
-          || !['top', 'middle'].includes(destination.type) || item.id === destination.id) throw new Error('クラスの移動先または対象が不正です。');
+          || !['top', 'middle'].includes(destination.type) || item.id === destination.id) {
+          const error = new Error('クラスの移動先または対象が不正です。');
+          const safeType = (value) => ['top', 'middle', 'class'].includes(value) ? value : 'unknown';
+          error.diagnosticContext = Object.freeze({
+            failureKind: 'invalid_move_source_or_destination',
+            sourceExists: Boolean(item),
+            sourceType: safeType(item?.type),
+            destinationExists: Boolean(destination),
+            destinationType: safeType(destination?.type),
+            sameClass: Boolean(item && destination && item.id === destination.id)
+          });
+          throw error;
+        }
         let ancestorId = destinationId;
         while (ancestorId) {
           if (ancestorId === id) throw new Error('自分自身または配下への移動はできません。');

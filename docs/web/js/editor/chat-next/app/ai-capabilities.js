@@ -13,11 +13,11 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-tas
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-structure-context-choice-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261211-task-labeled-requests-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261213-out-of-scope-label-collision-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261211-preview-order-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261211-one-add-per-proposal-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -1202,13 +1202,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
               if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) return true;
               const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLowerCase();
-              const sameParentExisting = eligibleDestinations.some((destination) =>
-                String(destination.label || '').normalize('NFKC').trim().toLowerCase() === normalizedLabel
-                && fullSnapshot.localIdByOpaqueId.get(destination.parentId) === parentId);
-              if (sameParentExisting) return false;
-              const conflictingExisting = eligibleDestinations.filter((destination) =>
-                String(destination.label || '').normalize('NFKC').trim().toLowerCase() === normalizedLabel
-                && fullSnapshot.localIdByOpaqueId.get(destination.parentId) !== parentId);
+              const eligibleDestinationIds = new Set(eligibleDestinations
+                .map((destination) => fullSnapshot.localIdByOpaqueId.get(destination.id)).filter(Boolean));
+              const conflictingExisting = classes.filter((candidate) => {
+                if (candidate.type !== 'middle'
+                  || String(candidate.label || '').normalize('NFKC').trim().toLowerCase() !== normalizedLabel) return false;
+                const isEligibleReuse = eligibleDestinationIds.has(candidate.id)
+                  && parentByChild.get(candidate.id) === parentId;
+                return !isEligibleReuse;
+              }).map((candidate) => ({
+                label: candidate.label,
+                parentLabel: classById.get(parentByChild.get(candidate.id))?.label || ''
+              }));
               if (!conflictingExisting.length) return false;
               const plannedParent = item.q
                 ? rawCategories.find((category) => category?.k === 'new_middle' && category.i === item.q)?.n
@@ -1216,10 +1221,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               return {
                 ...item,
                 plannedParentLabel: plannedParent || '',
-                conflictingExisting: conflictingExisting.map((destination) => ({
-                  label: destination.label,
-                  parentLabel: classByOpaqueId.get(destination.parentId)?.label || ''
-                }))
+                conflictingExisting
               };
             }
             if (item?.k !== 'existing_middle') return false;
