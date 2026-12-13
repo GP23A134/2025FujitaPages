@@ -148,6 +148,8 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
           structureDependencyId: item.structureDependencyId || null,
           structureGateIds: item.structureGateIds || [],
           structureGateGroups: item.structureGateGroups || [],
+          failureReason: item.failureReason || '',
+          dependencyFailureReason: item.dependencyFailureReason || '',
           alternativeGroupId: item.alternativeGroupId || null,
           choiceBundleId: item.choiceBundleId || null,
           choiceBundleRootId: item.choiceBundleRootId || null,

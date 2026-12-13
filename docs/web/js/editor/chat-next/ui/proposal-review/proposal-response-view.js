@@ -1,6 +1,6 @@
 const statusOf = (item) => {
   if (item.status === 'applied') return { key: 'applied', label: '適用済み' };
-  if (item.status === 'waiting_structure') return { key: 'unjudged', label: '構造待ち' };
+  if (item.status === 'waiting_structure') return { key: 'unjudged', label: item.dependencyFailureReason ? '適用不可' : '構造待ち' };
   if (item.status === 'dismissed' || item.status === 'alternative-rejected') return { key: 'dismissed', label: '見送り' };
   if (item.status === 'invalid') return { key: 'unjudged', label: '適用不可' };
   return { key: 'unjudged', label: '未判断' };
@@ -25,7 +25,7 @@ function operationBadges(operations) {
   });
 }
 
-export function createProposalResponseView({ onPreview, onError = () => {} }) {
+export function createProposalResponseView({ onPreview, onDismiss = async () => {}, onError = () => {} }) {
   let currentRows = new Map();
   let currentProposals = [];
   let currentAlternativeGroups = [];
@@ -85,8 +85,22 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       if (button) {
         const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers', 'waiting_structure'].includes(item.status);
         button.disabled = disabled;
-        button.textContent = item.status === 'waiting_structure' ? '構造待ち'
+        button.textContent = item.status === 'waiting_structure' ? item.dependencyFailureReason ? '適用不可' : '構造待ち'
           : state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
+      }
+      const dismissButton = row.querySelector('.ai-proposal-dismiss');
+      if (dismissButton) dismissButton.hidden = Boolean(item.choiceBundleRootId)
+        || !['waiting_structure', 'invalid'].includes(item.status);
+      let statusReason = row.querySelector('.ai-proposal-state-reason');
+      const statusReasonText = item.failureReason || item.dependencyFailureReason || '';
+      if (statusReasonText && !statusReason) {
+        statusReason = document.createElement('p');
+        statusReason.className = 'ai-proposal-list-reason ai-proposal-state-reason';
+        row.querySelector('.ai-proposal-list-main')?.append(statusReason);
+      }
+      if (statusReason) {
+        statusReason.hidden = !statusReasonText;
+        statusReason.textContent = statusReasonText ? `状態：${statusReasonText}` : '';
       }
     });
     if (currentPreviewAll) currentPreviewAll.disabled = previewableProposals().length === 0;
@@ -207,6 +221,13 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
         reason.textContent = `理由：${item.proposal.reason}`;
         main.append(reason);
       }
+      const statusReason = item.failureReason || item.dependencyFailureReason;
+      if (statusReason) {
+        const reason = document.createElement('p');
+        reason.className = 'ai-proposal-list-reason ai-proposal-state-reason';
+        reason.textContent = `状態：${statusReason}`;
+        main.append(reason);
+      }
       const actions = document.createElement('div');
       actions.className = 'ai-proposal-list-actions';
       const stateBadge = document.createElement('span');
@@ -217,14 +238,22 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
       button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status);
-      button.textContent = item.status === 'waiting_structure' ? '構造待ち' : 'プレビュー';
+      button.textContent = item.status === 'waiting_structure'
+        ? item.dependencyFailureReason ? '適用不可' : '構造待ち' : 'プレビュー';
       button.addEventListener('click', () => {
         const previewTarget = item.choiceBundleRootId
           ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item
           : item;
         void onPreview(currentProposals, previewTarget).catch(onError);
       });
-      actions.append(stateBadge, button);
+      const dismissButton = document.createElement('button');
+      dismissButton.type = 'button';
+      dismissButton.className = 'ai-proposal-preview ai-proposal-dismiss';
+      dismissButton.textContent = '見送り';
+      dismissButton.hidden = Boolean(item.choiceBundleRootId)
+        || !['waiting_structure', 'invalid'].includes(item.status);
+      dismissButton.addEventListener('click', () => void onDismiss(item, currentProposals).catch(onError));
+      actions.append(stateBadge, button, dismissButton);
       row.append(main, actions);
       currentRows.set(item.proposal.id, row);
       return row;

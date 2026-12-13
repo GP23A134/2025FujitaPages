@@ -34,6 +34,8 @@ function normalizeProposalCheckpoint(item) {
     structureGateIds: safeIds(item.structureGateIds),
     structureGateGroups: Array.isArray(item.structureGateGroups)
       ? item.structureGateGroups.slice(0, 1000).map(safeIds).filter((ids) => ids.length > 1) : [],
+    failureReason: safeText(item.failureReason, 1200),
+    dependencyFailureReason: safeText(item.dependencyFailureReason, 1200),
     alternativeGroupId: safeText(item.alternativeGroupId, 256),
     choiceBundleId: safeText(item.choiceBundleId, 256),
     choiceBundleRootId: safeText(item.choiceBundleRootId, 256),

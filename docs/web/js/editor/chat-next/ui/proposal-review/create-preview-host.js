@@ -1,4 +1,4 @@
-import { createProposalPreview } from './proposal-preview.js?v=20261213-arrow-render-cache-v1';
+import { createProposalPreview } from './proposal-preview.js?v=20261213-dependency-decision-v2';
 import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-staged-dismiss-checkpoint-v3';
 import { createProposalFormatters } from './proposal-formatters.js?v=20261209-replace-duplicate-class-v1';
 
@@ -83,6 +83,10 @@ export async function createPreviewHost({ editor, setStatus, onApplied }) {
     show(items, selectedItem = items[0]) {
       conversation.items = items;
       return preview.showPreview(selectedItem);
+    },
+    dismiss(items, item) {
+      conversation.items = items;
+      return preview.dismissProposal(item);
     },
     getCurrentDataHash: dataVersion,
     clear() { preview.clear(); conversation.items = []; },

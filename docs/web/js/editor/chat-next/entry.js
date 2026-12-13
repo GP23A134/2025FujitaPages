@@ -5,8 +5,8 @@ import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=2026
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261213-out-of-scope-label-collision-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261213-arrow-render-cache-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261211-hierarchy-parent-grouping-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261213-dependency-decision-v2';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261213-dependency-decision-v2';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
@@ -125,6 +125,8 @@ function serializeProposalCheckpoint(item) {
     structureDependencyId: item.structureDependencyId || null,
     structureGateIds: item.structureGateIds || [],
     structureGateGroups: item.structureGateGroups || [],
+    failureReason: item.failureReason || '',
+    dependencyFailureReason: item.dependencyFailureReason || '',
     alternativeGroupId: item.alternativeGroupId || null,
     choiceBundleId: item.choiceBundleId || null,
     choiceBundleRootId: item.choiceBundleRootId || null,
@@ -1393,6 +1395,16 @@ async function start() {
   });
   proposalResponseView = createProposalResponseView({
     onPreview: (items, selectedItem) => previewHost.show(items, selectedItem),
+    onDismiss: async (item, items) => {
+      const result = await previewHost.dismiss(items, item);
+      proposalResponseView.refresh();
+      if (result?.nextProposal) {
+        setStatusMessage('変更案を見送りました。次の案を確認しています。');
+        await previewHost.show(items, result.nextProposal);
+      } else {
+        setStatusMessage('変更案を見送りました。');
+      }
+    },
     onError: (error) => {
       setStatusMessage(error.message || 'プレビューを開けませんでした。');
       errorReporter.report(error, 'AIチャット プレビュー');

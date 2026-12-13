@@ -197,7 +197,7 @@ function makePreview({ sourceBase, proposalId, parentId, parentLabel, operations
     structureDependencyId: dependencyId,
     structureGateIds: [],
     structureGateGroups: [],
-    status: 'pending',
+    status: dependencyId ? 'waiting_structure' : 'pending',
     sourceProposalIds: [],
     parentGroupKey: String(parentId || ''),
     parentGroupChunkIndex: chunkIndex
@@ -749,6 +749,73 @@ function gateCleanupPreviews(proposals, alternativeGroups = []) {
   return proposals;
 }
 
+function gateMovesForPendingDestinations(proposals, alternativeGroups = []) {
+  const proposalById = new Map(proposals.map((item) => [item.proposal?.id, item]));
+  const rootIdFor = (item) => item.choiceBundleRootId || item.proposal?.id;
+  const additionRootByTemporaryId = new Map();
+  for (const item of proposals) {
+    const rootId = rootIdFor(item);
+    for (const operation of item.operations || item.proposal?.operations || []) {
+      if (operation.type === 'addClass' && operation.temporaryId) {
+        additionRootByTemporaryId.set(operation.temporaryId, rootId);
+      }
+    }
+  }
+  const alternativeGroupByProposalId = new Map();
+  for (const group of alternativeGroups) {
+    for (const id of group.proposalIds || []) alternativeGroupByProposalId.set(id, group.proposalIds);
+  }
+  for (const root of proposals.filter((item) => !item.choiceBundleRootId)) {
+    const rootId = root.proposal?.id;
+    const bundleIds = new Set([rootId, ...(root.choiceBundleMemberIds || [])]);
+    const dependencies = new Set([
+      ...(root.structureDependencyId ? [root.structureDependencyId] : []),
+      ...(root.structureGateIds || [])
+    ].filter((id) => id && id !== rootId));
+    const exactClassDependencies = new Set();
+    const dependencyGroups = [...(root.structureGateGroups || [])].map((ids) => [...ids]);
+    for (const item of proposals) {
+      if (!bundleIds.has(item.proposal?.id)) continue;
+      for (const operation of item.operations || item.proposal?.operations || []) {
+        // Treat temporary class IDs as ontology nodes and derive dependencies
+        // from every operation's class references, independent of operation kind.
+        const referencedIds = operation.type === 'addClass' ? [operation.parentId]
+          : operation.type === 'moveClass' ? [operation.classId, operation.destinationId]
+            : operation.type === 'moveChildren' ? [operation.from, operation.to]
+              : ['renameClass', 'promoteClass', 'deleteClass'].includes(operation.type) ? [operation.classId] : [];
+        for (const referencedId of referencedIds) {
+          const dependencyRootId = additionRootByTemporaryId.get(referencedId);
+          if (dependencyRootId && !bundleIds.has(dependencyRootId) && dependencyRootId !== rootId) {
+            dependencies.add(dependencyRootId);
+            exactClassDependencies.add(dependencyRootId);
+          }
+        }
+      }
+    }
+    for (const dependencyId of [...dependencies]) {
+      // A reference to a specific temporary class can only be satisfied by
+      // the proposal that creates that exact ontology node.
+      if (exactClassDependencies.has(dependencyId)) continue;
+      const alternativeIds = alternativeGroupByProposalId.get(dependencyId);
+      if (!alternativeIds) continue;
+      alternativeIds.forEach((id) => dependencies.delete(id));
+      if (!dependencyGroups.some((ids) => ids.length === alternativeIds.length
+        && ids.every((id) => alternativeIds.includes(id)))) dependencyGroups.push([...alternativeIds]);
+    }
+    if (!dependencies.size && !dependencyGroups.length) continue;
+    root.structureDependencyId = dependencies.size === 1 && !dependencyGroups.length
+      ? [...dependencies][0] : null;
+    root.structureGateIds = root.structureDependencyId ? [] : [...dependencies];
+    root.structureGateGroups = dependencyGroups;
+    root.status = 'waiting_structure';
+    for (const memberId of root.choiceBundleMemberIds || []) {
+      const member = proposalById.get(memberId);
+      if (member) member.status = 'waiting_structure';
+    }
+  }
+  return proposals;
+}
+
 export function createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
   const items = Array.isArray(proposals) ? proposals : [];
   const alternatives = Array.isArray(alternativeGroups) ? alternativeGroups : [];
@@ -762,7 +829,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     const bundled = structurePlan?.structureApplied
       ? bundleReorganizationChunksByDestination(grouped, `reorganization:${structurePlanId || 'combined'}`)
       : bundleDependentProposals(grouped, `reorganization:${structurePlanId || 'combined'}`);
-    return gateCleanupPreviews(bundled);
+    return gateCleanupPreviews(gateMovesForPendingDestinations(bundled));
   }
   const itemById = new Map(items.map((item) => [item.proposal?.id, item]));
   const alternativeSourceIds = new Set(alternatives.flatMap((group) => group.proposalIds || []));
@@ -836,7 +903,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     outputAlternativeGroups.push({ id, proposalIds: choiceRoots.map((proposal) => proposal.proposal.id) });
   }
   output.alternativeGroups = outputAlternativeGroups;
-  return gateCleanupPreviews(output, outputAlternativeGroups);
+  return gateCleanupPreviews(gateMovesForPendingDestinations(output, outputAlternativeGroups), outputAlternativeGroups);
 }
 
 export function createCombinedReorganizationPreview(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
