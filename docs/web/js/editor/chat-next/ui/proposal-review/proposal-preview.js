@@ -2165,8 +2165,11 @@ export const createProposalPreview = ({
         let proposalValidationError = null;
         if (dependenciesReady && !remappedResult.unresolved && destinationsExist && moveSourcesExist) {
           try {
+            const resolvedAvailableIds = [...new Set([
+              ...(dependent.availableIds || []), ...temporaryToReal.values()
+            ])];
             editor.applyOperations(remappedResult.operations, currentFingerprint,
-              dependent.editableIds, dependent.availableIds, dependent.operationPolicy);
+              dependent.editableIds, resolvedAvailableIds, dependent.operationPolicy);
             proposalApplicable = true;
           } catch (error) {
             proposalValidationError = String(error?.message || '変更操作の事前検証に失敗しました。').slice(0, 1200);

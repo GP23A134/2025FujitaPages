@@ -28,7 +28,7 @@ function operationBadges(operations) {
   });
 }
 
-export function createProposalResponseView({ onPreview, onDismiss = async () => {}, onError = () => {} }) {
+export function createProposalResponseView({ onPreview, onError = () => {} }) {
   let currentRows = new Map();
   let currentProposals = [];
   let currentAlternativeGroups = [];
@@ -94,9 +94,6 @@ export function createProposalResponseView({ onPreview, onDismiss = async () => 
           : item.status === 'waiting_structure' ? item.dependencyFailureReason ? '適用不可' : '構造待ち'
           : state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
       }
-      const dismissButton = row.querySelector('.ai-proposal-dismiss');
-      if (dismissButton) dismissButton.hidden = Boolean(item.choiceBundleRootId)
-        || !['waiting_structure', 'invalid'].includes(item.status);
       let statusReason = row.querySelector('.ai-proposal-state-reason');
       const statusReasonText = item.failureReason || item.dependencyFailureReason || '';
       if (statusReasonText && !statusReason) {
@@ -258,14 +255,7 @@ export function createProposalResponseView({ onPreview, onDismiss = async () => 
           : item;
         void onPreview(currentProposals, previewTarget).then(refreshProposalRows).catch(onError);
       });
-      const dismissButton = document.createElement('button');
-      dismissButton.type = 'button';
-      dismissButton.className = 'ai-proposal-preview ai-proposal-dismiss';
-      dismissButton.textContent = '見送り';
-      dismissButton.hidden = Boolean(item.choiceBundleRootId)
-        || !['waiting_structure', 'invalid'].includes(item.status);
-      dismissButton.addEventListener('click', () => void onDismiss(item, currentProposals).catch(onError));
-      actions.append(stateBadge, button, dismissButton);
+      actions.append(stateBadge, button);
       row.append(main, actions);
       currentRows.set(item.proposal.id, row);
       return row;
