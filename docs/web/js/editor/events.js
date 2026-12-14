@@ -1102,7 +1102,20 @@ window.classEditorAI = {
         visited.add(parent); parent = parentByChild.get(parent);
       }
     });
-    return { classes: candidateClasses, relations: candidateRelations, fingerprint, idRemaps: convertedIds };
+    const resolveFinalId = (id) => {
+      const visited = new Set();
+      let resolved = id;
+      while (convertedIds.has(resolved) && !visited.has(resolved)) {
+        visited.add(resolved);
+        resolved = convertedIds.get(resolved);
+      }
+      return resolved;
+    };
+    const idRemaps = new Map(convertedIds);
+    temporaryIds.forEach((allocatedId, temporaryId) => {
+      idRemaps.set(temporaryId, resolveFinalId(allocatedId));
+    });
+    return { classes: candidateClasses, relations: candidateRelations, fingerprint, idRemaps };
   },
   commitCandidate(candidate, historyMetadata = {}) {
     const before = snapshotEditState();

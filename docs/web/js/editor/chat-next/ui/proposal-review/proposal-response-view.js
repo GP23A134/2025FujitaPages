@@ -5,6 +5,9 @@ const statusOf = (item) => {
   if (item.status === 'invalid') return { key: 'unjudged', label: '適用不可' };
   return { key: 'unjudged', label: '未判断' };
 };
+const canRetryTemporaryIdResolution = (item) => item.status === 'invalid'
+  && item.failureReason === '依存先のクラスIDを解決できませんでした。'
+  && Boolean(item.structureDependencyId);
 
 function operationBadges(operations) {
   const counts = { add: 0, move: 0, rename: 0, delete: 0 };
@@ -83,9 +86,12 @@ export function createProposalResponseView({ onPreview, onDismiss = async () => 
       if (badge) { badge.className = `ai-proposal-status-badge is-${state.key}`; badge.textContent = state.label; }
       const button = row.querySelector('.ai-proposal-preview');
       if (button) {
-        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers', 'waiting_structure'].includes(item.status);
+        const retryIdResolution = canRetryTemporaryIdResolution(item);
+        const disabled = ['applied', 'dismissed', 'alternative-rejected', 'superseded', 'invalid', 'awaiting-answers', 'waiting_structure'].includes(item.status)
+          && !retryIdResolution;
         button.disabled = disabled;
-        button.textContent = item.status === 'waiting_structure' ? item.dependencyFailureReason ? '適用不可' : '構造待ち'
+        button.textContent = retryIdResolution ? 'ID再判定'
+          : item.status === 'waiting_structure' ? item.dependencyFailureReason ? '適用不可' : '構造待ち'
           : state.key === 'applied' ? '適用済み' : state.key === 'dismissed' ? '見送り' : 'プレビュー';
       }
       const dismissButton = row.querySelector('.ai-proposal-dismiss');
@@ -237,14 +243,16 @@ export function createProposalResponseView({ onPreview, onDismiss = async () => 
       button.type = 'button';
       button.className = 'ai-proposal-preview';
       button.textContent = 'プレビュー';
-      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status);
+      const retryIdResolution = canRetryTemporaryIdResolution(item);
+      button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status)
+        && !retryIdResolution;
       button.textContent = item.status === 'waiting_structure'
-        ? item.dependencyFailureReason ? '適用不可' : '構造待ち' : 'プレビュー';
+        ? item.dependencyFailureReason ? '適用不可' : '構造待ち' : retryIdResolution ? 'ID再判定' : 'プレビュー';
       button.addEventListener('click', () => {
         const previewTarget = item.choiceBundleRootId
           ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item
           : item;
-        void onPreview(currentProposals, previewTarget).catch(onError);
+        void onPreview(currentProposals, previewTarget).then(refreshProposalRows).catch(onError);
       });
       const dismissButton = document.createElement('button');
       dismissButton.type = 'button';
