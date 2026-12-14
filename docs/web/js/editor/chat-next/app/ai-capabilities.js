@@ -22,6 +22,7 @@ import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
+import { canonicalizeStructurePlan } from '../proposals/combined-reorganization-preview.js?v=20261214-structure-before-moves-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 4;
@@ -388,7 +389,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         : `再編の移動判定段階です。categoriesは構造案の分類先、referenceDestinationsは参照範囲にある読み取り専用の移動先候補です。移動先はこの2一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。新設移動先に新設親がある場合は親から子の順に、移動先までの新設カテゴリをすべて追加します。参照先クラスは移動先としてだけ使い、構造案に含めたり変更したりしません。既存中間クラスの追加・改名・削除・親変更や、一覧にない移動先は提案しません。現状維持と保留はAIの分類判断として返し、移動操作を作りません。再編アプリが後段でそれらの対象を先祖の上位クラスへ整理移動します。holdsにだけ短い理由を付けます。`
       : null;
     const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
-      ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。構造追加と関連する移動を一つの再編プレビューにまとめ、構造だけの先行承認は求めません。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
+      ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。構造案の確認後は構造変更だけを適用し、適用後のクラス階層を読み直してから移動先を判定します。移動案をこの段階で作らず、構造操作と移動操作を同じ変更案に含めないでください。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加してください。' : '新しいクラスの追加は許可されていません。既存クラスだけを構造案に使ってください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
         : `標準編集モードです。再編全体の構造案は作らず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。移動先として必要な上位クラスや中間クラスを追加する場合は、必要なクラスだけを追加し、そのクラスへの移動と同じ変更案に含めてください。`);
@@ -963,7 +964,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         && Array.isArray(workContext.selectedStructureNodes)
         && workContext.selectedStructureNodes.some((item) => item?.directLabelOverride === true);
       const approvesStructure = directLabelApproval
-        || /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureAnswer);
+        || /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|移動案を作成する|はい、?進める|進めてください)/u.test(structureAnswer);
       const cancelsStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureAnswer);
       const reviseStructure = work.pendingInteraction?.id === 'reorganization-structure-approval'
         && savedPages?.structureApproval !== 'approved'
@@ -1564,8 +1565,78 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         : [];
       if (structureApproval === 'approved' && pendingStructureOperations.length) {
         recordReorganizationPerformanceValues({
-          phase: 'reorganization_flow', flowStage: 'structure_deferred_to_preview'
+          phase: 'reorganization_flow', flowStage: 'structure_first_preview'
         }, work.conversationId);
+        const structureStage = stageReorganizationProposals(
+          [], [], editorContext.editor, work.id, fixedStructurePlan
+        );
+        const appliedStructurePlan = canonicalizeStructurePlan(fixedStructurePlan);
+        const structureProposals = structureStage.proposals
+          .filter((item) => (item.operations || item.proposal?.operations || []).length)
+          .map((item) => ({
+            ...item,
+            stage: 'structure',
+            proposal: { ...item.proposal, operations: item.operations || item.proposal.operations }
+          }));
+        if (!structureProposals.length) {
+          return {
+            status: 'failed',
+            message: '承認済み構造案から適用可能な構造変更を作成できませんでした。移動案の作成は停止しました。',
+            checkpoint: work.checkpoint, metrics: totalMetrics
+          };
+        }
+        await persistPageState('reorganization_structure_application');
+        const structurePreviewHash = typeof getCurrentDataHash === 'function'
+          ? await getCurrentDataHash() : work.scope?.dataVersion || '';
+        const structurePlan = {
+          id: work.id,
+          createdAt: Date.now(),
+          sourceFingerprint: fullSnapshot.fingerprint,
+          sourceStateSignature: fullSnapshot.scope?.stateSignature || '',
+          targetIds: orderedTargetIds,
+          referenceIds: [...fullSnapshot.referenceIds],
+          allowedOperations: [...plan.effectiveOperations],
+          structureProposalIds: structureProposals.map((item) => item.proposal.id),
+          structureOperationIds: structureProposals.flatMap((item) =>
+            (item.proposal.operations || []).map((_, index) => `${item.proposal.id}:operation-${index}`)),
+          fixedStructurePlan: appliedStructurePlan
+        };
+        return {
+          status: 'proposal_review',
+          message: '構造変更だけをプレビューにまとめました。適用後、最新のクラス階層を読み直して移動案を作成します。',
+          proposals: structureProposals.map((item) => ({
+            type: 'proposal', proposal: item.proposal, status: item.status,
+            stage: 'structure', structurePlanId: work.id,
+            alternativeGroupId: item.alternativeGroupId || null,
+            choiceBundleId: item.choiceBundleId || null,
+            choiceBundleRootId: item.choiceBundleRootId || null,
+            choiceBundleMemberIds: item.choiceBundleMemberIds || [],
+            structureDependencyId: item.structureDependencyId || null,
+            structureGateIds: item.structureGateIds || [],
+            structureGateGroups: item.structureGateGroups || [],
+            resolvedTemporaryIds: item.resolvedTemporaryIds || {},
+            excludedOperationIndexes: new Set(),
+            editableIds: item.editableIds, availableIds: item.availableIds,
+            operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
+            baseDataHash: structurePreviewHash
+          })),
+          alternativeGroups: structureStage.alternativeGroups,
+          structurePlan,
+          checkpoint: {
+            ...(work.checkpoint || {}), stage: 'reorganization_structure_application',
+            cursor: 0, completedIds: [], remainingIds: orderedTargetIds,
+            dataVersion: work.scope?.dataVersion || '',
+            pagedReorganization: {
+              ...(work.checkpoint?.pagedReorganization || {}),
+              version: 'fixed-structure-paged-reorganization-v8', scopeSignature,
+              sourceFingerprint: fullSnapshot.fingerprint,
+              sourceStateSignature: fullSnapshot.scope?.stateSignature || '',
+              pageSize, revisionCount, structurePlan: appliedStructurePlan,
+              structurePlanState: 'ready', structureApproval: 'approved', pages
+            }
+          },
+          metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt }
+        };
       }
       recordReorganizationPerformanceValues({
         phase: 'reorganization_flow', flowStage: 'move_judgment_started'

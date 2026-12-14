@@ -23,7 +23,7 @@ function stableHash(value) {
   return (hash >>> 0).toString(16);
 }
 
-function canonicalizeStructurePlan(structurePlan) {
+export function canonicalizeStructurePlan(structurePlan) {
   if (!structurePlan || !Array.isArray(structurePlan.additions)) return structurePlan;
   const idMap = new Map();
   const additionsByTemporaryId = new Map(structurePlan.additions
@@ -313,7 +313,11 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
     const fingerprint = JSON.stringify({ classes: state.classes || [], relations: state.relations || [] });
     items.push({
       proposal: { id: 'approved-structure', title: '承認済み構造案', summary: '承認済み構造案を適用します。', reason: '' },
-      operations: [], editableIds: structurePlan.targetIds || [], availableIds,
+      operations: [], editableIds: [...new Set([
+        ...(structurePlan.targetIds || []),
+        ...(structurePlan.moves || []).map((operation) => operation.classId),
+        ...(structurePlan.cleanupMoves || []).map((operation) => operation.classId)
+      ].filter(Boolean))], availableIds,
       operationPolicy: {
         allowedTypes: ['addClass', 'moveClass'], moveSourceTypes: ['top', 'middle', 'class'],
         allowDelete: false, requireAllDescendantsEditableForDelete: true,

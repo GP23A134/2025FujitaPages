@@ -238,7 +238,7 @@ export function createHandleTurn({
       return { status: 'responded', message: '中止処理を実行できませんでした。作業状態は保持されています。', workId: conversationState.activeWorkId };
     }
     if (structureApprovalPending && !isExplicitCancellation(message)) {
-      const explicitStructureApproval = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u
+      const explicitStructureApproval = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|移動案を作成する|はい、?進める|進めてください)/u
         .test(String(message || '').normalize('NFKC'));
       const explicitStructureReplan = /(?:作り直し|作りなおし|再作成|再生成|構造案をやり直|案をやり直)/u
         .test(String(message || '').normalize('NFKC'));

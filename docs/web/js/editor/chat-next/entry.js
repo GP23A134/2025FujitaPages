@@ -209,11 +209,19 @@ function attachBatchCheckpoint(proposals, workId) {
       }
       const isComplete = proposals.length > 0 && areProposalChoicesApplied(proposals);
       const waitingForStructure = proposals.some((proposal) => proposal.status === 'waiting_structure');
+      const structureFirstPhase = ['reorganization_structure_application', 'reorganization_structure_applied']
+        .includes(work.checkpoint?.stage);
       const updated = await runtime.repositories.work.update({ id: workId, patch: {
-        status: isComplete ? 'completed' : 'proposal_review',
+        status: isComplete && structureFirstPhase ? 'awaiting_user' : isComplete ? 'completed' : 'proposal_review',
+        ...(isComplete && structureFirstPhase ? { pendingInteraction: {
+          id: 'reorganization-structure-approval',
+          question: '構造変更を適用しました。適用後の階層から移動案を作成しますか？',
+          options: ['移動案を作成する', '再編を中止する']
+        } } : {}),
         checkpoint: {
           ...(work.checkpoint || {}),
-          stage: isComplete ? 'completed' : waitingForStructure ? 'structure_review' : 'movement_review',
+          stage: isComplete && structureFirstPhase ? 'reorganization_structure_applied'
+            : isComplete ? 'completed' : waitingForStructure ? 'structure_review' : 'movement_review',
           cursor: completedIds.length,
           completedIds,
           remainingIds,
@@ -709,12 +717,12 @@ async function sendMessage(message, {
   showUserMessage = true
 } = {}) {
   errorReporter.setToolSummary(null);
-  const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
+  const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|移動案を作成する|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
   const hasDirectLabelOverrides = [...pendingStructureNodeSelection.values()]
     .some((node) => node?.directLabelOverride === true && String(node.label || '').trim());
   const requestsStructureLabelRevision = /(?:ラベル|名称|名前).{0,40}(?:修正|直し|変更|変え|調整|見直し|別の名前|して|ください)|(?:修正|直し|変更|変え|調整|見直し).{0,40}(?:ラベル|名称|名前)/u.test(message);
   const directStructureLabelAction = hasDirectLabelOverrides
-    ? (/(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める)/u.test(message)
+    ? (/(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|移動案を作成する)/u.test(message)
       ? 'continue'
       : (/(?:編集したラベル|ラベル).*(?:再計画|再編し直|作り直)|(?:再計画|再編し直|作り直).*(?:編集したラベル|ラベル)/u.test(message)
         || requestsStructureLabelRevision ? 'replan' : null))
@@ -1055,7 +1063,7 @@ async function start() {
       const savedStructure = isStructureApproval
         ? work.checkpoint?.pagedReorganization?.structurePlan : null;
       const structureReply = String(message || '').normalize('NFKC').trim();
-      const approvesSavedStructure = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|はい、?進める|進めてください)/u.test(structureReply)
+      const approvesSavedStructure = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|移動案を作成する|はい、?進める|進めてください)/u.test(structureReply)
         || uiSnapshot?.directStructureLabelReplan === true;
       const cancelsSavedStructure = /(?:再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(structureReply);
       const isStructureReplanRequest = isStructureApproval && !approvesSavedStructure && !cancelsSavedStructure;
@@ -1308,6 +1316,7 @@ async function start() {
       if (!conversation?.id) return;
       const works = await runtimeReference.repositories.work.list({ conversationId: conversation.id });
       const work = works.find((item) => ['proposal_review', 'running'].includes(item.status)
+        || (item.status === 'awaiting_user' && item.checkpoint?.stage === 'reorganization_structure_applied')
         || (item.status === 'completed' && item.checkpoint?.partialReorganization));
       if (!work) return;
       const partial = work.checkpoint?.partialReorganization;
@@ -1322,6 +1331,102 @@ async function start() {
         return live ? serializeProposalCheckpoint(live) : item;
       });
       const allApplied = savedProposals.length > 0 && areProposalChoicesApplied(savedProposals);
+      const structureFirstPhase = ['reorganization_structure_application', 'reorganization_structure_applied']
+        .includes(work.checkpoint?.stage);
+      if (allApplied && structureFirstPhase) {
+        const temporaryToReal = new Map(savedProposals.flatMap((item) =>
+          Object.entries(item.resolvedTemporaryIds || {})));
+        const stateAfterStructure = editorContext.editor.getState();
+        const parentByChildAfterStructure = new Map((stateAfterStructure.relations || [])
+          .map(({ child, parent }) => [child, parent]));
+        const unresolvedAdditions = [...(work.checkpoint?.pagedReorganization?.structurePlan?.additions || [])];
+        while (unresolvedAdditions.length) {
+          let resolvedOne = false;
+          for (let index = unresolvedAdditions.length - 1; index >= 0; index -= 1) {
+            const addition = unresolvedAdditions[index];
+            if (temporaryToReal.has(addition.temporaryId)) {
+              unresolvedAdditions.splice(index, 1);
+              resolvedOne = true;
+              continue;
+            }
+            const parentId = temporaryToReal.get(addition.parentId) || addition.parentId;
+            const label = String(addition.label || '').normalize('NFKC').trim();
+            const reused = (stateAfterStructure.classes || []).find((item) => item.type === addition.classType
+              && String(item.label || '').normalize('NFKC').trim() === label
+              && (addition.classType === 'top' || parentByChildAfterStructure.get(item.id) === parentId));
+            if (!reused) continue;
+            temporaryToReal.set(addition.temporaryId, reused.id);
+            unresolvedAdditions.splice(index, 1);
+            resolvedOne = true;
+          }
+          if (!resolvedOne) break;
+        }
+        const plannedStructure = work.checkpoint?.pagedReorganization?.structurePlan || {};
+        const currentStructureIds = new Set((stateAfterStructure.classes || []).map((item) => item.id));
+        const unresolvedCategories = (plannedStructure.categories || []).filter((item) =>
+          item.kind === 'new_middle'
+          && (!temporaryToReal.has(item.tempId) || !currentStructureIds.has(temporaryToReal.get(item.tempId))));
+        if (unresolvedCategories.length) {
+          throw new Error(`適用した構造案のクラスIDを解決できませんでした（${unresolvedCategories.map((item) => item.label).join('、')}）。移動案を停止しました。`);
+        }
+        const resolveStructureId = (id) => temporaryToReal.get(id) || id;
+        const previousPlan = plannedStructure;
+        const appliedClassIds = [...new Set([
+          ...(previousPlan.appliedClassIds || []), ...temporaryToReal.values()
+        ])];
+        const structurePlan = {
+          ...previousPlan,
+          structureApplied: true,
+          appliedClassIds,
+          additions: [],
+          moves: [],
+          cleanupMoves: [],
+          categories: (previousPlan.categories || []).map((item) => {
+            const classId = item.classId || resolveStructureId(item.tempId);
+            const parentId = resolveStructureId(item.parentId);
+            return item.kind === 'new_middle' || item.kind === 'new_top'
+              ? { ...item, kind: item.kind === 'new_top' ? 'existing_top' : 'existing_middle',
+                classId, tempId: null, parentId }
+              : { ...item, classId, parentId };
+          })
+        };
+        const latestSnapshot = editorContext.createSnapshot({
+          message: work.objective,
+          selectedIds: work.scope?.editableIds || [],
+          targetTypes: moveTargetTypesFor({ targetTypes: work.targetTypes }, work),
+          additionalReferenceIds: [...new Set([...(work.scope?.referenceIds || []), ...appliedClassIds])],
+          referenceHierarchy: work.scope?.referenceHierarchy === true
+        });
+        structurePlan.sourceFingerprint = latestSnapshot.fingerprint;
+        structurePlan.sourceStateSignature = latestSnapshot.scope?.stateSignature || '';
+        const question = '構造変更を適用しました。適用後の階層から移動案を作成しますか？';
+        const structureAppliedCheckpointSaved = await runtimeReference.repositories.work.update({ id: work.id, patch: {
+          status: 'awaiting_user',
+          pendingInteraction: {
+            id: 'reorganization-structure-approval', question,
+            options: ['移動案を作成する', '再編を中止する']
+          },
+          scope: latestSnapshot.scope,
+          checkpoint: {
+            ...(work.checkpoint || {}),
+            stage: 'reorganization_structure_applied',
+            proposals: savedProposals,
+            pagedReorganization: {
+              ...(work.checkpoint?.pagedReorganization || {}),
+              sourceFingerprint: latestSnapshot.fingerprint,
+              sourceStateSignature: latestSnapshot.scope?.stateSignature || '',
+              structurePlan, structureApproval: 'approved', structurePlanState: 'ready'
+            }
+          }
+        } });
+        if (!structureAppliedCheckpointSaved) {
+          throw new Error('構造適用後の移動案作成チェックポイントを保存できませんでした。');
+        }
+        clearPendingStructureSelection();
+        setStructureReviewPromptExamples(false);
+        void sendMessage('移動案を作成する', { showUserMessage: false });
+        return '構造変更を適用しました。適用後の階層から移動案を作成しています。';
+      }
       await runtimeReference.repositories.work.update({ id: work.id, patch: {
         status: allApplied ? 'completed' : 'proposal_review',
         ...(allApplied ? { pendingInteraction: null } : {}),
