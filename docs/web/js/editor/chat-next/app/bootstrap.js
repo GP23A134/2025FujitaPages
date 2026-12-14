@@ -1,5 +1,5 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261214-structure-before-moves-v1';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261211-task-labeled-requests-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261214-reorg-request-mode-v1';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261214-reorg-request-mode-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 function hasHandler(value, method) {

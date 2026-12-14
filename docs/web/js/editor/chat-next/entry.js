@@ -120,7 +120,6 @@ function serializeProposalCheckpoint(item) {
     type: item.type,
     proposal: item.proposal,
     status: item.status,
-    proposalKind: item.proposalKind || null,
     stage: item.stage || null,
     structurePlanId: item.structurePlanId || null,
     reorganizationPairId: item.reorganizationPairId || null,

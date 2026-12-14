@@ -366,6 +366,10 @@ export function createHandleTurn({
     const moveOperations = new Set(Object.values(selectedMoveOperationByType));
     const movePolicyPlan = normalizeMoveRequestPlan(message, mixedRoutedPlan, conversationState.relevantMessages);
     mixedRoutedPlan = normalizeReorganizationTargetPlan(movePolicyPlan);
+    mixedRoutedPlan = {
+      ...mixedRoutedPlan,
+      structureMode: mixedRoutedPlan?.reorganizationStyle === 'rebuild_subclasses' ? 'design' : 'existing'
+    };
     const hasValidTargetTypes = Array.isArray(mixedRoutedPlan?.targetTypes)
       && mixedRoutedPlan.targetTypes.length > 0
       && mixedRoutedPlan.targetTypes.length <= 3

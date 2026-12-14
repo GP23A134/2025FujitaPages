@@ -145,6 +145,7 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
           status: item.status,
           stage: item.stage || null,
           structurePlanId: item.structurePlanId || null,
+          reorganizationPairId: item.reorganizationPairId || null,
           structureDependencyId: item.structureDependencyId || null,
           structureGateIds: item.structureGateIds || [],
           structureGateGroups: item.structureGateGroups || [],

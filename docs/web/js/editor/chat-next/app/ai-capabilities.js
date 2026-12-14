@@ -2141,7 +2141,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         message: [...planNotices, resultReport].filter(Boolean).join('\n\n'),
         proposals: finalProposals.map((item) => ({
           type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
-          proposalKind: 'reorganization', reorganizationPairId: item.reorganizationPairId || null,
+          reorganizationPairId: item.reorganizationPairId || null,
           stage: item.stage || null, structurePlanId: item.structurePlanId || null,
           alternativeGroupId: item.alternativeGroupId || null,
           choiceBundleId: item.choiceBundleId || null, choiceBundleRootId: item.choiceBundleRootId || null,
