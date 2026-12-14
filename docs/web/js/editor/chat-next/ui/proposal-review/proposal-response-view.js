@@ -299,7 +299,22 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       list.append(section);
     });
 
-    content.append(countNote, list);
+    const hasStructureAndMovement = result.proposals.some((item) => item.stage === 'structure')
+      && result.proposals.some((item) => item.stage === 'movement');
+    if (hasStructureAndMovement) {
+      const reorganizationGroup = document.createElement('section');
+      reorganizationGroup.className = 'ai-proposal-reorganization-group';
+      const groupHeading = document.createElement('strong');
+      groupHeading.className = 'ai-proposal-reorganization-heading';
+      groupHeading.textContent = '再編案（構造案・移動案）';
+      const groupNote = document.createElement('p');
+      groupNote.className = 'ai-proposal-reorganization-note';
+      groupNote.textContent = '構造案と対応する移動案をまとめています。構造案を適用すると、移動案が確認・適用可能になります。';
+      reorganizationGroup.append(groupHeading, groupNote, list);
+      content.append(countNote, reorganizationGroup);
+    } else {
+      content.append(countNote, list);
+    }
     disclosure.append(summary, content);
     disclosure.addEventListener('toggle', () => { previewAll.hidden = disclosure.open; });
     previewAll.hidden = disclosure.open;
