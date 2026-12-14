@@ -1,7 +1,12 @@
 const STRUCTURE_TYPES = new Set(['addClass', 'renameClass', 'deleteClass']);
 const MOVEMENT_TYPES = new Set(['moveClass', 'promoteClass']);
 
-export function stageDesignProposals(proposals, alternativeGroups, editor, structurePlanId) {
+export function stageDesignProposals(proposals, alternativeGroups, editor, structurePlanId, plannedStructureMoves = []) {
+  const plannedStructureMoveIds = new Set((plannedStructureMoves || []).map((operation) => operation.classId).filter(Boolean));
+  const isStructureMove = (operation) => operation.type === 'moveClass'
+    && plannedStructureMoveIds.has(operation.classId);
+  const isStructureOperation = (operation) => STRUCTURE_TYPES.has(operation.type) || isStructureMove(operation);
+  const isMovementOperation = (operation) => MOVEMENT_TYPES.has(operation.type) && !isStructureMove(operation);
   const staged = [];
   const idsByOriginal = new Map();
   const usedIds = new Set();
@@ -36,7 +41,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       const plannedId = `${structurePlanId || 'structure'}:${localKey}`;
       plannedTemporaryIds.set(localKey, plannedId);
       plannedTemporaryIds.set(operation.temporaryId, plannedId);
-      const structureProposalId = sourceOperations.some((candidate) => MOVEMENT_TYPES.has(candidate.type))
+      const structureProposalId = sourceOperations.some(isMovementOperation)
         ? `${item.proposal.id}__structure` : item.proposal.id;
       structureProposalByTemporaryId.set(plannedId, structureProposalId);
       structureProposalByTemporaryId.set(operation.temporaryId, structureProposalId);
@@ -100,11 +105,11 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       }
       return next;
     });
-    if (operations.some((operation) => !STRUCTURE_TYPES.has(operation.type) && !MOVEMENT_TYPES.has(operation.type))) {
+    if (operations.some((operation) => !isStructureOperation(operation) && !isMovementOperation(operation))) {
       throw new Error('再編の段階適用で未対応の操作が含まれています。追加・改名・削除・移動以外の操作を分けて再提案してください。');
     }
-    const structureOperations = operations.filter((operation) => STRUCTURE_TYPES.has(operation.type));
-    const movementOperations = operations.filter((operation) => MOVEMENT_TYPES.has(operation.type));
+    const structureOperations = operations.filter(isStructureOperation);
+    const movementOperations = operations.filter(isMovementOperation);
     const ids = { structure: null, movement: null };
 
     if (structureOperations.length) {
@@ -132,7 +137,8 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
           operations: structureOperations
         };
         try {
-          const perProposalValidation = structureOperations.filter((operation) => operation.type !== 'addClass');
+          const perProposalValidation = structureOperations.filter((operation) =>
+            operation.type !== 'addClass' && !isStructureMove(operation));
           if (perProposalValidation.length) {
             editor.applyOperations(perProposalValidation, item.baseFingerprint,
               item.editableIds, item.availableIds, item.operationPolicy);
@@ -173,7 +179,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     if (movementOperations.length) {
       ids.movement = uniqueId(structureOperations.length ? `${baseId}__movement` : baseId);
       const destinationTemporaryId = operations
-        .filter((operation) => MOVEMENT_TYPES.has(operation.type))
+        .filter(isMovementOperation)
         .map((operation) => operation.destinationId)
         .find((id) => structureProposalByTemporaryId.has(id));
       const dependencyId = ids.structure || (destinationTemporaryId

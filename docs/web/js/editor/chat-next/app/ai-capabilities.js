@@ -17,12 +17,11 @@ import { requestReorganizationStructurePlan } from '../proposals/request-reorgan
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261214-reorganization-move-ownership-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261214-structure-move-bundle-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
-import { canonicalizeStructurePlan } from '../proposals/combined-reorganization-preview.js?v=20261214-structure-before-moves-v1';
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 4;
@@ -1565,78 +1564,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         : [];
       if (structureApproval === 'approved' && pendingStructureOperations.length) {
         recordReorganizationPerformanceValues({
-          phase: 'reorganization_flow', flowStage: 'structure_first_preview'
+          phase: 'reorganization_flow', flowStage: 'structure_and_move_preview'
         }, work.conversationId);
-        const structureStage = stageReorganizationProposals(
-          [], [], editorContext.editor, work.id, fixedStructurePlan
-        );
-        const appliedStructurePlan = canonicalizeStructurePlan(fixedStructurePlan);
-        const structureProposals = structureStage.proposals
-          .filter((item) => (item.operations || item.proposal?.operations || []).length)
-          .map((item) => ({
-            ...item,
-            stage: 'structure',
-            proposal: { ...item.proposal, operations: item.operations || item.proposal.operations }
-          }));
-        if (!structureProposals.length) {
-          return {
-            status: 'failed',
-            message: '承認済み構造案から適用可能な構造変更を作成できませんでした。移動案の作成は停止しました。',
-            checkpoint: work.checkpoint, metrics: totalMetrics
-          };
-        }
-        await persistPageState('reorganization_structure_application');
-        const structurePreviewHash = typeof getCurrentDataHash === 'function'
-          ? await getCurrentDataHash() : work.scope?.dataVersion || '';
-        const structurePlan = {
-          id: work.id,
-          createdAt: Date.now(),
-          sourceFingerprint: fullSnapshot.fingerprint,
-          sourceStateSignature: fullSnapshot.scope?.stateSignature || '',
-          targetIds: orderedTargetIds,
-          referenceIds: [...fullSnapshot.referenceIds],
-          allowedOperations: [...plan.effectiveOperations],
-          structureProposalIds: structureProposals.map((item) => item.proposal.id),
-          structureOperationIds: structureProposals.flatMap((item) =>
-            (item.proposal.operations || []).map((_, index) => `${item.proposal.id}:operation-${index}`)),
-          fixedStructurePlan: appliedStructurePlan
-        };
-        return {
-          status: 'proposal_review',
-          message: '構造変更だけをプレビューにまとめました。適用後、最新のクラス階層を読み直して移動案を作成します。',
-          proposals: structureProposals.map((item) => ({
-            type: 'proposal', proposal: item.proposal, status: item.status,
-            stage: 'structure', structurePlanId: work.id,
-            alternativeGroupId: item.alternativeGroupId || null,
-            choiceBundleId: item.choiceBundleId || null,
-            choiceBundleRootId: item.choiceBundleRootId || null,
-            choiceBundleMemberIds: item.choiceBundleMemberIds || [],
-            structureDependencyId: item.structureDependencyId || null,
-            structureGateIds: item.structureGateIds || [],
-            structureGateGroups: item.structureGateGroups || [],
-            resolvedTemporaryIds: item.resolvedTemporaryIds || {},
-            excludedOperationIndexes: new Set(),
-            editableIds: item.editableIds, availableIds: item.availableIds,
-            operationPolicy: item.operationPolicy, baseFingerprint: item.baseFingerprint,
-            baseDataHash: structurePreviewHash
-          })),
-          alternativeGroups: structureStage.alternativeGroups,
-          structurePlan,
-          checkpoint: {
-            ...(work.checkpoint || {}), stage: 'reorganization_structure_application',
-            cursor: 0, completedIds: [], remainingIds: orderedTargetIds,
-            dataVersion: work.scope?.dataVersion || '',
-            pagedReorganization: {
-              ...(work.checkpoint?.pagedReorganization || {}),
-              version: 'fixed-structure-paged-reorganization-v8', scopeSignature,
-              sourceFingerprint: fullSnapshot.fingerprint,
-              sourceStateSignature: fullSnapshot.scope?.stateSignature || '',
-              pageSize, revisionCount, structurePlan: appliedStructurePlan,
-              structurePlanState: 'ready', structureApproval: 'approved', pages
-            }
-          },
-          metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt }
-        };
       }
       recordReorganizationPerformanceValues({
         phase: 'reorganization_flow', flowStage: 'move_judgment_started'
@@ -1946,9 +1875,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           cleanupDestinationLabel: destination.label
         } : review;
       });
-      const stageCombined = () => stageReorganizationProposals(
-        connected.proposals, connected.alternativeGroups, editorContext.editor, work.id, fixedStructurePlan
-      );
+      const stageCombined = () => {
+        const grouped = stageReorganizationProposals(
+          connected.proposals, connected.alternativeGroups, editorContext.editor, work.id, fixedStructurePlan
+        );
+        return stageDesignProposals(
+          grouped.proposals, grouped.alternativeGroups, editorContext.editor, work.id,
+          fixedStructurePlan.moves || []
+        );
+      };
       let staged;
       try {
         staged = stageCombined();
@@ -2173,7 +2108,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (fixedStructurePlan.structureApplied) {
         planNotices.push('承認された構造案を先に適用し、適用後の階層を使って移動先ごとの変更案を作成しました。');
       } else if ((fixedStructurePlan.additions || []).length || (fixedStructurePlan.moves || []).length) {
-        planNotices.push('承認済みの構造案と対象クラスの移動を一つのプレビューにまとめました。クラスの追加・構造変更はプレビューの適用時に反映されます。');
+        planNotices.push('構造案と対応する移動案を同じ一覧に表示します。構造案を適用すると、依存する移動案が確認・適用可能になります。');
       }
       if (fixedStructurePlan.preservedOldMiddleIds?.length) {
         const retainedLabels = fixedStructurePlan.preservedOldMiddleIds

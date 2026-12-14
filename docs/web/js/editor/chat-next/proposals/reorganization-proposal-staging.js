@@ -1,4 +1,4 @@
-import { createCombinedReorganizationPreviews } from './combined-reorganization-preview.js?v=20261214-structure-before-moves-v1';
+import { createCombinedReorganizationPreviews } from './combined-reorganization-preview.js?v=20261214-structure-move-bundle-v1';
 import { groupValidatedMovesByParent } from './proposal-batching.js?v=20261207-shared-batch-size-v1';
 
 export function stageReorganizationProposals(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
@@ -35,8 +35,9 @@ export function attachStructureProposalDependencies(staged) {
   }
   structureItems.forEach((item) => {
     const parentProposalIds = [...new Set((item.operations || item.proposal?.operations || [])
-      .filter((operation) => operation.type === 'addClass')
-      .map((operation) => structureProposalByTemporaryId.get(operation.parentId))
+      .flatMap((operation) => operation.type === 'addClass' ? [operation.parentId]
+        : item.stage === 'structure' && operation.type === 'moveClass' ? [operation.destinationId] : [])
+      .map((id) => structureProposalByTemporaryId.get(id))
       .filter((id) => id && id !== item.proposal.id))];
     if (!parentProposalIds.length) return;
     const requiredIds = new Set([
@@ -72,17 +73,22 @@ export function attachStructureProposalDependencies(staged) {
   const structureGroups = staged.alternativeGroups
     .map((group) => group.proposalIds.filter((id) => structureIds.includes(id)))
     .filter((ids) => ids.length > 1);
+  if (!structureIds.length) return staged;
   const groupedIds = new Set(structureGroups.flat());
   const independentStructureIds = structureIds.filter((id) => !groupedIds.has(id));
-  staged.proposals.filter((item) => item.stage === 'movement' && item.structureDependencyId).forEach((item) => {
+  staged.proposals.filter((item) => item.stage === 'movement').forEach((item) => {
     item.structureGateIds = independentStructureIds;
     item.structureGateGroups = structureGroups;
+    item.status = 'waiting_structure';
   });
   return staged;
 }
 
 export function groupReorganizationReviewProposals(staged, editor) {
   if (staged.proposals.length > 0 && staged.proposals.every((item) => item.stage === 'combined')) return staged;
+  if (staged.proposals.length > 0 && staged.proposals.every((item) => ['structure', 'movement'].includes(item.stage))) {
+    return staged;
+  }
   return {
     proposals: groupValidatedMovesByParent(staged.proposals, staged.alternativeGroups, editor),
     alternativeGroups: staged.alternativeGroups

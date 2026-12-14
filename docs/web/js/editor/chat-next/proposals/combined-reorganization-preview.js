@@ -842,6 +842,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     const grouped = buildParentGroupedProposals(items, editor, structurePlanId, structurePlan);
     const bundled = structurePlan?.structureApplied
       ? bundleReorganizationChunksByDestination(grouped, `reorganization:${structurePlanId || 'combined'}`)
+      : structurePlan ? grouped
       : bundleDependentProposals(grouped, `reorganization:${structurePlanId || 'combined'}`);
     return gateCleanupPreviews(gateMovesForPendingDestinations(bundled));
   }
@@ -855,6 +856,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     const independentGrouped = buildParentGroupedProposals(independentItems, editor, structurePlanId, structurePlan);
     const independent = structurePlan?.structureApplied
       ? bundleReorganizationChunksByDestination(independentGrouped, `reorganization:${structurePlanId || 'combined'}`)
+      : structurePlan ? independentGrouped
       : bundleDependentProposals(independentGrouped, `reorganization:${structurePlanId || 'combined'}`);
     output.push(...independent);
   }
