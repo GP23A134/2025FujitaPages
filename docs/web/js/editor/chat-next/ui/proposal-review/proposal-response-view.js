@@ -129,14 +129,16 @@ export function createProposalResponseView({ onPreview, onDismiss = async () => 
       const summary = document.createElement('summary');
       const dispositionCounts = { move: 0, unchanged: 0, hold: 0, unprocessed: 0 };
       const holdReasonCounts = new Map();
+      let cleanupMoveCount = 0;
       for (const review of result.targetReviews) {
         if (Object.hasOwn(dispositionCounts, review.disposition)) dispositionCounts[review.disposition] += 1;
+        if (review.cleanupDestinationId) cleanupMoveCount += 1;
         if (review.disposition === 'hold') {
           const reason = String(review.reason || '理由なし').trim() || '理由なし';
           holdReasonCounts.set(reason, (holdReasonCounts.get(reason) || 0) + 1);
         }
       }
-      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動${dispositionCounts.move}・現状維持${dispositionCounts.unchanged}・保留${dispositionCounts.hold}${dispositionCounts.unprocessed ? `・未処理${dispositionCounts.unprocessed}` : ''}）`;
+      summary.textContent = `対象判定 ${result.targetReviews.length}件（移動${dispositionCounts.move}・現状維持${dispositionCounts.unchanged}・保留${dispositionCounts.hold}${dispositionCounts.unprocessed ? `・未処理${dispositionCounts.unprocessed}` : ''}）${cleanupMoveCount ? `／上位クラスへ整理移動${cleanupMoveCount}件` : ''}`;
       const list = document.createElement('ul');
       list.className = 'ai-target-review-list';
       const labels = { move: '移動', unchanged: '現状維持', hold: '保留', unprocessed: '未処理' };
@@ -158,8 +160,10 @@ export function createProposalResponseView({ onPreview, onDismiss = async () => 
       }
       for (const review of result.targetReviews) {
         const row = document.createElement('li');
+        const cleanupDestination = review.cleanupDestinationLabel;
         const destination = review.disposition === 'move' && review.destinationLabel
-          ? ` → ${review.destinationLabel}` : '';
+          ? ` → ${review.destinationLabel}`
+          : cleanupDestination ? ` → ${cleanupDestination}（上位へ整理移動）` : '';
         row.textContent = `${review.targetLabel || '名称不明'}：${labels[review.disposition] || '未判定'}${destination}${review.reason ? ` — ${review.reason}` : ''}`;
         list.append(row);
       }

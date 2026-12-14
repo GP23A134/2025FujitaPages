@@ -49,6 +49,9 @@ test('preserves every clustered target label across input profiles while shrinki
   assert.match(selected.input[0].content, /既存構造は参考情報/u);
   assert.match(selected.input[0].content, /ローカルの参考グループ/u);
   assert.match(selected.input[0].content, /分割・統合・無視/u);
+  assert.match(candidates[0].input[0].content, /中点「・」は、同じ分類軸/u);
+  assert.match(candidates[0].input[0].content, /別カテゴリに分けてください/u);
+  assert.match(candidates.at(-1).input[0].content, /中点「・」で独立分類できる別概念を一つにまとめず/u);
 });
 
 test('returns no structure input when even the smallest profile exceeds the request limit', () => {

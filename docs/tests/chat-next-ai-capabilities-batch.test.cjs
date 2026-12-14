@@ -78,7 +78,11 @@ const noReasonGeneration = {
 test('reorganization assembly failures surface and persist the underlying validation reason', () => {
   const source = fs.readFileSync(path.join(root, 'app/ai-capabilities.js'), 'utf8');
   const entry = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
-  assert.match(source, /assemblyError\?\.cause\?\.message/u);
+  assert.match(source, /failure\?\.cause\?\.message/u);
+  assert.match(source, /const pauseWithSavedPages = async \(reason, failure = assemblyError\)/u);
+  assert.match(source, /console\.error\('\[AIチャット 再編案の修復未完了\]', failure\)/u);
+  assert.doesNotMatch(source, /console\.error\('\[AIチャット 再編案の組み立て失敗\]'/u,
+    '修復を試す前の一時的な競合を失敗ログとして記録しない');
   assert.match(source, /既存クラスを使う場合は、そのクラスを選択範囲または共有範囲に含めてから再依頼してください/u);
   assert.match(source, /checkpoint\.lastFailure = \{/u);
   assert.match(source, /nonAiElapsedMs: assemblyMeasurement\s*\?[^:]+:\s*null/u);
@@ -665,6 +669,8 @@ test('continues through every target even when the first 200 have a high hold ra
   const finalOperations = result.proposals.flatMap((item) => item.proposal.operations);
   assert.equal(finalOperations.filter((operation) => operation.type === 'moveClass'
     && operation.destinationId === 'top-1').length, 200, '保留対象は旧中間クラスから上位クラスへ移す');
+  assert.equal(result.targetReviews.filter((item) => item.cleanupDestinationId === 'top-1').length, 200);
+  assert.match(result.message, /現状維持・保留のうち200件を上位クラスへ整理移動/u);
   assert.equal(finalOperations.filter((operation) => operation.type === 'deleteClass').length, 0, '旧中間クラスは削除しない');
   assert.equal(finalOperations.some((operation) => operation.type === 'moveClass'
     && operation.destinationId === 'unclassified'), false, '未分類を退避先として使わない');

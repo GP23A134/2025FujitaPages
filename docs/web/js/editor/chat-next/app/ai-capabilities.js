@@ -11,13 +11,13 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-task-labeled-requests-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261214-middle-dot-label-rule-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-structure-context-choice-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261213-out-of-scope-label-collision-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261214-top-label-collision-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261213-ontology-dependency-graph-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261214-reorganization-move-ownership-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -75,6 +75,8 @@ function summarizeWorkOutcome({ targetCount, targetReviews = [], proposals = [],
   if (rationale) lines.push(rationale);
   if (targetReviews.length) {
     lines.push(`対象${targetCount}件：移動判定${counts.move}件、現状維持${counts.unchanged}件、保留${counts.hold}件、未処理${Math.max(counts.unprocessed, unprocessedCount)}件。`);
+    const cleanupMoveCount = targetReviews.filter((review) => review.cleanupDestinationId).length;
+    if (cleanupMoveCount) lines.push(`現状維持・保留のうち${cleanupMoveCount}件を上位クラスへ整理移動します。`);
     if (counts.hold) lines.push('判断材料が足りない対象は、無理に移動先を決めず保留にしています。');
   }
   if (blockedCount) lines.push(`安全確認で${blockedCount}件を除外しました。除外分はプレビューに含めていません。`);
@@ -383,7 +385,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ? `通常移動の候補固定段階です。fixedReorganizationStructure.categoriesは[kind,classId,tempId,label,parentId,criteria]の配列です。移動先は既存候補だけにし、既存構造を変える追加・改名・削除は提案しません。各対象をmove・unchanged・holdに判定し、候補外のIDや名称を作らないでください。holdsにだけ短い理由を付けます。`
         : workContext.reorganizationReferenceOnlyPass
           ? `再編の参照先だけを使う二回目の判定です。今回のcategoriesは空であり、構造案の分類先は使えません。referenceDestinationsにある既存クラスだけを移動先として選べます。追加・改名・削除・親変更を提案せず、移動先はreferenceDestinationsのIDからだけ選びます。対象はmoveまたはholdに判定し、現状維持は使いません。すでに構造案で移動先が決まった対象は入力に含まれていません。holdsには規定の短い理由コードを付けます。`
-        : `再編の移動判定段階です。categoriesは構造案の分類先、referenceDestinationsは参照範囲にある読み取り専用の移動先候補です。移動先はこの2一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。新設移動先に新設親がある場合は親から子の順に、移動先までの新設カテゴリをすべて追加します。参照先クラスは移動先としてだけ使い、構造案に含めたり変更したりしません。既存中間クラスの追加・改名・削除・親変更や、一覧にない移動先は提案しません。現状維持と保留は移動操作を作らず、現在の場所に残します。holdsにだけ短い理由を付けます。`
+        : `再編の移動判定段階です。categoriesは構造案の分類先、referenceDestinationsは参照範囲にある読み取り専用の移動先候補です。移動先はこの2一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。新設移動先に新設親がある場合は親から子の順に、移動先までの新設カテゴリをすべて追加します。参照先クラスは移動先としてだけ使い、構造案に含めたり変更したりしません。既存中間クラスの追加・改名・削除・親変更や、一覧にない移動先は提案しません。現状維持と保留はAIの分類判断として返し、移動操作を作りません。再編アプリが後段でそれらの対象を先祖の上位クラスへ整理移動します。holdsにだけ短い理由を付けます。`
       : null;
     const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。新しいクラスが必要なら構造作成を先に決め、その新設クラスを移動先とする移動案も同じ実行で続けて提案してください。構造追加と関連する移動を一つの再編プレビューにまとめ、構造だけの先行承認は求めません。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加し、新設クラスとその配下への移動を同じ提案に含めてください。' : '新しいクラスの追加は許可されていません。既存の親クラスだけを使い、新設クラスを必要とする対象は安全な既存先がない場合に限り保留してください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
@@ -1205,13 +1207,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               const eligibleDestinationIds = new Set(eligibleDestinations
                 .map((destination) => fullSnapshot.localIdByOpaqueId.get(destination.id)).filter(Boolean));
               const conflictingExisting = classes.filter((candidate) => {
-                if (candidate.type !== 'middle'
+                if (!['top', 'middle'].includes(candidate.type)
                   || String(candidate.label || '').normalize('NFKC').trim().toLowerCase() !== normalizedLabel) return false;
-                const isEligibleReuse = eligibleDestinationIds.has(candidate.id)
+                const isEligibleReuse = candidate.type === 'middle' && eligibleDestinationIds.has(candidate.id)
                   && parentByChild.get(candidate.id) === parentId;
                 return !isEligibleReuse;
               }).map((candidate) => ({
                 label: candidate.label,
+                type: candidate.type,
                 parentLabel: classById.get(parentByChild.get(candidate.id))?.label || ''
               }));
               if (!conflictingExisting.length) return false;
@@ -1412,10 +1415,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .filter((item) => item.type === 'middle' && sourceHierarchyIds.has(item.id))
         .map((item) => item.id).sort();
       fixedStructurePlan.excludedOldMiddleIds = [];
+      const selectedTargetIds = new Set(orderedTargetIds);
       fixedStructurePlan.cleanupEditableIds = [];
       fixedStructurePlan.moves = (fixedStructurePlan.categories || [])
         .filter((item) => item.kind === 'existing_middle' && item.currentParentId && item.parentId
-          && item.currentParentId !== item.parentId)
+          && item.currentParentId !== item.parentId && !selectedTargetIds.has(item.classId))
         .map((item) => ({ type: 'moveClass', classId: item.classId, destinationId: item.parentId }));
       const structureParentIds = [
         ...fixedStructurePlan.additions.map((item) => item.parentId),
@@ -1861,6 +1865,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
       }
       fixedStructurePlan.cleanupMoves = upwardMoves;
+      const cleanupMoveByTargetId = new Map(upwardMoves.map((operation) => [operation.classId, operation.destinationId]));
+      combined.targetReviews = (combined.targetReviews || []).map((review) => {
+        const destinationId = cleanupMoveByTargetId.get(review.targetId);
+        const destination = destinationId ? cleanupClassById.get(destinationId) : null;
+        return destination ? {
+          ...review,
+          cleanupDestinationId: destination.id,
+          cleanupDestinationLabel: destination.label
+        } : review;
+      });
       const stageCombined = () => stageReorganizationProposals(
         connected.proposals, connected.alternativeGroups, editorContext.editor, work.id, fixedStructurePlan
       );
@@ -1868,15 +1882,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       try {
         staged = stageCombined();
       } catch (assemblyError) {
-        console.error('[AIチャット 再編案の組み立て失敗]', assemblyError);
-        const pauseWithSavedPages = async (reason) => {
-          const causeMessage = String(assemblyError?.cause?.message || assemblyError?.message || '').slice(0, 1200);
+        const pauseWithSavedPages = async (reason, failure = assemblyError) => {
+          console.error('[AIチャット 再編案の修復未完了]', failure);
+          const causeMessage = String(failure?.cause?.message || failure?.message || '').slice(0, 1200);
           const duplicateOutOfScope = causeMessage.includes('選択範囲または共有範囲に含まれていません');
           const actionableReason = duplicateOutOfScope
             ? `${causeMessage} 既存クラスを使う場合は、そのクラスを選択範囲または共有範囲に含めてから再依頼してください。`
             : causeMessage;
           await persistPageState('reorganization_proposal_repair_unresolved', {
-            code: assemblyError?.code,
+            code: failure?.code,
             message: actionableReason || reason
           });
           return {
@@ -1911,8 +1925,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const outcome = await runPage(page, repairFeedback, '統合エラー修復');
           if (outcome.terminal) return outcome.terminal;
           if (outcome.failed || !outcome.result) {
-            console.error('[AIチャット 再編ページの修復失敗]', outcome.error);
-            return pauseWithSavedPages('関係するページの再判定に失敗しました。保存済み結果から再試行できます。');
+            return pauseWithSavedPages(
+              '関係するページの再判定に失敗しました。保存済み結果から再試行できます。', outcome.error || assemblyError
+            );
           }
           page.status = 'completed';
           page.result = outcome.result;
@@ -1932,8 +1947,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         try {
           staged = stageCombined();
         } catch (repairError) {
-          console.error('[AIチャット 再編案の修復後も組み立て失敗]', repairError);
-          return pauseWithSavedPages('関係ページを一度だけ再判定しましたが、検証エラーが残りました。');
+          return pauseWithSavedPages('関係ページを一度だけ再判定しましたが、検証エラーが残りました。', repairError);
         }
       }
       attachStructureProposalDependencies(staged);

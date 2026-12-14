@@ -316,6 +316,31 @@ test('reports the target and fixed structure destination when a page move confli
   });
 });
 
+test('rejects conflicting destinations inside the fixed structure plan instead of overwriting one', () => {
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '構造案の親' }, { id: 'top-2', type: 'top', label: '整理移動先' },
+    { id: 'middle-a', type: 'middle', label: '対象中間クラス' }
+  ], [{ child: 'middle-a', parent: 'top-1' }]);
+  assert.throws(() => createCombinedReorganizationPreviews([], [], editor, 'conflicting-fixed-moves', {
+    additions: [],
+    moves: [move('middle-a', 'top-1')],
+    cleanupMoves: [move('middle-a', 'top-2')],
+    categories: []
+  }), /構造案内でクラス「middle-a」に複数の移動先/u);
+});
+
+test('uses the ancestor cleanup move for selected unchanged or held targets', () => {
+  const editor = createEditor([
+    { id: 'top-1', type: 'top', label: '現在の上位' }, { id: 'top-2', type: 'top', label: '構造案の上位' },
+    { id: 'middle-a', type: 'middle', label: '対象中間クラス' }
+  ], [{ child: 'middle-a', parent: 'top-1' }]);
+  const [proposal] = createCombinedReorganizationPreviews([], [], editor, 'target-cleanup-owner', {
+    additions: [], targetIds: ['middle-a'],
+    moves: [move('middle-a', 'top-2')], cleanupMoves: [move('middle-a', 'top-1')], categories: []
+  });
+  assert.deepEqual(proposal.operations, [move('middle-a', 'top-1')]);
+});
+
 test('resolves fixed structure-plan temporary parent IDs to the same canonical IDs used by paged proposals', () => {
   const editor = createEditor();
   const canonical = (label, parentId) => {

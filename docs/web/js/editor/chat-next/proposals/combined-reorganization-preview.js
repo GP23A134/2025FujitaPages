@@ -331,10 +331,20 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const additionsById = new Map();
   const approvedAdditionIds = new Set();
   const movesByClassId = new Map();
-  const plannedStructureMoves = [...(structurePlan?.moves || []), ...(structurePlan?.cleanupMoves || [])];
-  const structureMoveByClassId = new Map(plannedStructureMoves
-    .filter((operation) => operation?.classId && operation?.destinationId)
-    .map((operation) => [operation.classId, operation.destinationId]));
+  const targetIds = new Set(structurePlan?.targetIds || []);
+  const plannedStructureMoves = [
+    ...(structurePlan?.moves || []).filter((operation) => !targetIds.has(operation?.classId)),
+    ...(structurePlan?.cleanupMoves || [])
+  ];
+  const structureMoveByClassId = new Map();
+  for (const operation of plannedStructureMoves) {
+    if (!operation?.classId || !operation?.destinationId) continue;
+    const previousDestinationId = structureMoveByClassId.get(operation.classId);
+    if (previousDestinationId && previousDestinationId !== operation.destinationId) {
+      throw assemblyError(`構造案内でクラス「${operation.classId}」に複数の移動先が指定されています。`);
+    }
+    structureMoveByClassId.set(operation.classId, operation.destinationId);
+  }
   const sourceByOperationKey = new Map();
   const sourceByMoveClassId = new Map();
 
