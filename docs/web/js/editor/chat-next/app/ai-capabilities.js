@@ -5,7 +5,7 @@ import { clusterEquivalentMoveTargets, expandClusteredMoveResponse } from '../pr
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
-import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261209-approved-parent-batch-v1';
+import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261214-reorganization-paired-card-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-alternative-choice-bundles-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
@@ -2141,6 +2141,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         message: [...planNotices, resultReport].filter(Boolean).join('\n\n'),
         proposals: finalProposals.map((item) => ({
           type: 'proposal', proposal: { ...item.proposal, operations: item.operations }, status: item.status,
+          proposalKind: 'reorganization', reorganizationPairId: item.reorganizationPairId || null,
           stage: item.stage || null, structurePlanId: item.structurePlanId || null,
           alternativeGroupId: item.alternativeGroupId || null,
           choiceBundleId: item.choiceBundleId || null, choiceBundleRootId: item.choiceBundleRootId || null,

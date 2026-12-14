@@ -173,9 +173,11 @@
 .ai-proposal-queue-content { display: grid; gap: 0.4rem; padding: 0 0.5rem 0.5rem; }
 .ai-proposal-queue-compact .ai-proposal-queue-content { padding-top: 0.45rem; }
 .ai-proposal-queue-count-note { margin: 0; color: #64748b; font-size: 0.72rem; line-height: 1.35; }
-.ai-proposal-reorganization-group { display: grid; gap: 0.35rem; min-width: 0; padding: 0.45rem; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; }
-.ai-proposal-reorganization-heading { color: #1e3a8a; font-size: 0.82rem; }
-.ai-proposal-reorganization-note { margin: 0; color: #475569; font-size: 0.72rem; line-height: 1.35; }
+.ai-proposal-paired-item { grid-template-columns: minmax(0, 1fr) auto; border-color: #93c5fd; background: #eff6ff; }
+.ai-proposal-paired-actions { display: grid; min-width: 6rem; gap: 0.25rem; align-content: center; }
+.ai-proposal-pair-phase { display: grid; gap: 0.2rem; padding: 0.2rem; border: 1px solid #bfdbfe; border-radius: 6px; background: #fff; }
+.ai-proposal-pair-phase-title { color: #334155; font-size: 0.68rem; font-weight: 700; }
+.ai-proposal-pair-phase .ai-proposal-preview { width: 100%; }
 .ai-proposal-list { display: grid; gap: 0.3rem; }
 .ai-proposal-alternative-group { display: grid; gap: 0.35rem; padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #f1f5f9; }
 .ai-proposal-alternative-heading { color: #334155; font-size: 0.75rem; }

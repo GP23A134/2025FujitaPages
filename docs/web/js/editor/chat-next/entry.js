@@ -1,12 +1,12 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261211-task-labeled-requests-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261214-reorganization-paired-card-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261214-structure-move-bundle-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261214-reorganization-paired-card-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261214-structure-before-moves-v1';
-import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261214-structure-movement-group-v1';
+import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261214-reorganization-paired-card-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
@@ -120,8 +120,10 @@ function serializeProposalCheckpoint(item) {
     type: item.type,
     proposal: item.proposal,
     status: item.status,
+    proposalKind: item.proposalKind || null,
     stage: item.stage || null,
     structurePlanId: item.structurePlanId || null,
+    reorganizationPairId: item.reorganizationPairId || null,
     structureDependencyId: item.structureDependencyId || null,
     structureGateIds: item.structureGateIds || [],
     structureGateGroups: item.structureGateGroups || [],

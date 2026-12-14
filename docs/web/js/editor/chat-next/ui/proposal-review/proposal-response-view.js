@@ -81,7 +81,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       const row = currentRows.get(item.proposal.id);
       if (!row) return;
       const state = statusOf(item);
-      row.className = `ai-proposal-list-item is-${state.key}`;
+      row.className = `${row.dataset.pairedPhase === 'true' ? 'ai-proposal-pair-phase' : 'ai-proposal-list-item'} is-${state.key}`;
       const badge = row.querySelector('.ai-proposal-status-badge');
       if (badge) { badge.className = `ai-proposal-status-badge is-${state.key}`; badge.textContent = state.label; }
       const button = row.querySelector('.ai-proposal-preview');
@@ -276,8 +276,97 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       return bundle;
     };
 
+    const createPairedRow = (structureItem, movementItem, index) => {
+      const row = document.createElement('article');
+      row.className = 'ai-proposal-list-item ai-proposal-paired-item';
+      const main = document.createElement('div');
+      main.className = 'ai-proposal-list-main';
+      const meta = document.createElement('div');
+      meta.className = 'ai-proposal-list-meta';
+      const title = document.createElement('strong');
+      title.className = 'ai-proposal-list-title';
+      title.textContent = (structureItem.proposal.title || `変更案${index + 1}`).replace(/（構造）$/u, '');
+      meta.append(title, ...operationBadges([
+        ...(structureItem.proposal.operations || []), ...(movementItem.proposal.operations || [])
+      ]));
+      const description = document.createElement('p');
+      description.className = 'ai-proposal-list-description';
+      description.textContent = [structureItem.proposal.summary, movementItem.proposal.summary].filter(Boolean).join('　');
+      main.append(meta, description);
+      for (const [label, item] of [['構造案', structureItem], ['移動案', movementItem]]) {
+        if (item.proposal.reason) {
+          const reason = document.createElement('p');
+          reason.className = 'ai-proposal-list-reason';
+          reason.textContent = `${label}の理由：${item.proposal.reason}`;
+          main.append(reason);
+        }
+        const stateReason = item.failureReason || item.dependencyFailureReason;
+        if (stateReason) {
+          const reason = document.createElement('p');
+          reason.className = 'ai-proposal-list-reason ai-proposal-state-reason';
+          reason.textContent = `${label}の状態：${stateReason}`;
+          main.append(reason);
+        }
+      }
+      const actions = document.createElement('div');
+      actions.className = 'ai-proposal-paired-actions';
+      const createPhase = (item, label) => {
+        const state = statusOf(item);
+        const phase = document.createElement('div');
+        phase.className = `ai-proposal-pair-phase is-${state.key}`;
+        phase.dataset.pairedPhase = 'true';
+        const phaseTitle = document.createElement('span');
+        phaseTitle.className = 'ai-proposal-pair-phase-title';
+        phaseTitle.textContent = label;
+        const badge = document.createElement('span');
+        badge.className = `ai-proposal-status-badge is-${state.key}`;
+        badge.textContent = state.label;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ai-proposal-preview';
+        const retryIdResolution = canRetryTemporaryIdResolution(item);
+        button.disabled = ['awaiting-answers', 'superseded', 'alternative-rejected', 'invalid', 'applied', 'dismissed', 'waiting_structure'].includes(item.status)
+          && !retryIdResolution;
+        button.textContent = item.status === 'waiting_structure'
+          ? item.dependencyFailureReason ? '適用不可' : '構造待ち'
+          : retryIdResolution ? 'ID再判定' : 'プレビュー';
+        button.addEventListener('click', () => {
+          const previewTarget = item.choiceBundleRootId
+            ? currentProposals.find((candidate) => candidate.proposal.id === item.choiceBundleRootId) || item
+            : item;
+          void onPreview(currentProposals, previewTarget).then(refreshProposalRows).catch(onError);
+        });
+        phase.append(phaseTitle, badge, button);
+        currentRows.set(item.proposal.id, phase);
+        return phase;
+      };
+      actions.append(createPhase(structureItem, '構造'), createPhase(movementItem, '移動'));
+      row.append(main, actions);
+      return row;
+    };
+
+    const groupedPairs = new Map();
+    currentProposals.forEach((item) => {
+      if (!item.reorganizationPairId || item.choiceBundleRootId || groups.has(item.proposal.id)) return;
+      const pair = groupedPairs.get(item.reorganizationPairId) || {};
+      if (item.stage === 'structure' || item.stage === 'movement') pair[item.stage] = item;
+      groupedPairs.set(item.reorganizationPairId, pair);
+    });
+    const pairedByProposalId = new Map();
+    groupedPairs.forEach((pair) => {
+      if (!pair.structure || !pair.movement) return;
+      pairedByProposalId.set(pair.structure.proposal.id, pair);
+      pairedByProposalId.set(pair.movement.proposal.id, pair);
+    });
+
     result.proposals.forEach((item, index) => {
       if (item.choiceBundleRootId) return;
+      const pair = pairedByProposalId.get(item.proposal.id);
+      if (pair) {
+        if (item.stage === 'movement') return;
+        list.append(createPairedRow(pair.structure, pair.movement, index));
+        return;
+      }
       const group = groups.get(item.proposal.id);
       if (!group) { list.append(createRowWithBundle(item, index)); return; }
       if (renderedGroups.has(group.id)) return;
@@ -299,22 +388,7 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       list.append(section);
     });
 
-    const hasStructureAndMovement = result.proposals.some((item) => item.stage === 'structure')
-      && result.proposals.some((item) => item.stage === 'movement');
-    if (hasStructureAndMovement) {
-      const reorganizationGroup = document.createElement('section');
-      reorganizationGroup.className = 'ai-proposal-reorganization-group';
-      const groupHeading = document.createElement('strong');
-      groupHeading.className = 'ai-proposal-reorganization-heading';
-      groupHeading.textContent = '再編案（構造案・移動案）';
-      const groupNote = document.createElement('p');
-      groupNote.className = 'ai-proposal-reorganization-note';
-      groupNote.textContent = '構造案と対応する移動案をまとめています。構造案を適用すると、移動案が確認・適用可能になります。';
-      reorganizationGroup.append(groupHeading, groupNote, list);
-      content.append(countNote, reorganizationGroup);
-    } else {
-      content.append(countNote, list);
-    }
+    content.append(countNote, list);
     disclosure.append(summary, content);
     disclosure.addEventListener('toggle', () => { previewAll.hidden = disclosure.open; });
     previewAll.hidden = disclosure.open;

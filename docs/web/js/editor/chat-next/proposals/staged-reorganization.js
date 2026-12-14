@@ -167,6 +167,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
         staged.push({
           ...proposalItem,
           structurePlanId,
+          reorganizationPairId: movementOperations.length ? baseId : null,
           proposal,
           operations: structureOperations,
           stage: 'structure',
@@ -196,6 +197,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       staged.push({
         ...proposalItem,
         structurePlanId,
+        reorganizationPairId: structureOperations.length ? baseId : null,
         proposal,
         operations: movementOperations,
         stage: 'movement',

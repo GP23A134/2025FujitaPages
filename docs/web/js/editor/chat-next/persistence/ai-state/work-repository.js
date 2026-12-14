@@ -30,6 +30,7 @@ function normalizeProposalCheckpoint(item) {
     status: safeText(item.status, 40),
     stage: safeText(item.stage, 40),
     structurePlanId: safeText(item.structurePlanId, 256),
+    reorganizationPairId: safeText(item.reorganizationPairId, 256),
     structureDependencyId: safeText(item.structureDependencyId, 256),
     structureGateIds: safeIds(item.structureGateIds),
     structureGateGroups: Array.isArray(item.structureGateGroups)
