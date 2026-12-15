@@ -1068,19 +1068,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           currentId = parentByChild.get(currentId);
         }
       }
-      const selectedRootCandidates = [...new Set((fullSnapshot.scope?.rootIds || [])
+      const selectedRootIds = [...new Set((fullSnapshot.scope?.rootIds || [])
         .filter((id) => ['top', 'middle'].includes(classById.get(id)?.type)))];
-      const selectedRootCandidateIds = new Set(selectedRootCandidates);
-      const selectedRootIds = selectedRootCandidates.filter((id) => {
-        let ancestorId = parentByChild.get(id);
-        const visited = new Set();
-        while (ancestorId && !visited.has(ancestorId)) {
-          if (selectedRootCandidateIds.has(ancestorId)) return false;
-          visited.add(ancestorId);
-          ancestorId = parentByChild.get(ancestorId);
-        }
-        return true;
-      });
       const structureRootIds = selectedRootIds.length ? selectedRootIds : [...sourceTopIds];
       const fixedRootIds = new Set(structureRootIds);
       const childrenByParent = new Map();
