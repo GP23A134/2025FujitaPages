@@ -30,6 +30,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     message,
     referenceHierarchy = false,
     selectedIds = editor.selectedIds || [],
+    explicitlySelectedIds = [],
     includeDescendants = false,
     includeDescendantTargets = false,
     targetTypes = null,
@@ -39,6 +40,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
     const targetResolution = resolveTargets(message, selectedIds);
     const rootSelectionIds = targetResolution.selectedIds;
     const classesById = new Map(state.classes.map((item) => [item.id, item]));
+    const explicitSelectionIds = [...new Set((explicitlySelectedIds || []).filter((id) => classesById.has(id)))];
     const parentByChild = new Map(state.relations.map(({ child, parent }) => [child, parent]));
     const selectionIds = [...rootSelectionIds];
     if (includeDescendantTargets && rootSelectionIds.length) {
@@ -145,6 +147,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
       }),
       scope: Object.freeze({
         rootIds: Object.freeze(rootSelectionIds),
+        explicitlySelectedIds: Object.freeze(explicitSelectionIds),
         editableIds: Object.freeze(editableIds),
         referenceIds: Object.freeze([...referenceIds]),
         referenceHierarchy: referenceHierarchy === true,
@@ -174,6 +177,7 @@ export function createEditorContext(editor = window.classEditorAI, getAppData = 
       const expanded = createSnapshot({
         message,
         selectedIds: base.editableIds,
+        explicitlySelectedIds: base.scope?.explicitlySelectedIds || [],
         referenceHierarchy: uiSnapshot.referenceParents === true || uiSnapshot.referenceIntermediate === true,
         includeDescendants: plan?.dataNeeds?.hierarchyIndex === true || plan?.dataNeeds?.selectedClassDetails === true,
         targetTypes: base.targetTypes,

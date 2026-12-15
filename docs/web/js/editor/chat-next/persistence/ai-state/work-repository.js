@@ -342,6 +342,7 @@ function normalizeWork(record) {
       ? [...new Set(record.effectiveOperations.filter((item) => CHANGE_OPERATIONS.includes(item)))] : [],
     scope: record.scope && typeof record.scope === 'object' ? {
       rootIds: safeIds(record.scope.rootIds),
+      explicitlySelectedIds: safeIds(record.scope.explicitlySelectedIds),
       editableIds: safeIds(record.scope.editableIds),
       referenceIds: safeIds(record.scope.referenceIds),
       referenceHierarchy: typeof record.scope.referenceHierarchy === 'boolean' ? record.scope.referenceHierarchy : null,

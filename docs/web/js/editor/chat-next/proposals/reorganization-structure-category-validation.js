@@ -51,8 +51,9 @@ export function applyDirectStructurePlanLabelOverrides(structurePlan, selectedSt
   return { ...structurePlan, categories, additions };
 }
 
-export function reuseSameParentStructureCategories(categories, {
-  eligibleDestinations = [], localIdByOpaqueId = new Map(), opaqueIdByLocalId = new Map(), parentByChild = new Map()
+export function reuseSelectedStructureCategories(categories, {
+  eligibleDestinations = [], selectedExistingMiddleIds = new Set(),
+  localIdByOpaqueId = new Map(), opaqueIdByLocalId = new Map()
 } = {}) {
   const resolvedNewKeys = new Map();
   return (categories || []).map((category) => {
@@ -72,13 +73,14 @@ export function reuseSameParentStructureCategories(categories, {
     const existing = plannedParentId && normalizedLabel
       ? eligibleDestinations.find((destination) => {
         const localId = localIdByOpaqueId.get(destination.id);
-        return localId && parentByChild.get(localId) === plannedParentId
+        return selectedExistingMiddleIds.has(destination.id) && localId
           && String(destination.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel;
       }) : null;
     const existingClassId = existing ? localIdByOpaqueId.get(existing.id) : null;
     if (existingClassId) {
       if (item.i) resolvedNewKeys.set(item.i, existingClassId);
-      return { ...item, k: 'existing_middle', c: existing.id, i: null, q: null };
+      return { ...item, k: 'existing_middle', c: existing.id, i: null,
+        ...(selectedExistingMiddleIds.has(existing.id) ? { p: null, q: null } : { q: null }) };
     }
     if (item.i) resolvedNewKeys.set(item.i, null);
     // classId is meaningful only for existing_middle. Ignore stale model IDs on new nodes.

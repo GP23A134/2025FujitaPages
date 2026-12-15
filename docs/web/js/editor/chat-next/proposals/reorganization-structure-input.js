@@ -24,8 +24,8 @@ export function createReorganizationStructureInputCandidates({
       'conversationMemo.labelRulesを新設クラス名にも適用します。structureDesign.maxDepthBelowFixedRootがnullなら会話で深さの上限は指定されていません。数値がある場合は固定ルートからその深さまでに制限し、tentativeSuggestionsやopenItemsは確定条件として扱いません。',
       '分類軸に意味上の上下関係がある場合は入れ子にし、関連する下位分類を根拠なく同列にしないでください。',
       existingStructureContext
-        ? 'existingStructureContextは固定ルート配下の既存候補です。固定ルート自体の親子関係・名称・所属は変更せず、旧中間クラスはその内側で整理する参考にします。分類基準に合う既存中間クラスはexisting_middleとして再利用できます。選択対象外のクラスは構造案に含めないでください。'
-        : '出力カテゴリはnew_middleだけにし、既存クラスIDを出力しないでください。同じ親の下で名称が既存クラスと一致した場合はアプリが自動で再利用します。',
+        ? 'existingStructureContextは固定ルート配下の既存候補です。固定ルート自体の親子関係・名称・所属は変更しません。existing_middleとして再利用できるのはeligibleDestinationsでselected=trueの中間クラスだけで、nがそのクラス名と一致する場合に限ります。selected=trueのクラスを再利用する場合はpとqをnullにします。selected=falseの既存クラスは再利用せず、新設案にも同名ラベルを使いません。選択対象外のクラスは構造案に含めないでください。'
+        : '出力カテゴリはnew_middleだけにし、既存クラスIDを出力しないでください。既存クラスを再利用するのは、ユーザーが明示的に選択した中間クラスと名称nが一致する場合だけです。選択されていないクラスは再利用しません。',
       'new_middleには一意なi、existing_middleにはi=nullと既存ID cを指定します。各分類先に簡潔な名詞句のnと短い分類基準rを付けてください。',
       '中点「・」は、同じ分類軸で一体として扱う密接に関連した概念の併記に限ります。独立した分類先として成立する別概念を中点で一つのクラスにまとめず、それぞれを別カテゴリに分けてください。両方を包含する上位概念で分類するのが適切な場合は、列挙せずその上位概念をクラス名にしてください。',
       '個々の対象クラスの割り当ては後段で行います。説明文やIDを追加せず、指定JSONスキーマに従ってください。'
@@ -38,7 +38,7 @@ export function createReorganizationStructureInputCandidates({
       'conversationMemo.labelRulesは新設クラス名にも適用します。structureDesign.maxDepthBelowFixedRootが数値なら固定ルートからの最大深さとして守ります。nullなら上限は未指定で、未確定提案・未決事項を確定事項にしません。',
       '分類軸に意味の上下があれば入れ子にします。中点「・」で独立分類できる別概念を一つにまとめず、同じ分類軸で一体として扱う密接な関連概念だけを併記します。共通する上位概念が適切なら、その上位概念を名称にします。new_middleには一意なi、existing_middleにはi=nullと既存ID cを指定し、名称nと分類基準rを付けます。個別の移動先判定は後段です。',
       existingStructureContext
-        ? '既存構造は固定ルートの内側だけ参考にします。固定ルート自体は維持し、合う既存中間クラスは再利用します。選択対象外クラスは案に含めません。'
+        ? '既存構造は固定ルート配下を参考にします。existing_middleにできるのはeligibleDestinationsのselected=trueの中間クラスだけで、名称nがそのクラス名と一致する場合に限ります。selected=falseは再利用せず、新設案にも同名ラベルを使いません。固定ルート自体は維持します。'
         : 'カテゴリはnew_middleだけにし、既存クラスIDを出力しません。'
     ];
     return (profileIndex === 0 ? full : compact).concat([

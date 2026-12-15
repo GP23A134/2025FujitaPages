@@ -16,6 +16,7 @@ export function restoreConfirmedReorganizationScope({
     : Array.isArray(targetTypes) ? targetTypes.filter((type) => ['top', 'middle', 'class'].includes(type)) : [];
   const snapshotFor = (ids) => editorContext.createSnapshot({
     message: '', selectedIds: ids,
+    explicitlySelectedIds: savedScope?.explicitlySelectedIds || [],
     targetTypes: types.length ? types : null,
     includeDescendantTargets: false,
     additionalReferenceIds: savedScope?.referenceIds || [],
@@ -26,6 +27,7 @@ export function restoreConfirmedReorganizationScope({
       ? savedScope.rootIds : (savedScope?.editableIds || []);
     const scopeSnapshot = editorContext.createSnapshot({
       message: '', selectedIds: roots,
+      explicitlySelectedIds: savedScope?.explicitlySelectedIds || [],
       targetTypes: types.length ? types : null,
       includeDescendantTargets: reorganizationStyle === 'rebuild_subclasses',
       additionalReferenceIds: savedScope?.referenceIds || [],

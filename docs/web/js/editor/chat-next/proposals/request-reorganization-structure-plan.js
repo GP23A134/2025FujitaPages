@@ -139,7 +139,7 @@ export async function requestReorganizationStructurePlan({
           });
           const repairInstruction = conflicts.length
             ? `新設中間クラスのラベルが、今回再利用できない既存上位クラスまたは中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを既存ラベルと区別できる名称に変更してください。あわせて、分類先の指定不備（${invalidDetails.join('；')}）も修正してください。衝突していない有効な分類先は変更せず、categories全体を返してください。`
-            : `分類先の指定に不備があります（${invalidDetails.join('；')}）。new_middleの最上位カテゴリではpにtargetGroupsのgroup.keyを指定し、子カテゴリではqに先行するnew_middleのiを指定してください。固定ルート自体をcategoriesに含めないでください。existing_middleはeligibleDestinationsにあるIDだけを使い、iをnullにします。既存親を変えない場合はpとqを両方null、既存親へ変更する場合はpだけ、新設親へ変更する場合はqだけを指定し、同じ固定ルート配下に留めてください。pとqを同時に指定してはいけません。新設親はnew_middleのiをqで参照します。有効な分類先は維持し、問題のある親・参照だけを修正してcategories全体を返してください。`;
+            : `分類先の指定に不備があります（${invalidDetails.join('；')}）。new_middleの最上位カテゴリではpにtargetGroupsのgroup.keyを指定し、子カテゴリではqに先行するnew_middleのiを指定してください。固定ルート自体をcategoriesに含めないでください。existing_middleとして再利用できるのはeligibleDestinationsのselected=trueの中間クラスだけで、名称nをそのクラス名と一致させ、iをnull、pとqをnullにしてください。selected=falseの既存クラスは再利用せず、新設案にも同名ラベルを使わないでください。pとqを同時に指定してはいけません。新設親はnew_middleのiをqで参照します。有効な分類先は維持し、問題のある親・参照だけを修正してcategories全体を返してください。`;
           const repairInput = [
             ...selectedInput.input,
             { role: 'assistant', content: JSON.stringify(repairPlan) },
@@ -173,7 +173,7 @@ export async function requestReorganizationStructurePlan({
           item.k === 'new_middle' && item.conflictingExisting?.length);
         const message = unresolvedLabelConflict
           ? `再利用対象外の既存クラスとのラベル衝突を1回修正依頼しましたが解消できませんでした。対象: ${unresolvedDetails.join('、')}`
-          : `構造案を1回修正依頼しましたが、移動先の指定を解消できませんでした。対象: ${unresolvedDetails.join('、')}`;
+          : `構造案を1回修正依頼しましたが、不正な分類先指定を解消できませんでした。対象: ${unresolvedDetails.join('、')}`;
         error = Object.assign(new Error(message), {
           code: 'structure_plan_label_conflict'
         });

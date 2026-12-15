@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261215-reorg-flow-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261215-reorg-flow-v3';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261214-structure-before-moves-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -776,13 +776,15 @@ async function sendMessage(message, {
     const scopeSnapshot = editorContext.createSnapshot({
       message,
       referenceHierarchy: false,
-      selectedIds: selectedRoots
+      selectedIds: selectedRoots,
+      explicitlySelectedIds: selectedRoots
     });
     const expandedScopeSnapshot = referenceHierarchy
       ? editorContext.createSnapshot({
         message,
         referenceHierarchy: true,
         selectedIds: scopeSnapshot.selectedIds,
+        explicitlySelectedIds: scopeSnapshot.scope.explicitlySelectedIds,
         additionalReferenceIds: scopeSnapshot.referenceIds
       })
       : null;
@@ -1110,6 +1112,7 @@ async function start() {
       } else {
         scopeSnapshot = editorContext.createSnapshot({
           message, selectedIds: savedScope.editableIds,
+          explicitlySelectedIds: savedScope.explicitlySelectedIds,
           targetTypes: moveTargetTypesFor(plan, work),
           additionalReferenceIds: savedScope.referenceIds,
           referenceHierarchy,
@@ -1240,6 +1243,7 @@ async function start() {
       if (plan.turnDisposition === 'continue_work' && savedScope?.editableIds?.length) {
         scopeSnapshot = editorContext.createSnapshot({
           selectedIds: savedScope.editableIds,
+          explicitlySelectedIds: savedScope.explicitlySelectedIds,
           targetTypes: moveTargetTypesFor(plan, conversationState.activeWork),
           additionalReferenceIds: savedScope.referenceIds,
           referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
@@ -1259,6 +1263,7 @@ async function start() {
       const scopeSnapshot = editorContext.createSnapshot({
         message: '',
         selectedIds: base.selectedIds,
+        explicitlySelectedIds: base.scope.explicitlySelectedIds,
         targetTypes,
         referenceHierarchy: uiSnapshot.referenceParents === true || uiSnapshot.referenceIntermediate === true,
         includeDescendantTargets: true,
@@ -1278,6 +1283,7 @@ async function start() {
         if (plan.turnDisposition === 'continue_work' && savedScope && savedScope.editableIds?.length) {
           const scopeSnapshot = editorContext.createSnapshot({
             selectedIds: savedScope.editableIds,
+            explicitlySelectedIds: savedScope.explicitlySelectedIds,
             targetTypes: moveTargetTypesFor(plan, conversationState.activeWork),
             additionalReferenceIds: savedScope.referenceIds,
             referenceHierarchy: fullGraphScope.getAttribute('aria-checked') === 'true'
@@ -1400,6 +1406,7 @@ async function start() {
         const latestSnapshot = editorContext.createSnapshot({
           message: work.objective,
           selectedIds: work.scope?.editableIds || [],
+          explicitlySelectedIds: work.scope?.explicitlySelectedIds || [],
           targetTypes: moveTargetTypesFor({ targetTypes: work.targetTypes }, work),
           additionalReferenceIds: [...new Set([...(work.scope?.referenceIds || []), ...appliedClassIds])],
           referenceHierarchy: work.scope?.referenceHierarchy === true
@@ -1454,6 +1461,7 @@ async function start() {
         const latestSnapshot = editorContext.createSnapshot({
           message: work.objective,
           selectedIds: remainingIds,
+          explicitlySelectedIds: work.scope?.explicitlySelectedIds || [],
           targetTypes: ['class'],
           referenceHierarchy: work.scope?.referenceHierarchy === true,
           additionalReferenceIds: work.scope?.referenceIds || []
