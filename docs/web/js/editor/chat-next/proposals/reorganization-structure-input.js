@@ -1,4 +1,4 @@
-import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261215-reorg-structure-prompt-v4';
+import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261215-reorg-structure-prompt-v3';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),

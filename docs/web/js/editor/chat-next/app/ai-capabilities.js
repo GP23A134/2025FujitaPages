@@ -11,9 +11,9 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-task-labeled-requests-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-structure-comment-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-flow-v14';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-structure-comment-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-auto-partition-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSelectedStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reorg-flow-v12';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -32,7 +32,6 @@ const SCOPED_SEARCH_GUIDANCE = [
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
-    comment: { type: 'string', maxLength: 240 },
     categories: { type: 'array', maxItems: 100, items: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -44,7 +43,7 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
       required: ['k', 'c', 'i', 'n', 'p', 'q', 'r']
     } }
   },
-  required: ['comment', 'categories']
+  required: ['categories']
 });
 const REORGANIZATION_HOLD_REASONS = Object.freeze({
   no_matching_category: '確定済みの分類先に該当するものがありません。',
@@ -1709,10 +1708,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const scopeNotice = work.checkpoint?.scopeRestorationNotice
             ? `対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案を作り直しました。\n\n`
             : '';
-          const structureComment = typeof rawPlan?.comment === 'string' ? rawPlan.comment.trim().slice(0, 600) : '';
-          const commentNotice = structureComment ? `${structureComment}\n\n` : '';
           const question = fixedStructurePlan.categories.length
-            ? `${commentNotice}${scopeNotice}再編後の構造案を確認してください。修正内容はチャットで依頼できます。${rejectedNote}`
+            ? `${scopeNotice}再編後の構造案を確認してください。修正内容はチャットで依頼できます。${rejectedNote}`
             : `構造案では追加・変更なしです。${reorganizationMoveDestinations.length
               ? '参照先候補から対象クラスの移動先を判定します。修正したい場合は内容を入力してください。'
               : '移動先候補がないため、再編案を作成できません。修正内容を入力してください。'}${rejectedNote}`;

@@ -1,5 +1,5 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261215-reorg-structure-prompt-v4';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261215-reorg-structure-prompt-v3';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -196,7 +196,7 @@ async function requestSingleReorganizationStructurePlan({
           ...selectedInput,
           input: [
             ...selectedInput.input,
-            { role: 'user', content: '前回の応答ではcategoriesが空でした。commentに構造案の分類方針を短く説明し、categoriesを空配列で返してはいけません。対象全体を分類できる構造案を親から子の順に返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_middleをそのまま引き継がないでください。revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。' }
+            { role: 'user', content: '前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。対象全体を分類できる構造案を親から子の順に返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_middleをそのまま引き継がないでください。revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。' }
           ]
         };
         continue;
@@ -240,7 +240,7 @@ async function requestSingleReorganizationStructurePlan({
           } catch { sourcePayload = {}; }
           const repairInput = [
             ...repairSystemMessages,
-            { role: 'system', content: `commentには修正後の分類方針を短く説明し、修正対象のcategoriesだけを元の順序で返してください。repairCategoriesにない分類先は返さず、アプリ側で元の有効な案を保持します。parentContextは読み取り専用です。iとcは原則維持し、iの形式自体が不正な場合に限り新しい一意なiへ変更して、repairCategories内の子のqも合わせてください。${repairInstruction}` },
+            { role: 'system', content: `修正対象のcategoriesだけを元の順序で返してください。repairCategoriesにない分類先は返さず、アプリ側で元の有効な案を保持します。parentContextは読み取り専用です。iとcは原則維持し、iの形式自体が不正な場合に限り新しい一意なiへ変更して、repairCategories内の子のqも合わせてください。${repairInstruction}` },
             { role: 'user', content: JSON.stringify({
               objective: sourcePayload.objective || '',
               latestInstruction: sourcePayload.latestInstruction || '',
@@ -268,7 +268,6 @@ async function requestSingleReorganizationStructurePlan({
           const repairedSubset = normalizePlan(parseStructureResponse(repairResponse, requireText), { phase: 'repair' });
           repairPlan = {
             ...repairPlan,
-            comment: repairedSubset.comment || repairPlan.comment || '',
             categories: mergeRepairedCategories(repairPlan.categories, repairedSubset.categories, affectedIdentities)
           };
           const repairedInvalidDestinations = findInvalidDestinations(repairPlan);
@@ -419,45 +418,38 @@ export async function requestReorganizationStructurePlan(options) {
   const partitions = splitStructurePayload(payload, baseSystemPrompt, measureInput, maxRequestBytes);
   if (!partitions?.length) return { selectedInput: null, metrics, error: Object.assign(new Error('対象を保持したまま構造案入力を分割できませんでした。'), { code: 'request_too_large' }), rawPlan: null };
   const partialPlans = [];
-  const checkpoint = options.structurePartitioningCheckpoint?.version === 'structure-partitioning-v2'
+  const checkpoint = options.structurePartitioningCheckpoint?.version === 'structure-partitioning-v1'
     && options.structurePartitioningCheckpoint.scopeSignature === options.structurePartitioningScopeSignature
-    ? options.structurePartitioningCheckpoint : { version: 'structure-partitioning-v2', scopeSignature: options.structurePartitioningScopeSignature || '', partitions: [] };
-  const savedParts = new Map((checkpoint.partitions || []).map((part) => [part.id, part]));
+    ? options.structurePartitioningCheckpoint : { version: 'structure-partitioning-v1', scopeSignature: options.structurePartitioningScopeSignature || '', partitions: [] };
+  const savedParts = new Map((checkpoint.partitions || []).map((part) => [part.id, part.categories]));
   const completedParts = new Map(savedParts);
   for (let index = 0; index < partitions.length; index += 1) {
     if (signal?.aborted) return { selectedInput: partitions[index], metrics, error: Object.assign(new Error('構造案作成を中断しました。'), { name: 'AbortError' }), rawPlan: null };
     const id = partitionId(partitions[index], index);
-    const savedPart = savedParts.get(id);
-    let categories = savedPart?.categories;
-    let comment = typeof savedPart?.comment === 'string' ? savedPart.comment : '';
+    let categories = savedParts.get(id);
     if (!Array.isArray(categories) || !categories.length) {
       await onProgress?.({ type: 'structure_input_partition', index: index + 1, total: partitions.length });
       const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [partitions[index]], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
       mergeMetrics(metrics, result.metrics);
       if (result.error || !result.rawPlan?.categories?.length) return { selectedInput: result.selectedInput, metrics, error: result.error || Object.assign(new Error(`分割した構造案の${index + 1}件目でカテゴリを取得できませんでした。`), { code: 'invalid_structure_response' }), rawPlan: null };
       categories = result.rawPlan.categories.map((item) => ({ ...item }));
-      comment = String(result.rawPlan.comment || '').slice(0, 240);
-      completedParts.set(id, { categories, comment });
+      completedParts.set(id, categories);
       await options.onPartitionCheckpoint?.({
-        version: 'structure-partitioning-v2', scopeSignature: options.structurePartitioningScopeSignature || '',
-        partitions: [...completedParts].map(([partId, part]) => ({ id: partId, ...part }))
+        version: 'structure-partitioning-v1', scopeSignature: options.structurePartitioningScopeSignature || '',
+        partitions: [...completedParts].map(([partId, partCategories]) => ({ id: partId, categories: partCategories }))
       });
     }
-    partialPlans.push({ groupKey: partitions[index].groupKey, comment, categories: categories.map((item) => ({ ...item })) });
+    partialPlans.push({ groupKey: partitions[index].groupKey, categories: categories.map((item) => ({ ...item })) });
   }
   const rootGroups = payload.selectedTargets?.targetGroups || [];
   let categories = [];
-  const structureComments = [];
   for (const group of rootGroups) {
     let pending = partialPlans.filter((part) => part.groupKey === group.key).map((part, partIndex) => {
       const keyMap = new Map(part.categories.filter((item) => item?.k === 'new_middle' && item.i)
         .map((item) => [item.i, shortKey(`P${partIndex}_`, `${partIndex}:${item.i}`)]));
-      return {
-        comment: part.comment,
-        categories: part.categories.map((item) => ({ ...item,
-          ...(item?.k === 'new_middle' ? { i: keyMap.get(item.i) || item.i, q: keyMap.get(item.q) || item.q } : {})
-        }))
-      };
+      return part.categories.map((item) => ({ ...item,
+        ...(item?.k === 'new_middle' ? { i: keyMap.get(item.i) || item.i, q: keyMap.get(item.q) || item.q } : {})
+      }));
     });
     let round = 0;
     while (pending.length > 1) {
@@ -465,28 +457,24 @@ export async function requestReorganizationStructurePlan(options) {
       const next = [];
       for (let start = 0; start < pending.length; start += 2) {
         await onProgress?.({ type: 'structure_input_consolidation' });
-        const batchTrees = pending.slice(start, start + 2);
-        const batch = batchTrees.flatMap((tree) => tree.categories);
+        const batch = pending.slice(start, start + 2).flat();
         const fixedRoot = (payload.fixedRoots || []).filter((root) => root.key === group.key);
         const consolidationInput = [
           { role: 'system', content: REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT },
           { role: 'user', content: JSON.stringify({ objective: payload.objective, latestInstruction: payload.latestInstruction,
             conversationMemo: payload.conversationMemo || null, fixedRoots: fixedRoot,
-            selectedTargets: { targetGroups: [{ ...group, clusters: [] }] },
-            candidateComments: batchTrees.map((tree) => tree.comment).filter(Boolean), candidateCategories: batch }) }
+            selectedTargets: { targetGroups: [{ ...group, clusters: [] }] }, candidateCategories: batch }) }
         ];
         if (measureInput(consolidationInput) > maxRequestBytes) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error('分割後の部分案を統合する入力がサイズ上限を超えました。対象範囲をさらに分けてください。'), { code: 'request_too_large' }), rawPlan: null };
         const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [{ profileIndex: 0, input: consolidationInput }], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
         mergeMetrics(metrics, result.metrics);
         if (result.error || !result.rawPlan?.categories?.length) return { selectedInput: result.selectedInput, metrics, error: result.error || Object.assign(new Error('分割した構造案の統合に失敗しました。'), { code: 'invalid_structure_response' }), rawPlan: null };
-        next.push({ comment: String(result.rawPlan.comment || '').slice(0, 240), categories: result.rawPlan.categories });
+        next.push(result.rawPlan.categories);
       }
       pending = next;
       if (round > 12) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error('分割した構造案を統合できませんでした。'), { code: 'structure_consolidation_failed' }), rawPlan: null };
     }
-    const consolidatedTree = pending[0] || { comment: '', categories: [] };
-    categories.push(...consolidatedTree.categories);
-    if (consolidatedTree.comment) structureComments.push(consolidatedTree.comment);
+    categories.push(...(pending[0] || []));
   }
   const globallyUniqueKeys = new Map();
   categories.forEach((item, index) => {
@@ -495,7 +483,7 @@ export async function requestReorganizationStructurePlan(options) {
   categories = categories.map((item) => item?.k === 'new_middle' ? ({
     ...item, i: globallyUniqueKeys.get(item.i) || item.i, q: globallyUniqueKeys.get(item.q) || item.q
   }) : item);
-  const rawPlan = options.normalizePlan({ comment: [...new Set(structureComments)].join('\n').slice(0, 600), categories }, { phase: 'initial' });
+  const rawPlan = options.normalizePlan({ categories }, { phase: 'initial' });
   const invalid = options.findInvalidDestinations?.(rawPlan) || [];
   if (invalid.length) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error(`統合後の構造案に無効な分類先が${invalid.length}件あります。`), { code: 'structure_plan_label_conflict' }), rawPlan: null };
   await options.onPartitionCheckpoint?.(null);

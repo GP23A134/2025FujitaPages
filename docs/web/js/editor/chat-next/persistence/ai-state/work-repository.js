@@ -356,9 +356,9 @@ function normalizeWork(record) {
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
       structurePartitioning: record.checkpoint.structurePartitioning
-        && record.checkpoint.structurePartitioning.version === 'structure-partitioning-v2'
+        && record.checkpoint.structurePartitioning.version === 'structure-partitioning-v1'
         && Array.isArray(record.checkpoint.structurePartitioning.partitions) ? {
-          version: 'structure-partitioning-v2',
+          version: 'structure-partitioning-v1',
           scopeSignature: safeText(record.checkpoint.structurePartitioning.scopeSignature, 500000),
           partitions: record.checkpoint.structurePartitioning.partitions.slice(0, 1000).flatMap((part) => {
             if (!part || typeof part.id !== 'string' || !Array.isArray(part.categories)) return [];
@@ -369,7 +369,7 @@ function normalizeWork(record) {
                 p: item.p == null ? null : safeText(item.p, 500), q: item.q == null ? null : safeText(item.q, 80),
                 r: safeText(item.r, 1000) }];
             });
-            return categories.length ? [{ id: safeText(part.id, 256), comment: safeText(part.comment, 240), categories }] : [];
+            return categories.length ? [{ id: safeText(part.id, 256), categories }] : [];
           })
         } : null,
       scopeRestorationRevisionCount: Number.isSafeInteger(record.checkpoint.scopeRestorationRevisionCount)
