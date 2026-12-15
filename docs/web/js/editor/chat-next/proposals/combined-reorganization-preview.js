@@ -303,12 +303,14 @@ function bundleReorganizationChunksByDestination(proposals, bundleIdPrefix) {
 function buildParentGroupedProposals(proposals, editor, structurePlanId, structurePlan = null) {
   structurePlan = canonicalizeStructurePlan(structurePlan);
   const items = Array.isArray(proposals) ? [...proposals] : [];
-  if (!items.length && ((structurePlan?.additions || []).length || (structurePlan?.moves || []).length)) {
+  if (!items.length && ((structurePlan?.additions || []).length || (structurePlan?.moves || []).length
+    || (structurePlan?.cleanupDeletions || []).length)) {
     const state = editor.getState();
     const availableIds = [...new Set([
       ...(state.classes || []).map((item) => item.id),
       ...(structurePlan.targetIds || []),
-      ...(structurePlan.additions || []).map((item) => item.parentId)
+      ...(structurePlan.additions || []).map((item) => item.parentId),
+      ...(structurePlan.cleanupDeletions || [])
     ].filter(Boolean))];
     const fingerprint = JSON.stringify({ classes: state.classes || [], relations: state.relations || [] });
     items.push({
@@ -316,12 +318,14 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       operations: [], editableIds: [...new Set([
         ...(structurePlan.targetIds || []),
         ...(structurePlan.moves || []).map((operation) => operation.classId),
-        ...(structurePlan.cleanupMoves || []).map((operation) => operation.classId)
+        ...(structurePlan.cleanupMoves || []).map((operation) => operation.classId),
+        ...(structurePlan.cleanupDeletions || [])
       ].filter(Boolean))], availableIds,
       operationPolicy: {
-        allowedTypes: ['addClass', 'moveClass'], moveSourceTypes: ['top', 'middle', 'class'],
-        allowDelete: false, requireAllDescendantsEditableForDelete: true,
-        reparentDescendantsOnDelete: false, allowTargetRename: false
+        allowedTypes: ['addClass', 'moveClass', ...(structurePlan.cleanupDeletions?.length ? ['deleteClass'] : [])],
+        moveSourceTypes: ['top', 'middle', 'class'],
+        allowDelete: Boolean(structurePlan.cleanupDeletions?.length), requireAllDescendantsEditableForDelete: true,
+        reparentDescendantsOnDelete: Boolean(structurePlan.cleanupDeletions?.length), allowTargetRename: false
       },
       baseFingerprint: fingerprint, baseDataHash: structurePlan.sourceFingerprint || fingerprint,
       status: 'pending'
@@ -583,6 +587,32 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const reusedClassIds = new Set(reusedAdditionIds.values());
   const oldClassDeletions = [];
   const cleanupEditableIds = [];
+  const currentChildrenByParent = new Map();
+  for (const { child, parent } of state.relations || []) {
+    if (!currentChildrenByParent.has(parent)) currentChildrenByParent.set(parent, []);
+    currentChildrenByParent.get(parent).push(child);
+  }
+  const reusedStructureIds = new Set([
+    ...reusedClassIds,
+    ...(structurePlan?.categories || []).filter((item) => item.kind === 'existing_middle')
+      .map((item) => item.classId).filter(Boolean)
+  ]);
+  for (const classId of structurePlan?.cleanupDeletions || []) {
+    if (reusedStructureIds.has(classId) || movesByClassId.has(classId)
+      || classById.get(classId)?.type !== 'middle') continue;
+    const remainingChildren = (currentChildrenByParent.get(classId) || []).filter((childId) => {
+      const move = movesByClassId.get(childId);
+      return !move || move.destinationId === classId;
+    });
+    if (remainingChildren.length) continue;
+    oldClassDeletions.push({ type: 'deleteClass', classId });
+    cleanupEditableIds.push(classId);
+  }
+  if (oldClassDeletions.length) {
+    const cleanupGroup = ensureGroup('', 'cleanup-deletions');
+    cleanupGroup.deletions.push(...oldClassDeletions);
+    cleanupGroup.isCleanupDeletion = true;
+  }
 
   const groupByParent = groups;
   for (const group of groupByParent.values()) {
@@ -750,8 +780,12 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
 function gateCleanupPreviews(proposals, alternativeGroups = []) {
   const deletionPreviews = proposals.filter((item) => item.reorganizationCleanupDeletion);
   const alternativeIds = new Set(alternativeGroups.flatMap((group) => group.proposalIds || []));
+  const alternativeBundleMemberIds = new Set(proposals
+    .filter((item) => alternativeIds.has(item.choiceBundleRootId))
+    .map((item) => item.proposal.id));
   const priorPreviewIds = proposals.filter((item) => !item.reorganizationCleanupDeletion
-    && !alternativeIds.has(item.proposal.id)).map((item) => item.proposal.id);
+    && !alternativeIds.has(item.proposal.id)
+    && !alternativeBundleMemberIds.has(item.proposal.id)).map((item) => item.proposal.id);
   const priorAlternativeGroups = alternativeGroups
     .map((group) => (group.proposalIds || []).filter((id) => proposals.some((item) => item.proposal.id === id)))
     .filter((ids) => ids.length > 1);
@@ -760,6 +794,80 @@ function gateCleanupPreviews(proposals, alternativeGroups = []) {
     item.structureGateGroups = priorAlternativeGroups.map((ids) => [...ids]);
     item.status = priorPreviewIds.length || priorAlternativeGroups.length ? 'waiting_structure' : 'pending';
   }
+  return proposals;
+}
+
+function appendAlternativeSafeCleanupPreviews(proposals, alternativeGroups, editor, structurePlanId, structurePlan) {
+  const state = editor.getState();
+  const classesById = new Map((state.classes || []).map((item) => [item.id, item]));
+  const childrenByParent = new Map();
+  for (const { child, parent } of state.relations || []) {
+    if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+    childrenByParent.get(parent).push(child);
+  }
+  const reusedIds = new Set((structurePlan?.categories || [])
+    .filter((item) => item.kind === 'existing_middle').map((item) => item.classId).filter(Boolean));
+  const alternativeRootIds = new Set((alternativeGroups || []).flatMap((group) => group.proposalIds || []));
+  const operationsForRoot = (rootId) => proposals
+    .filter((item) => item.proposal?.id === rootId || item.choiceBundleRootId === rootId)
+    .flatMap((item) => item.operations || item.proposal?.operations || []);
+  const independentItems = proposals.filter((item) => !alternativeRootIds.has(item.proposal?.id)
+    && !alternativeRootIds.has(item.choiceBundleRootId));
+  const independentMoves = new Map();
+  for (const operation of [
+    ...(structurePlan?.moves || []), ...(structurePlan?.cleanupMoves || []),
+    ...independentItems.flatMap((item) => item.operations || item.proposal?.operations || [])
+  ]) {
+    if (operation.type === 'moveClass') independentMoves.set(operation.classId, operation.destinationId);
+  }
+  const movesEveryChoice = (classId, oldParentId) => {
+    if (independentMoves.has(classId)) return independentMoves.get(classId) !== oldParentId;
+    return (alternativeGroups || []).some((group) => {
+      const choices = (group.proposalIds || []).map((rootId) => operationsForRoot(rootId)
+        .some((operation) => operation.type === 'moveClass'
+          && operation.classId === classId && operation.destinationId !== oldParentId));
+      return choices.length > 0 && choices.every(Boolean);
+    });
+  };
+  const deletionIds = [...new Set(structurePlan?.cleanupDeletions || [])].filter((id) => {
+    if (reusedIds.has(id) || classesById.get(id)?.type !== 'middle') return false;
+    if (independentMoves.has(id) || (alternativeGroups || []).some((group) =>
+      (group.proposalIds || []).some((rootId) => operationsForRoot(rootId)
+        .some((operation) => operation.type === 'moveClass' && operation.classId === id)))) return false;
+    return (childrenByParent.get(id) || []).every((childId) => movesEveryChoice(childId, id));
+  });
+  if (!deletionIds.length) return proposals;
+  const source = proposals[0];
+  const availableIds = [...new Set([
+    ...proposals.flatMap((item) => item.availableIds || []), ...deletionIds
+  ])];
+  const chunks = [];
+  for (let offset = 0; offset < deletionIds.length; offset += MAX_PROPOSAL_OPERATIONS) {
+    chunks.push(deletionIds.slice(offset, offset + MAX_PROPOSAL_OPERATIONS));
+  }
+  chunks.forEach((ids, index) => {
+    const operations = ids.map((classId) => ({ type: 'deleteClass', classId }));
+    const proposal = {
+      id: `reorganization_cleanup_${structurePlanId || 'combined'}_${index + 1}`,
+      title: `削除案（旧構造）${chunks.length > 1 ? ` ${index + 1}` : ''}`,
+      summary: `旧中間クラス${ids.length}件を削除します。`,
+      reason: '他の変更案で配下クラスを移動した後に、再利用しない旧構造を削除します。',
+      uncertainties: [], questions: [], operations
+    };
+    proposals.push({
+      ...source, proposal, operations, editableIds: ids, availableIds,
+      operationPolicy: {
+        allowedTypes: ['deleteClass'], moveSourceTypes: ['middle'], allowDelete: true,
+        requireAllDescendantsEditableForDelete: true, reparentDescendantsOnDelete: false,
+        allowTargetRename: false
+      },
+      candidate: null, stage: 'combined', structurePlanId,
+      structureDependencyId: null, structureGateIds: [], structureGateGroups: [],
+      alternativeGroupId: null, choiceBundleId: null, choiceBundleRootId: null, choiceBundleMemberIds: [],
+      status: 'waiting_structure', reorganizationCleanupDeletion: true,
+      sourceProposalIds: [], parentGroupKey: 'cleanup-deletions', parentGroupChunkIndex: index
+    });
+  });
   return proposals;
 }
 
@@ -833,7 +941,8 @@ function gateMovesForPendingDestinations(proposals, alternativeGroups = []) {
 export function createCombinedReorganizationPreviews(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
   const items = Array.isArray(proposals) ? proposals : [];
   const alternatives = Array.isArray(alternativeGroups) ? alternativeGroups : [];
-  if (!items.length && !(structurePlan?.additions || []).length && !(structurePlan?.moves || []).length) {
+  if (!items.length && !(structurePlan?.additions || []).length && !(structurePlan?.moves || []).length
+    && !(structurePlan?.cleanupDeletions || []).length) {
     const empty = [];
     empty.alternativeGroups = [];
     return empty;
@@ -852,8 +961,10 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
   const outputAlternativeGroups = [];
 
   const independentItems = items.filter((item) => !alternativeSourceIds.has(item.proposal?.id));
+  const structurePlanWithoutCleanup = structurePlan
+    ? { ...structurePlan, cleanupDeletions: [] } : null;
   if (independentItems.length) {
-    const independentGrouped = buildParentGroupedProposals(independentItems, editor, structurePlanId, structurePlan);
+    const independentGrouped = buildParentGroupedProposals(independentItems, editor, structurePlanId, structurePlanWithoutCleanup);
     const independent = structurePlan?.structureApplied
       ? bundleReorganizationChunksByDestination(independentGrouped, `reorganization:${structurePlanId || 'combined'}`)
       : structurePlan ? independentGrouped
@@ -886,7 +997,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
         editableIds: [...new Set(sources.flatMap((item) => item.editableIds || []))],
         availableIds: [...new Set(sources.flatMap((item) => item.availableIds || []))]
       };
-      const branch = buildParentGroupedProposals([source], editor, structurePlanId, structurePlan);
+      const branch = buildParentGroupedProposals([source], editor, structurePlanId, structurePlanWithoutCleanup);
       if (!branch.length) throw assemblyError('代替案の統合結果が空でした。');
       const root = branch[0];
       if (branch.length > 1) {
@@ -918,6 +1029,7 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
     choiceRoots.forEach((proposal) => { proposal.alternativeGroupId = id; });
     outputAlternativeGroups.push({ id, proposalIds: choiceRoots.map((proposal) => proposal.proposal.id) });
   }
+  appendAlternativeSafeCleanupPreviews(output, outputAlternativeGroups, editor, structurePlanId, structurePlan);
   output.alternativeGroups = outputAlternativeGroups;
   return gateCleanupPreviews(gateMovesForPendingDestinations(output, outputAlternativeGroups), outputAlternativeGroups);
 }

@@ -80,6 +80,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     currentProposals.forEach((item) => {
       const row = currentRows.get(item.proposal.id);
       if (!row) return;
+      row.hidden = item.reorganizationCleanupDeletion === true
+        && item.status === 'waiting_structure' && !item.dependencyFailureReason;
       const state = statusOf(item);
       row.className = `${row.dataset.pairedPhase === 'true' ? 'ai-proposal-pair-phase' : 'ai-proposal-list-item'} is-${state.key}`;
       const badge = row.querySelector('.ai-proposal-status-badge');
@@ -198,7 +200,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
     previewAll.textContent = 'プレビュー';
     currentPreviewAll = previewAll;
     previewAll.disabled = previewableProposals().length === 0;
-    previewAll.addEventListener('click', () => void onPreview(currentProposals, previewableProposals()[0]).catch(onError));
+    previewAll.addEventListener('click', () => void onPreview(currentProposals, previewableProposals()[0])
+      .then(refreshProposalRows).catch(onError));
 
     const groups = new Map();
     for (const group of result.alternativeGroups || []) {
@@ -210,6 +213,8 @@ export function createProposalResponseView({ onPreview, onError = () => {} }) {
       const row = document.createElement('article');
       row.className = `ai-proposal-list-item is-${state.key}`;
       row.dataset.proposalId = item.proposal.id;
+      row.hidden = item.reorganizationCleanupDeletion === true
+        && item.status === 'waiting_structure' && !item.dependencyFailureReason;
       const main = document.createElement('div');
       main.className = 'ai-proposal-list-main';
       const meta = document.createElement('div');

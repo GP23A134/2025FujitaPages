@@ -22,7 +22,7 @@ export function createReorganizationPageRunner({
   pageResultMap,
   persistPageState
 }) {
-  const runPage = async (page, feedback = null, taskLabel = feedback ? '再判定' : '初回判定', referenceOnlyPass = false) => {
+  const runPage = async (page, feedback = null, taskLabel = feedback ? '再判定' : '初回判定', secondPass = false) => {
     if (signal?.aborted) return { terminal: { status: 'interrupted', message: '処理を中断しました。', checkpoint: { scope: work.scope || null } } };
     if (editorContext.getFingerprint() !== fullSnapshot.fingerprint) {
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ処理中にクラス階層が変わりました。最新状態で依頼し直してください。' } };
@@ -32,9 +32,10 @@ export function createReorganizationPageRunner({
     const pageSnapshot = editorContext.createSnapshot({
       message: '', selectedIds: page.targetIds, referenceHierarchy, includeDescendants: false,
       targetTypes: fullSnapshot.targetTypes,
-      additionalReferenceIds: referenceOnlyPass
-        ? reorganizationMoveDestinations.map((item) => item.classId)
-        : [...structureParentIds]
+      additionalReferenceIds: [...new Set([
+        ...structureParentIds,
+        ...reorganizationMoveDestinations.map((item) => item.classId)
+      ])]
     });
     if (pageSnapshot.fingerprint !== fullSnapshot.fingerprint) {
       return { terminal: { status: 'stale', checkpoint: { scope: work.scope || null }, message: 'ページ取得時に階層指紋が一致しません。最新状態で依頼し直してください。' } };
@@ -45,20 +46,16 @@ export function createReorganizationPageRunner({
       ? page.diagnosticPageNumber
       : Math.max(1, getPages().findIndex((item) => item.id === page.id) + 1);
     try {
-      const pagePlan = referenceOnlyPass
-        ? { ...plan, effectiveOperations: plan.effectiveOperations.filter((operation) => operation !== 'add_middle_class') }
-        : structurePlan.additions.length
+      const pagePlan = structurePlan.additions.length
         ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, 'add_middle_class'])] }
         : plan;
       const result = await buildProposalInUnit({
         work, plan: pagePlan, message, signal, onProgress, includeTargetReviewSummary: false, deferDesignStaging: true,
         workContext: {
           ...workContext,
-          reorganizationStructurePlan: referenceOnlyPass
-            ? { ...structurePlan, categories: [], additions: [], moves: [], cleanupMoves: [], excludedOldMiddleIds: [], rejectedCategories: [] }
-            : structurePlan,
-          reorganizationMoveDestinations: referenceOnlyPass ? reorganizationMoveDestinations : [],
-          reorganizationReferenceOnlyPass: referenceOnlyPass,
+          reorganizationStructurePlan: structurePlan,
+          reorganizationMoveDestinations,
+          reorganizationSecondPass: secondPass,
           reorganizationPageNumber: pageNumber,
           reorganizationTaskLabel: taskLabel,
           ...(feedback ? { reorganizationFeedback: feedback } : { reorganizationFeedback: null }),
@@ -149,7 +146,7 @@ export function createReorganizationPageRunner({
         pageResultMap.delete(page.id);
         await persistPageState('reorganization_pages_resized');
         for (const child of children) {
-          const outcome = await runPage(child, feedback, taskLabel, referenceOnlyPass);
+          const outcome = await runPage(child, feedback, taskLabel, secondPass);
           if (outcome.terminal) return outcome;
           if (outcome.failed) return outcome;
           if (outcome.result) {

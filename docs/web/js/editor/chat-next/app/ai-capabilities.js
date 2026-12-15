@@ -17,9 +17,9 @@ import { requestReorganizationStructurePlan } from '../proposals/request-reorgan
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-single-preview-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-cleanup-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
-import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261215-reference-destinations-both-passes-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
 
@@ -383,8 +383,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const fixedStructureInstructions = workContext.reorganizationStructurePlan
       ? structureMode === 'existing'
           ? `通常移動の候補固定段階です。fixedReorganizationStructure.categoriesは[kind,classId,tempId,label,parentId,criteria]の配列です。移動先は既存候補だけにし、既存構造を変える追加・改名・削除は提案しません。各対象をmove・unchanged・holdに判定し、候補外のIDや名称を作らないでください。holdsにだけ短い理由を付けます。`
-        : workContext.reorganizationReferenceOnlyPass
-          ? `再編の参照先だけを使う二回目の判定です。今回のcategoriesは空であり、構造案の分類先は使えません。referenceDestinationsにある既存クラスだけを移動先として選べます。追加・改名・削除・親変更を提案せず、移動先はreferenceDestinationsのIDからだけ選びます。対象はmoveまたはholdに判定し、現状維持は使いません。すでに構造案で移動先が決まった対象は入力に含まれていません。holdsには規定の短い理由コードを付けます。`
+        : workContext.reorganizationSecondPass
+          ? `再編の二回目の判定です。初回で移動先を決められなかった対象だけを、確定済み構造案のcategoriesと参照先referenceDestinationsの両方から再判定してください。移動先にはcategoriesまたはreferenceDestinationsにあるIDだけを使い、構造案の新設クラスを使う場合は指定されたdestinationIdを使います。対象はmoveまたはholdに判定し、現状維持は使いません。holdsには規定の短い理由コードを付けます。`
         : `再編の移動判定段階です。categoriesは構造案の分類先、referenceDestinationsは参照範囲にある読み取り専用の移動先候補です。移動先はこの2一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。新設移動先に新設親がある場合は親から子の順に、移動先までの新設カテゴリをすべて追加します。参照先クラスは移動先としてだけ使い、構造案に含めたり変更したりしません。既存中間クラスの追加・改名・削除・親変更や、一覧にない移動先は提案しません。現状維持と保留はAIの分類判断として返し、移動操作を作りません。再編アプリが後段でそれらの対象を先祖の上位クラスへ整理移動します。holdsにだけ短い理由を付けます。`
       : null;
     const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
@@ -413,7 +413,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               ...(parent ? { currentParent: { id: parent.id, label: parent.label, type: parent.type } } : {})
             };
           }),
-          categories: (workContext.reorganizationReferenceOnlyPass ? [] : pageStructurePlan.categories).map(([kind, classId, tempId, label, parentId, criteria]) => ({
+          categories: pageStructurePlan.categories.map(([kind, classId, tempId, label, parentId, criteria]) => ({
             kind,
             classId,
             tempId,
@@ -429,10 +429,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             id: snapshot.opaqueIdByLocalId.get(item.classId), label: item.label, type: item.type,
             ...(item.parentId ? { parentId: snapshot.opaqueIdByLocalId.get(item.parentId) } : {})
           })).filter((item) => item.id),
-          excludedCategories: (workContext.reorganizationReferenceOnlyPass ? [] : workContext.reorganizationStructurePlan.rejectedCategories || []).map((item) => ({
+          excludedCategories: (workContext.reorganizationStructurePlan.rejectedCategories || []).map((item) => ({
             label: item.label, criteria: item.criteria, reason: item.reason
           })),
-          excludedOldMiddleIds: workContext.reorganizationReferenceOnlyPass ? [] : pageStructurePlan.excludedOldMiddleIds,
+          excludedOldMiddleIds: pageStructurePlan.excludedOldMiddleIds,
           allowedOperations: plan.effectiveOperations
         }) }
       ]
@@ -1411,9 +1411,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         await onCheckpoint?.(checkpoint);
         return { status: 'failed', message: failureMessage, metrics: totalMetrics, checkpoint };
       }
-      fixedStructurePlan.preservedOldMiddleIds = classes
-        .filter((item) => item.type === 'middle' && sourceHierarchyIds.has(item.id))
-        .map((item) => item.id).sort();
+      fixedStructurePlan.preservedOldMiddleIds = [...new Set([
+        ...(fixedStructurePlan.preservedOldMiddleIds || []),
+        ...classes.filter((item) => item.type === 'middle' && sourceHierarchyIds.has(item.id)).map((item) => item.id)
+      ])].filter((id) => classes.some((item) => item.id === id && item.type === 'middle')).sort();
+      const reusedOldMiddleIds = new Set((fixedStructurePlan.categories || [])
+        .filter((item) => item.kind === 'existing_middle')
+        .map((item) => item.classId).filter(Boolean));
+      fixedStructurePlan.cleanupDeletions = fixedStructurePlan.preservedOldMiddleIds
+        .filter((id) => !reusedOldMiddleIds.has(id));
       fixedStructurePlan.excludedOldMiddleIds = [];
       const selectedTargetIds = new Set(orderedTargetIds);
       fixedStructurePlan.cleanupEditableIds = [];
@@ -1644,7 +1650,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .map((page, index) => ({ ...page, id: `hold-review-${index + 1}`, diagnosticPageNumber: pages.length + index + 1 }));
       const referenceOnlySecondPass = fullSnapshot.context?.referenceHierarchy === true;
       const holdReviewFeedback = referenceOnlySecondPass
-        ? 'これは二回目の判定です。初回の構造案では移動先を決められなかった対象だけを、参照先候補から再判定してください。構造案の分類先は使わず、参照先にある既存クラスへ移動できる場合だけ移動案を返します。決められない場合は保留にしてください。現状維持は使いません。'
+        ? 'これは二回目の判定です。初回で移動先を決められなかった対象だけを、確定済み構造案の分類先と参照先候補の両方から再判定してください。いずれかの一覧で適切な移動先を選び、決められない場合は保留にしてください。現状維持は使いません。'
         : 'これは全ページの初回判定後に集約した明示的な保留対象だけの再検討です。確定済みの構造案と分類先を変更せず、この入力に含まれる対象だけを再判定してください。分類先を根拠をもって特定できる場合だけ移動案を返し、決められない場合は保留を維持してください。';
       for (let offset = 0; offset < holdReviewPages.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {
         const batch = holdReviewPages.slice(offset, offset + REORGANIZATION_PAGE_CONCURRENCY);
@@ -1848,7 +1854,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         .filter((id) => !retainedMiddleTargetIds.has(id));
       const upwardMoves = [];
       for (const review of combined.targetReviews || []) {
-        if (!['unchanged', 'hold'].includes(review.disposition)) continue;
+        if (!['unchanged', 'hold', 'unprocessed'].includes(review.disposition)) continue;
         let current = cleanupClassById.get(review.targetId);
         let ancestorId = current ? cleanupParentByChild.get(current.id) : null;
         const visited = new Set();
@@ -2110,11 +2116,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       } else if ((fixedStructurePlan.additions || []).length || (fixedStructurePlan.moves || []).length) {
         planNotices.push('構造案と対応する移動を一つの変更案にまとめ、同じプレビューで確認・適用できます。');
       }
-      if (fixedStructurePlan.preservedOldMiddleIds?.length) {
-        const retainedLabels = fixedStructurePlan.preservedOldMiddleIds
-          .map((id) => classes.find((item) => item.id === id)?.label || id).slice(0, 8);
-        planNotices.push(`旧中間クラスは削除せず残します（${retainedLabels.join('、')}${fixedStructurePlan.preservedOldMiddleIds.length > retainedLabels.length ? ' ほか' : ''}）。`);
-      }
+      const cleanupDeletionCount = finalProposals.reduce((count, item) => count
+        + (item.proposal.operations || []).filter((operation) => operation.type === 'deleteClass').length, 0);
+      if (cleanupDeletionCount) planNotices.push(
+        `再利用しない旧中間クラス${cleanupDeletionCount}件の削除プレビューは、他の変更案を適用した後に表示します。`
+      );
       if (work.checkpoint?.scopeRestorationNotice) {
         planNotices.push(`対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案と移動案を作り直しました。`);
       }

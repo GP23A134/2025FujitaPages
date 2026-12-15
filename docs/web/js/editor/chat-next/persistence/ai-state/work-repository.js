@@ -27,6 +27,7 @@ function normalizeProposalCheckpoint(item) {
   return {
     type: safeText(item.type, 40),
     proposal,
+    reorganizationCleanupDeletion: item.reorganizationCleanupDeletion === true,
     status: safeText(item.status, 40),
     stage: safeText(item.stage, 40),
     structurePlanId: safeText(item.structurePlanId, 256),
@@ -149,6 +150,8 @@ function normalizePagedReorganization(value) {
       targetIds: safeIds(value.structurePlan.targetIds),
       targetTypes: Array.isArray(value.structurePlan.targetTypes)
         ? [...new Set(value.structurePlan.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
+      preservedOldMiddleIds: safeIds(value.structurePlan.preservedOldMiddleIds),
+      cleanupDeletions: safeIds(value.structurePlan.cleanupDeletions),
       excludedOldMiddleIds: safeIds(value.structurePlan.excludedOldMiddleIds),
       categories: Array.isArray(value.structurePlan.categories) ? value.structurePlan.categories.slice(0, 100).flatMap((item) => {
         if (!item || !['existing_middle', 'new_middle'].includes(item.kind)) return [];
