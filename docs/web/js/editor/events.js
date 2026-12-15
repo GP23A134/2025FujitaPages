@@ -389,21 +389,25 @@ document.addEventListener('keydown', (event) => {
   const selectedRoots = getSelectedHierarchyRoots();
   if (!selectedRoots.length) return;
   event.preventDefault();
+  if (key === 'Delete') {
+    const items = [...heldTopClasses.keys(), ...heldMiddleClasses.keys()]
+      .map((id) => classById.get(id)).filter(Boolean);
+    if (items.length > 1) {
+      deleteClasses(items);
+      return;
+    }
+    const item = items[0];
+    if (!item || !deleteClass(item)) return;
+    heldInstances.clear(); heldMiddleClasses.clear(); heldTopClasses.clear();
+    syncTreeSelectionAppearance(); renderInstances();
+    return;
+  }
   if (selectedRoots.length > 1) {
-    logEditAction('ショートカットで操作できるのは選択した最上位クラス1件です。', 'warn');
+    logEditAction('名称変更は選択した最上位クラス1件ずつ行ってください。', 'warn');
     return;
   }
   const item = classById.get(selectedRoots[0]);
   if (!item) return;
-  if (key === 'Delete') {
-    if (!deleteClass(item)) return;
-    heldInstances.clear();
-    heldMiddleClasses.clear();
-    heldTopClasses.clear();
-    syncTreeSelectionAppearance();
-    renderInstances();
-    return;
-  }
   renameClass(item);
 });
 document.addEventListener('keydown', (event) => {
