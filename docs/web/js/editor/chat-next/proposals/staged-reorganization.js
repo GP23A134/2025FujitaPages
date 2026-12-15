@@ -28,17 +28,27 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     const sourceOperations = item.operations || item.proposal?.operations || [];
     for (const operation of sourceOperations) {
       if (operation.type !== 'addClass' || !operation.temporaryId) continue;
-      if (additionsByTemporaryId.has(operation.temporaryId)) {
-        throw new Error('再編案で新設クラスの仮IDが重複しています。IDを分けて再提案してください。');
+      const localKey = `${item.proposal.id}::${operation.temporaryId}`;
+      const previousAddition = additionsByTemporaryId.get(operation.temporaryId);
+      if (previousAddition) {
+        const sameDefinition = previousAddition.operation.classType === operation.classType
+          && String(previousAddition.operation.label || '').trim() === String(operation.label || '').trim()
+          && previousAddition.operation.parentId === operation.parentId;
+        if (!sameDefinition) {
+          throw new Error(`再編案で新設クラスの仮ID「${operation.temporaryId}」が異なる内容に使われています。`);
+        }
+        previousAddition.items.push(item);
+        plannedTemporaryIds.set(localKey, previousAddition.plannedId);
+        plannedTemporaryIds.set(operation.temporaryId, previousAddition.plannedId);
+        continue;
       }
       const nameKey = `${operation.classType}:${String(operation.label || '').trim()}`;
       if (temporaryNameKeys.has(nameKey)) {
         throw new Error(`再編案で同じ種類の「${operation.label}」が重複して追加されています。共通の追加先を1つにまとめて再提案してください。`);
       }
       temporaryNameKeys.set(nameKey, true);
-      additionsByTemporaryId.set(operation.temporaryId, { operation, item });
-      const localKey = `${item.proposal.id}::${operation.temporaryId}`;
       const plannedId = `${structurePlanId || 'structure'}:${localKey}`;
+      additionsByTemporaryId.set(operation.temporaryId, { operation, item, items: [item], plannedId });
       plannedTemporaryIds.set(localKey, plannedId);
       plannedTemporaryIds.set(operation.temporaryId, plannedId);
       const structureProposalId = sourceOperations.some(isMovementOperation)
@@ -56,11 +66,12 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     const orderedAdditions = [];
     const availableTemporaryIds = new Set();
     while (pending.length) {
-      const readyIndex = pending.findIndex(({ operation, item }) => {
+      const readyIndex = pending.findIndex(({ operation, items: sourceItems }) => {
         if (operation.classType === 'top') return true;
         const parentId = operation.parentId;
         if (additionsByTemporaryId.has(parentId)) return availableTemporaryIds.has(parentId);
-        if (!(item.availableIds || []).includes(parentId) && !(item.editableIds || []).includes(parentId)) {
+        if (!sourceItems.some((item) => (item.availableIds || []).includes(parentId)
+          || (item.editableIds || []).includes(parentId))) {
           throw new Error('選択中または共有許可済みのクラスだけを追加先に指定できます。');
         }
         return true;
@@ -71,15 +82,15 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       availableTemporaryIds.add(operation.temporaryId);
     }
     // The structure additions must share the same source snapshot.
-    const sourceItems = [...additionsByTemporaryId.values()].map(({ item }) => item);
+    const sourceItems = [...new Set([...additionsByTemporaryId.values()].flatMap(({ items }) => items))];
     const baseFingerprints = new Set(sourceItems.map((item) => item.baseFingerprint));
     if (baseFingerprints.size !== 1 || !baseFingerprints.values().next().value) {
       throw new Error('新設クラスの検証対象データが一致しません。最新データで再編してください。');
     }
     const authorizedIds = new Set(sourceItems.flatMap((item) => [...(item.editableIds || []), ...(item.availableIds || [])]));
-    for (const { operation, item } of additionsByTemporaryId.values()) {
-      if (!(item.operationPolicy?.allowedTypes || []).includes('addClass')
-        || (item.operationPolicy?.addClassTypes && !item.operationPolicy.addClassTypes.includes(operation.classType))) {
+    for (const { operation, items: additionItems } of additionsByTemporaryId.values()) {
+      if (!additionItems.some((item) => (item.operationPolicy?.allowedTypes || []).includes('addClass')
+        && (!item.operationPolicy?.addClassTypes || item.operationPolicy.addClassTypes.includes(operation.classType)))) {
         throw new Error('この依頼では指定した種類のクラス追加が許可されていません。');
       }
     }
