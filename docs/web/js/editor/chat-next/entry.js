@@ -12,7 +12,7 @@ import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-contro
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261215-response-json-diagnostics-v3';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
-import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261215-kge-version-v12';
+import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261215-kge-version-v13';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261211-replan-scope-rebuild-v1';
 import { recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -1283,7 +1283,7 @@ async function start() {
       ...(() => {
         const savedScope = conversationState.activeWork?.scope;
         if (plan.turnDisposition === 'continue_work' && savedScope && savedScope.editableIds?.length) {
-          const scopeSnapshot = editorContext.createSnapshot({
+          const recreatedScopeSnapshot = editorContext.createSnapshot({
             selectedIds: savedScope.editableIds,
             explicitlySelectedIds: savedScope.explicitlySelectedIds,
             targetTypes: moveTargetTypesFor(plan, conversationState.activeWork),
@@ -1293,6 +1293,12 @@ async function start() {
             || (savedScope.referenceHierarchy === null && savedScope.referenceIds?.some((id) => !savedScope.editableIds.includes(id)) === true),
           includeDescendants: plan.dataNeeds?.hierarchyIndex === true || plan.dataNeeds?.selectedClassDetails === true
           });
+          const currentClassIds = new Set(editorContext.editor.getState().classes.map((item) => item.id));
+          const savedRootIds = (savedScope.rootIds || []).filter((id) => currentClassIds.has(id));
+          const scopeSnapshot = savedRootIds.length ? {
+            ...recreatedScopeSnapshot,
+            scope: { ...recreatedScopeSnapshot.scope, rootIds: savedRootIds }
+          } : recreatedScopeSnapshot;
           return {
             conversationId: conversationState.id,
             scope: scopeSnapshot.scope,
