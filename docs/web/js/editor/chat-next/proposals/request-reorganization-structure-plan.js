@@ -139,7 +139,7 @@ export async function requestReorganizationStructurePlan({
           });
           const repairInstruction = conflicts.length
             ? `新設中間クラスのラベルが、今回再利用できない既存上位クラスまたは中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを既存ラベルと区別できる名称に変更してください。あわせて、分類先の指定不備（${invalidDetails.join('；')}）も修正してください。衝突していない有効な分類先は変更せず、categories全体を返してください。`
-            : `分類先の指定に不備があります（${invalidDetails.join('；')}）。new_middleの最上位カテゴリではpにtargetGroupsのgroup.keyを指定し、子カテゴリではqに先行するnew_middleのiを指定してください。固定ルート自体をcategoriesに含めないでください。existing_middleとして再利用できるのはeligibleDestinationsのselected=trueの中間クラスだけで、名称nをそのクラス名と一致させ、iをnull、pとqをnullにしてください。selected=falseの既存クラスは再利用せず、新設案にも同名ラベルを使わないでください。pとqを同時に指定してはいけません。新設親はnew_middleのiをqで参照します。有効な分類先は維持し、問題のある親・参照だけを修正してcategories全体を返してください。`;
+            : `分類先の指定に不備があります（${invalidDetails.join('；')}）。new_middleの最上位カテゴリではpにtargetGroupsのgroup.keyを指定し、子カテゴリではqに先行するnew_middleのiを指定してください。固定ルート自体をcategoriesに含めないでください。existing_middleとして再利用できるのはeligibleDestinationsのselected=trueの中間クラスだけで、名称nをそのクラス名と一致させ、iをnullにしてください。再利用クラスの親を維持する場合はpとqをnull、再編構造内の既存親へ移す場合はpにeligibleParentsのID、新設親へ移す場合はqに親new_middleのiを指定します。親子は異なる概念に限り、同じ概念や同義語を親子にしないでください。参照設定で追加される参照クラスを構造案の親候補に使わないでください。selected=falseの既存クラスは再利用せず、新設案にも同名ラベルを使わないでください。pとqを同時に指定してはいけません。有効な分類先は維持し、問題のある親・参照だけを修正してcategories全体を返してください。`;
           const repairInput = [
             ...selectedInput.input,
             { role: 'assistant', content: JSON.stringify(repairPlan) },

@@ -79,8 +79,7 @@ export function reuseSelectedStructureCategories(categories, {
     const existingClassId = existing ? localIdByOpaqueId.get(existing.id) : null;
     if (existingClassId) {
       if (item.i) resolvedNewKeys.set(item.i, existingClassId);
-      return { ...item, k: 'existing_middle', c: existing.id, i: null,
-        ...(selectedExistingMiddleIds.has(existing.id) ? { p: null, q: null } : { q: null }) };
+      return { ...item, k: 'existing_middle', c: existing.id, i: null, q: null };
     }
     if (item.i) resolvedNewKeys.set(item.i, null);
     // classId is meaningful only for existing_middle. Ignore stale model IDs on new nodes.
