@@ -53,7 +53,8 @@ export function applyDirectStructurePlanLabelOverrides(structurePlan, selectedSt
 
 export function reuseSelectedStructureCategories(categories, {
   eligibleDestinations = [], selectedExistingMiddleIds = new Set(),
-  localIdByOpaqueId = new Map(), opaqueIdByLocalId = new Map()
+  localIdByOpaqueId = new Map(), opaqueIdByLocalId = new Map(),
+  rootParentOpaqueIdByGroupKey = new Map()
 } = {}) {
   const resolvedNewKeys = new Map();
   return (categories || []).map((category) => {
@@ -64,19 +65,44 @@ export function reuseSelectedStructureCategories(categories, {
         item = { ...item, p: opaqueIdByLocalId.get(resolvedParentId) || null, q: null };
       }
     }
-    if (item?.k !== 'new_middle') return item;
+    if (!['new_middle', 'existing_middle'].includes(item?.k)) return item;
 
     const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase();
-    const existing = normalizedLabel
-      ? eligibleDestinations.find((destination) => {
+    const matches = normalizedLabel
+      ? eligibleDestinations.filter((destination) => {
         const localId = localIdByOpaqueId.get(destination.id);
         return selectedExistingMiddleIds.has(destination.id) && localId
           && String(destination.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel;
-      }) : null;
+      }) : [];
+    if (matches.length > 1) {
+      if (item.i) resolvedNewKeys.set(item.i, null);
+      return {
+        ...item,
+        selectionAmbiguity: matches.map((candidate) => ({
+          id: candidate.id, label: candidate.label, parentLabel: candidate.parentLabel || ''
+        }))
+      };
+    }
+    const existing = matches[0] || null;
+    if (item.k === 'existing_middle') {
+      const matchedExisting = existing && existing.id === item.c;
+      return {
+        ...item,
+        selectionResolvedByApp: Boolean(matchedExisting),
+        p: !item.q && rootParentOpaqueIdByGroupKey.has(item.p)
+          ? rootParentOpaqueIdByGroupKey.get(item.p) : item.p
+      };
+    }
     const existingClassId = existing ? localIdByOpaqueId.get(existing.id) : null;
     if (existingClassId) {
       if (item.i) resolvedNewKeys.set(item.i, existingClassId);
-      return { ...item, k: 'existing_middle', c: existing.id, i: null };
+      return {
+        ...item,
+        k: 'existing_middle', c: existing.id, i: null,
+        selectionResolvedByApp: true,
+        p: !item.q && rootParentOpaqueIdByGroupKey.has(item.p)
+          ? rootParentOpaqueIdByGroupKey.get(item.p) : item.p
+      };
     }
     if (item.i) resolvedNewKeys.set(item.i, null);
     // classId is meaningful only for existing_middle. Ignore stale model IDs on new nodes.

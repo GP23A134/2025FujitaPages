@@ -69,6 +69,82 @@ function orderCategoriesParentFirst(categories) {
   return result;
 }
 
+function categoryIdentity(item) {
+  if (item?.k === 'existing_middle' && typeof item.c === 'string' && item.c) return `existing:${item.c}`;
+  if (item?.k === 'new_middle' && typeof item.i === 'string' && item.i) return `new:${item.i}`;
+  return `fallback:${JSON.stringify([item?.k || '', item?.n || '', item?.p || null, item?.q || null, item?.r || ''])}`;
+}
+
+function collectAffectedCategoryIdentities(categories, invalidCategories) {
+  const affected = new Set(invalidCategories.map(categoryIdentity));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const item of categories || []) {
+      if (affected.has(categoryIdentity(item))) continue;
+      const parentIdentity = item?.q ? `new:${item.q}`
+        : item?.p && (categories || []).some((candidate) => candidate?.k === 'existing_middle' && candidate.c === item.p)
+          ? `existing:${item.p}` : null;
+      if (parentIdentity && affected.has(parentIdentity)) {
+        affected.add(categoryIdentity(item));
+        changed = true;
+      }
+    }
+  }
+  return affected;
+}
+
+function collectRepairParentContext(categories, affectedIdentities) {
+  const byNewKey = new Map((categories || []).filter((item) => item?.k === 'new_middle' && item.i)
+    .map((item) => [item.i, item]));
+  const byExistingId = new Map((categories || []).filter((item) => item?.k === 'existing_middle' && item.c)
+    .map((item) => [item.c, item]));
+  const context = new Map();
+  const queue = (categories || []).filter((item) => affectedIdentities.has(categoryIdentity(item)));
+  while (queue.length) {
+    const item = queue.shift();
+    const parent = item?.q ? byNewKey.get(item.q) : byExistingId.get(item?.p);
+    if (!parent) continue;
+    const identity = categoryIdentity(parent);
+    if (affectedIdentities.has(identity) || context.has(identity)) continue;
+    context.set(identity, parent);
+    queue.push(parent);
+  }
+  return [...context.values()];
+}
+
+function mergeRepairedCategories(originalCategories, repairedCategories, affectedIdentities) {
+  const replacements = new Map();
+  for (const item of repairedCategories || []) {
+    const identity = categoryIdentity(item);
+    if (!replacements.has(identity)) replacements.set(identity, []);
+    replacements.get(identity).push(item);
+  }
+  const originalAffected = (originalCategories || []).filter((item) => affectedIdentities.has(categoryIdentity(item)));
+  let affectedIndex = 0;
+  const canUsePositionalFallback = originalAffected.length === (repairedCategories || []).length;
+  return orderCategoriesParentFirst((originalCategories || []).map((item) => {
+    if (!affectedIdentities.has(categoryIdentity(item))) return item;
+    const matching = replacements.get(categoryIdentity(item)) || [];
+    const replacement = matching.shift()
+      || (canUsePositionalFallback ? repairedCategories[affectedIndex] : null);
+    affectedIndex += 1;
+    return replacement || item;
+  }));
+}
+
+function describeSelectedClassAmbiguities(items) {
+  return [...new Map(items.map((item) => {
+    const candidates = (item.selectionAmbiguity || []).map((candidate) => {
+      const parent = candidate.parentLabel ? `親: ${candidate.parentLabel}` : '親を特定できません';
+      const id = String(candidate.id || '').split('/').filter(Boolean).at(-1) || 'ID不明';
+      return `${parent}（${id.slice(-32)}）`;
+    });
+    const label = String(item.n || '名称未指定').slice(0, 80);
+    return [label, `${label}［${candidates.join('、')}］`];
+  }))].map(([, description]) => description).join('、');
+}
+
 export async function requestReorganizationStructurePlan({
   client,
   config,
@@ -78,6 +154,7 @@ export async function requestReorganizationStructurePlan({
   signal,
   onProgress,
   requireText,
+  normalizePlan = (plan) => plan,
   findInvalidDestinations
 }) {
   const maxOutputTokens = Number.isSafeInteger(config.maxOutputTokens)
@@ -109,8 +186,9 @@ export async function requestReorganizationStructurePlan({
         textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
         maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
       });
-      const parsedPlan = parseStructureResponse(response, requireText);
-      if ((!Array.isArray(parsedPlan?.categories) || parsedPlan.categories.length === 0)
+      const responsePlan = parseStructureResponse(response, requireText);
+      const parsedPlan = normalizePlan(responsePlan, { phase: 'initial' });
+      if ((!Array.isArray(responsePlan?.categories) || responsePlan.categories.length === 0)
         && structureRepairRetries < 1) {
         structureRepairRetries += 1;
         selectedInput = {
@@ -126,8 +204,21 @@ export async function requestReorganizationStructurePlan({
       if (invalidDestinations.length) {
         let repairPlan = parsedPlan;
         let remainingInvalidDestinations = invalidDestinations;
+        const ambiguousSelectedMatches = remainingInvalidDestinations.filter((item) =>
+          Array.isArray(item.selectionAmbiguity) && item.selectionAmbiguity.length > 1);
+        if (ambiguousSelectedMatches.length) {
+          error = Object.assign(new Error(
+            `直接選択された同名クラスが複数あり、自動で再利用先を決められません。候補: ${describeSelectedClassAmbiguities(ambiguousSelectedMatches)}`
+          ), { code: 'ambiguous_selected_structure_class' });
+          break;
+        }
         while (remainingInvalidDestinations.length && structureRepairRetries < 1) {
           structureRepairRetries += 1;
+          const affectedIdentities = collectAffectedCategoryIdentities(
+            repairPlan.categories, remainingInvalidDestinations
+          );
+          const affectedCategories = repairPlan.categories.filter((item) => affectedIdentities.has(categoryIdentity(item)));
+          const parentContext = collectRepairParentContext(repairPlan.categories, affectedIdentities);
           const conflicts = remainingInvalidDestinations.filter((item) => item.k === 'new_middle'
             && Array.isArray(item.conflictingExisting) && item.conflictingExisting.length > 0);
           const invalidDetails = remainingInvalidDestinations.map((item) =>
@@ -138,12 +229,34 @@ export async function requestReorganizationStructurePlan({
             return `新設案「${String(item.n || '名称未指定').slice(0, 80)}」（予定親: ${String(item.plannedParentLabel || '未特定').slice(0, 80)}）は、再利用対象外の${existing.join('、') || '既存クラス'}と同名です`;
           });
           const repairInstruction = conflicts.length
-            ? `新設中間クラスのラベルが、今回再利用できない既存上位クラスまたは中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを既存ラベルと区別できる名称に変更してください。あわせて、分類先の指定不備（${invalidDetails.join('；')}）も修正してください。衝突していない有効な分類先は変更せず、categories全体を返してください。`
-            : `分類先の指定に不備があります（${invalidDetails.join('；')}）。new_middleの最上位カテゴリではpにtargetGroupsのgroup.keyを指定し、子カテゴリではqに先行するnew_middleのiを指定してください。各分類先の名称と分類基準は指定した親の概念に適合させ、最上位分類先は対応する固定ルートに含まれる概念、下位分類先は親に含まれるより具体的な概念にしてください。固定ルート自体をcategoriesに含めないでください。existing_middleとして再利用できるのはeligibleDestinationsのselected=trueの中間クラスだけで、名称nをそのクラス名と一致させ、iをnullにしてください。再利用クラスの親を維持する場合はpとqをnull、再編構造内の既存親へ移す場合はpにeligibleParentsのID、新設親へ移す場合はqに親new_middleのiを指定します。既存中間クラスは元の固定ルート配下に固定せず、異なる固定ルート配下への移動も可能です。ただし、ラベルと分類内容が新しい親の概念に適合する場合だけ移し、適合する親がなければ現在の親を維持してください。参照設定で追加される参照クラスを構造案の親候補に使わないでください。selected=falseの既存クラスは再利用せず、新設案にも同名ラベルを使わないでください。pとqを同時に指定してはいけません。有効な分類先は維持し、問題のある親・参照だけを修正してcategories全体を返してください。`;
+            ? `新設中間クラスのラベルが、再利用対象外の既存上位クラスまたは固定ルートと衝突しています。衝突内容: ${conflictDetails.join('。')}。固定ルートと既存クラスは変更せず、分類基準と親子関係を保ってください。再編範囲内で整理削除される中間クラスとの同名は許可されます。分類先の指定不備（${invalidDetails.join('；')}）も直してください。`
+            : `分類先の指定に不備があります（${invalidDetails.join('；')}）。new_middleの最上位カテゴリではpにtargetGroupsのgroup.keyを指定し、子カテゴリではqに先行するnew_middleのiを指定してください。各分類先の名称と分類基準は指定した親の概念に適合させ、最上位分類先は対応する固定ルートに含まれる概念、下位分類先は親に含まれるより具体的な概念にしてください。固定ルート自体をcategoriesに含めないでください。分類先はnew_middleとして出力し、既存クラスIDは指定しないでください。アプリが直接選択IDとラベルで既存クラスを対応づけます。再編範囲内で整理削除される中間クラスとの同名は許可されます。参照設定で追加される参照クラスを構造案の親候補に使わないでください。pとqを同時に指定してはいけません。`;
+          const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
+          let sourcePayload = {};
+          try {
+            const userMessage = [...selectedInput.input].reverse().find((item) => item.role === 'user');
+            sourcePayload = JSON.parse(userMessage?.content || '{}');
+          } catch { sourcePayload = {}; }
           const repairInput = [
-            ...selectedInput.input,
-            { role: 'assistant', content: JSON.stringify(repairPlan) },
-            { role: 'user', content: repairInstruction }
+            ...repairSystemMessages,
+            { role: 'system', content: `修正対象のcategoriesだけを元の順序で返してください。repairCategoriesにない分類先は返さず、アプリ側で元の有効な案を保持します。parentContextは読み取り専用です。iとcは原則維持し、iの形式自体が不正な場合に限り新しい一意なiへ変更して、repairCategories内の子のqも合わせてください。${repairInstruction}` },
+            { role: 'user', content: JSON.stringify({
+              objective: sourcePayload.objective || '',
+              latestInstruction: sourcePayload.latestInstruction || '',
+              conversationMemo: sourcePayload.conversationMemo || null,
+              fixedRoots: sourcePayload.fixedRoots || [],
+              eligibleParents: (sourcePayload.existingStructureContext?.eligibleParents || [])
+                .map(({ id, label, type }) => ({ id, label, type })),
+              parentContext,
+              repairCategories: affectedCategories.map((item) => {
+                const {
+                  invalidReasons, conflictingExisting, plannedParentLabel,
+                  selectionAmbiguity, selectionResolvedByApp, ...category
+                } = item;
+                return category;
+              }),
+              invalidDetails
+            }) }
           ];
           const repairResponse = await client.request({
             apiKey: config.apiKey, model: config.model, input: repairInput,
@@ -151,8 +264,20 @@ export async function requestReorganizationStructurePlan({
             textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
             maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
           });
-          repairPlan = parseStructureResponse(repairResponse, requireText);
+          const repairedSubset = normalizePlan(parseStructureResponse(repairResponse, requireText), { phase: 'repair' });
+          repairPlan = {
+            ...repairPlan,
+            categories: mergeRepairedCategories(repairPlan.categories, repairedSubset.categories, affectedIdentities)
+          };
           const repairedInvalidDestinations = findInvalidDestinations(repairPlan);
+          const repairedAmbiguities = repairedInvalidDestinations.filter((item) =>
+            Array.isArray(item.selectionAmbiguity) && item.selectionAmbiguity.length > 1);
+          if (repairedAmbiguities.length) {
+            error = Object.assign(new Error(
+              `直接選択された同名クラスが複数あり、自動で再利用先を決められません。候補: ${describeSelectedClassAmbiguities(repairedAmbiguities)}`
+            ), { code: 'ambiguous_selected_structure_class' });
+            throw error;
+          }
           remainingInvalidDestinations = !Array.isArray(repairPlan?.categories) || repairPlan.categories.length === 0
             ? remainingInvalidDestinations : repairedInvalidDestinations;
         }
