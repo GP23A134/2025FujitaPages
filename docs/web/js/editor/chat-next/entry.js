@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261215-reorg-cleanup-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261215-conversation-memo-v2';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261215-reorg-cleanup-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261215-conversation-memo-v2';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261214-structure-before-moves-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -1007,10 +1007,16 @@ async function start() {
         }
         const saved = await runtime.repositories.work.update({
           id: conversationState.activeWorkId,
-          patch: { status: 'running', pendingInteraction: null, structureContextMode }
+          patch: {
+            status: 'running', pendingInteraction: null, structureContextMode,
+            conversationMemo: conversationState.conversationMemo || work.conversationMemo || null
+          }
         });
         if (!saved) throw new Error('構造案の参考方針を保存できませんでした。');
-        work = { ...work, status: 'running', pendingInteraction: null, structureContextMode };
+        work = {
+          ...work, status: 'running', pendingInteraction: null, structureContextMode,
+          conversationMemo: conversationState.conversationMemo || work.conversationMemo || null
+        };
       }
       if (pendingInteraction?.id === 'move-structure-addition-approval') {
         const approval = resolveClassAdditionApproval(message);

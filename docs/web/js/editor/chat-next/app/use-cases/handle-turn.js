@@ -1,4 +1,4 @@
-import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261204-explicit-routing-v1';
+import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261215-conversation-memo-v2';
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
 import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261209-move-addition-confirmation-v1';
@@ -79,6 +79,7 @@ function createToolSelectedPlan(message, selection) {
       successCriteria: ['アプリケーションが許可した範囲と操作だけを提案する'],
       expectedResult: '確認画面で確認できる変更案'
     },
+    conversationMemo: selection.conversationMemo || null,
     steps: [],
     dataNeeds: {
       hierarchyIndex: true,
@@ -203,6 +204,7 @@ export function createHandleTurn({
   discussionResponder,
   pendingAnswerHandler,
   workCoordinator,
+  updateConversationMemo = null,
   cancelWork = null,
   featureFlags = DEFAULT_CHAT_FEATURE_FLAGS,
   toolOrchestrator = null,
@@ -521,6 +523,9 @@ export function createHandleTurn({
     }
     const validation = validateTurnPlan(plan, conversationState);
     if (!validation.valid) return { status: 'invalid_turn_plan', errors: validation.errors };
+    if (plan.conversationMemo && typeof updateConversationMemo === 'function') {
+      await updateConversationMemo({ conversationId, memo: plan.conversationMemo });
+    }
     if (plan.status === 'ready' && ['start_work', 'continue_work'].includes(plan.turnDisposition)
       && plan.reply.trim() && typeof onProgress === 'function') {
       await onProgress({ type: 'work_introduction', text: plan.reply.trim(), plan });

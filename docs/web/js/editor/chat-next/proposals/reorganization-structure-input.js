@@ -8,6 +8,8 @@ export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
 
 export function createReorganizationStructureInputCandidates({
   objective, latestInstruction, targetTypes, summarizeTargets, previousStructure,
+  conversationMemo = null,
+  fixedRoots = [],
   existingStructureContext = null,
   revisionScope = 'initial', selectedStructureNodes = [],
   profiles = REORGANIZATION_STRUCTURE_INPUT_PROFILES
@@ -15,41 +17,49 @@ export function createReorganizationStructureInputCandidates({
   const designInstructionForProfile = (profileIndex) => {
     const full = [
       '対象クラス全体を分類できる中間クラスの構造を設計し、categoriesだけを返します。',
+      'fixedRootsは再編の固定ルートです。ルート自体の名前・親・所属は変更せず、targetGroupsの各group.keyを親として配下だけを再編します。固定ルート自体をcategoriesに含めません。',
       '構造は入力のtargetGroupsごとに設計します。各グループの最上位カテゴリではpにそのグループのkeyを指定し、子カテゴリではpをnull、qに親カテゴリのiを指定します。',
       'targetGroups内のclustersはクラス名の類似度からローカルで作った参考グループです。各clusterのmembersには全対象名が含まれます。クラスタを正解として固定せず、分割・統合・無視して構造を判断してください。少数のクラスやクラスタに合わないクラスも省略しないでください。',
+      'conversationMemoはこの会話で蓄積した要点です。summary、confirmedPoints、preferences、openItemsを今回の依頼に関連する範囲で考慮し、structureDesign内の合意済み条件を構造へ反映します。「現在の構成を参考にする」設定とは独立して適用します。この設定が切り替えるのは既存クラス階層を参考情報として使うかどうかだけです。',
+      'conversationMemo.labelRulesを新設クラス名にも適用します。structureDesign.maxDepthBelowFixedRootがnullなら会話で深さの上限は指定されていません。数値がある場合は固定ルートからその深さまでに制限し、tentativeSuggestionsやopenItemsは確定条件として扱いません。',
       '分類軸に意味上の上下関係がある場合は入れ子にし、関連する下位分類を根拠なく同列にしないでください。',
       existingStructureContext
-        ? 'existingStructureContextは選択対象が現在属している階層と、その範囲内の既存候補です。旧構造を絶対条件にはせず、整理の参考にしてください。分類基準に合う既存中間クラスはexisting_middleとして再利用できます。選択対象外のクラスは構造案に含めないでください。'
+        ? 'existingStructureContextは固定ルート配下の既存候補です。固定ルート自体の親子関係・名称・所属は変更せず、旧中間クラスはその内側で整理する参考にします。分類基準に合う既存中間クラスはexisting_middleとして再利用できます。選択対象外のクラスは構造案に含めないでください。'
         : '出力カテゴリはnew_middleだけにし、既存クラスIDを出力しないでください。同じ親の下で名称が既存クラスと一致した場合はアプリが自動で再利用します。',
-      '各分類先に一意なi、簡潔な名詞句のn、短い分類基準rを付けてください。',
+      'new_middleには一意なi、existing_middleにはi=nullと既存ID cを指定します。各分類先に簡潔な名詞句のnと短い分類基準rを付けてください。',
       '中点「・」は、同じ分類軸で一体として扱う密接に関連した概念の併記に限ります。独立した分類先として成立する別概念を中点で一つのクラスにまとめず、それぞれを別カテゴリに分けてください。両方を包含する上位概念で分類するのが適切な場合は、列挙せずその上位概念をクラス名にしてください。',
       '個々の対象クラスの割り当ては後段で行います。説明文やIDを追加せず、指定JSONスキーマに従ってください。'
     ];
     const compact = [
       '全対象を分類する中間クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、最上位カテゴリのpはgroup.key、子カテゴリのqは親カテゴリiです。',
+      'fixedRootsは変更しない固定ルートです。各group.keyの固定ルート配下だけを再編し、ルート自体はcategoriesに含めません。',
       'clustersはローカルの参考グループで、membersに全対象名があります。クラスタをそのまま分類にせず、分割・統合・無視してよく、少数や外れたクラスも省略しません。',
-      '分類軸に意味の上下があれば入れ子にします。中点「・」で独立分類できる別概念を一つにまとめず、同じ分類軸で一体として扱う密接な関連概念だけを併記します。共通する上位概念が適切なら、その上位概念を名称にします。各カテゴリに一意なi、名称n、分類基準rを付けます。個別の移動先判定は後段です。',
+      'conversationMemoの会話要点とstructureDesignの合意済み条件を反映します。「現在の構成を参考にする」選択は既存クラス階層を参考情報として使うかだけを決めます。',
+      'conversationMemo.labelRulesは新設クラス名にも適用します。structureDesign.maxDepthBelowFixedRootが数値なら固定ルートからの最大深さとして守ります。nullなら上限は未指定で、未確定提案・未決事項を確定事項にしません。',
+      '分類軸に意味の上下があれば入れ子にします。中点「・」で独立分類できる別概念を一つにまとめず、同じ分類軸で一体として扱う密接な関連概念だけを併記します。共通する上位概念が適切なら、その上位概念を名称にします。new_middleには一意なi、existing_middleにはi=nullと既存ID cを指定し、名称nと分類基準rを付けます。個別の移動先判定は後段です。',
       existingStructureContext
-        ? '既存構造は参考情報です。合う既存中間クラスは再利用でき、選択対象外クラスは案に含めません。'
+        ? '既存構造は固定ルートの内側だけ参考にします。固定ルート自体は維持し、合う既存中間クラスは再利用します。選択対象外クラスは案に含めません。'
         : 'カテゴリはnew_middleだけにし、既存クラスIDを出力しません。'
     ];
-    return (profileIndex === 0 ? full : compact).concat(existingStructureContext ? [
-      '既存分類先を使う場合はcにeligibleDestinationsのID、kにexisting_middleを指定します。新設分類先はnew_middleです。',
-      '最上位カテゴリのpはtargetGroupsのkey、既存中間クラスのpは親変更時のeligibleParentsのID、qは新設親カテゴリのiです。親を変えない既存中間クラスではpとqをnullにします。'
-    ] : []).join('\n');
+    return (profileIndex === 0 ? full : compact).concat([
+      'conversationMemo.tentativeSuggestionsは確定扱いせず、openItemsは推測で決着させず、必要なら確認に回します。',
+      ...(existingStructureContext ? [
+      'new_middleではiに一意なキーを指定します。existing_middleではiを必ずnullにし、cに既存クラスIDを指定します。最上位カテゴリのpはtargetGroupsのkey、既存中間クラスのpは既存親へ変更する場合のeligibleParentsのID、qは新設親カテゴリのiです。既存中間クラスの親を変えない場合はpとqをnullにします。pとqを同時に指定してはいけません。',
+      ] : [])
+    ]).join('\n');
   };
   const revisionSafetyInstruction = previousStructure?.length
     ? '構造案の修正では修正後の構造案全体を返してください。revisionScopeがpartialの場合、selectedStructureNodesにないカテゴリの名称・分類基準・親子関係は維持し、省略しないでください。categoriesを空配列で返してはいけません。'
     : 'categoriesを空配列で返してはいけません。対象を分類できる中間クラスを含めてください。';
   return profiles.map((profile, index) => {
     const existingContext = existingStructureContext ? {
-      sourceTopClasses: (existingStructureContext.sourceTopClasses || []).map((item) => ({
+      fixedRoots: (existingStructureContext.fixedRoots || []).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength)
       })),
       oldMiddleClasses: (existingStructureContext.oldMiddleClasses || []).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength),
         examples: (item.examples || []).map((example) => ({
-          type: example.type, label: String(example.label || '')
+          type: example.type, label: String(example.label || '').slice(0, profile.labelLength)
         }))
       })),
       omittedOldMiddleClassCount: 0,
@@ -61,7 +71,7 @@ export function createReorganizationStructureInputCandidates({
       }))
     } : null;
     const userPayload = {
-      objective, latestInstruction, targetTypes, revisionScope,
+      objective, latestInstruction, conversationMemo, targetTypes, revisionScope, fixedRoots,
       selectedStructureNodes: Array.isArray(selectedStructureNodes) ? selectedStructureNodes : [],
       selectedTargets: summarizeTargets({ maxLabelLength: profile.labelLength }),
       ...(existingContext ? { existingStructureContext: existingContext } : {}),

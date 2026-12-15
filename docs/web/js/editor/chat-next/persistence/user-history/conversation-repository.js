@@ -3,6 +3,35 @@ import { createRecordId } from '../ids.js';
 const STORAGE_KEY = 'classEditorChatNextConversations-v1';
 const MAX_CONVERSATIONS = 100;
 const MAX_MESSAGES = 500;
+const normalizeConversationMemo = (value) => {
+  if (!value || typeof value !== 'object') return null;
+  const cleanList = (items, limit, itemLimit) => Array.isArray(items)
+    ? items.slice(0, limit).flatMap((item) => typeof item === 'string' && item.trim()
+      ? [item.trim().slice(0, itemLimit)] : []) : [];
+  const oldNotes = value.structureDesign ? null : value;
+  const structureSource = value.structureDesign || (Array.isArray(value.confirmedDecisions) ? {
+    groupingRules: value.confirmedDecisions,
+    labelRules: value.labelRules,
+    maxDepthBelowFixedRoot: value.maxDepthBelowFixedRoot,
+    otherConstraints: []
+  } : null);
+  const maxDepth = Number.isSafeInteger(structureSource?.maxDepthBelowFixedRoot)
+    && structureSource.maxDepthBelowFixedRoot >= 1 && structureSource.maxDepthBelowFixedRoot <= 12
+    ? structureSource.maxDepthBelowFixedRoot : null;
+  return {
+    summary: typeof value.summary === 'string' ? value.summary.trim().slice(0, 800) : '',
+    confirmedPoints: cleanList(value.confirmedPoints || oldNotes?.confirmedDecisions, 12, 300),
+    preferences: cleanList(value.preferences, 8, 240),
+    labelRules: cleanList(value.labelRules || oldNotes?.labelRules || structureSource?.labelRules, 8, 240),
+    tentativeSuggestions: cleanList(value.tentativeSuggestions, 8, 300),
+    openItems: cleanList(value.openItems || oldNotes?.unresolvedQuestions, 8, 240),
+    structureDesign: structureSource ? {
+      groupingRules: cleanList(structureSource.groupingRules, 12, 300),
+      maxDepthBelowFixedRoot: maxDepth,
+      otherConstraints: cleanList(structureSource.otherConstraints, 8, 240)
+    } : null
+  };
+};
 
 function normalizeConversation(value) {
   if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !value.id) return null;
@@ -21,6 +50,13 @@ function normalizeConversation(value) {
     title: typeof value.title === 'string' && value.title.trim() ? value.title.trim().slice(0, 100) : '新しい相談',
     titleIsCustom: value.titleIsCustom === true,
     status: ['active', 'completed', 'archived'].includes(value.status) ? value.status : 'active',
+    conversationMemo: normalizeConversationMemo(value.conversationMemo || (value.structureNotes ? {
+      confirmedDecisions: value.structureNotes.confirmedDecisions,
+      tentativeSuggestions: value.structureNotes.tentativeSuggestions,
+      labelRules: value.structureNotes.labelRules,
+      maxDepthBelowFixedRoot: value.structureNotes.maxDepthBelowFixedRoot,
+      unresolvedQuestions: value.structureNotes.unresolvedQuestions
+    } : null)),
     messages,
     createdAt: Number.isFinite(value.createdAt) ? value.createdAt : Date.now(),
     updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : Date.now()
@@ -76,6 +112,16 @@ export function createConversationRepository({ storage, key = STORAGE_KEY, makeI
       if (index < 0) return null;
       records[index] = normalizeConversation({ ...records[index], title, titleIsCustom: true, updatedAt: now() });
       if (!writeAll(records)) throw new Error('相談名を保存できませんでした。');
+      return records[index];
+    },
+    async updateConversationMemo({ conversationId, memo }) {
+      const records = readAll();
+      const index = records.findIndex((conversation) => conversation.id === conversationId);
+      if (index < 0) return null;
+      records[index] = normalizeConversation({
+        ...records[index], conversationMemo: normalizeConversationMemo(memo), structureNotes: undefined, updatedAt: now()
+      });
+      if (!writeAll(records)) throw new Error('会話メモを保存できませんでした。');
       return records[index];
     }
   });

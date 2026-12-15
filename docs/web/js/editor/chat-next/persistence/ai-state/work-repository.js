@@ -11,6 +11,28 @@ const safeText = (value, limit) => {
 };
 const safeIds = (value) => Array.isArray(value)
   ? [...new Set(value.filter((id) => typeof id === 'string' && id.length <= 256))] : [];
+const safeConversationMemo = (value) => value && typeof value === 'object' ? {
+  summary: safeText(value.summary, 800),
+  confirmedPoints: Array.isArray(value.confirmedPoints)
+    ? value.confirmedPoints.slice(0, 12).filter((item) => typeof item === 'string').map((item) => item.slice(0, 300)) : [],
+  preferences: Array.isArray(value.preferences)
+    ? value.preferences.slice(0, 8).filter((item) => typeof item === 'string').map((item) => item.slice(0, 240)) : [],
+  labelRules: Array.isArray(value.labelRules)
+    ? value.labelRules.slice(0, 8).filter((item) => typeof item === 'string').map((item) => item.slice(0, 240)) : [],
+  tentativeSuggestions: Array.isArray(value.tentativeSuggestions)
+    ? value.tentativeSuggestions.slice(0, 8).filter((item) => typeof item === 'string').map((item) => item.slice(0, 300)) : [],
+  openItems: Array.isArray(value.openItems)
+    ? value.openItems.slice(0, 8).filter((item) => typeof item === 'string').map((item) => item.slice(0, 240)) : [],
+  structureDesign: value.structureDesign && typeof value.structureDesign === 'object' ? {
+    groupingRules: Array.isArray(value.structureDesign.groupingRules)
+      ? value.structureDesign.groupingRules.slice(0, 12).filter((item) => typeof item === 'string').map((item) => item.slice(0, 300)) : [],
+    maxDepthBelowFixedRoot: Number.isSafeInteger(value.structureDesign.maxDepthBelowFixedRoot)
+      && value.structureDesign.maxDepthBelowFixedRoot >= 1 && value.structureDesign.maxDepthBelowFixedRoot <= 12
+      ? value.structureDesign.maxDepthBelowFixedRoot : null,
+    otherConstraints: Array.isArray(value.structureDesign.otherConstraints)
+      ? value.structureDesign.otherConstraints.slice(0, 8).filter((item) => typeof item === 'string').map((item) => item.slice(0, 240)) : []
+  } : null
+} : null;
 const safeMetric = (value) => Number.isFinite(value) && value >= 0 ? Math.min(value, 1_000_000_000_000) : 0;
 function normalizeProposalCheckpoint(item) {
   if (!item || typeof item !== 'object' || !item.proposal || typeof item.proposal !== 'object') return null;
@@ -147,6 +169,7 @@ function normalizePagedReorganization(value) {
       appliedClassIds: safeIds(value.structurePlan.appliedClassIds),
       sourceFingerprint: safeText(value.structurePlan.sourceFingerprint, 500000),
       sourceStateSignature: safeText(value.structurePlan.sourceStateSignature, 64),
+      rootIds: safeIds(value.structurePlan.rootIds),
       targetIds: safeIds(value.structurePlan.targetIds),
       targetTypes: Array.isArray(value.structurePlan.targetTypes)
         ? [...new Set(value.structurePlan.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
@@ -302,6 +325,15 @@ function normalizeWork(record) {
       ? record.reorganizationStyle : 'not_applicable',
     structureContextMode: ['selected_targets_only', 'use_existing_structure'].includes(record.structureContextMode)
       ? record.structureContextMode : 'selected_targets_only',
+    conversationMemo: safeConversationMemo(record.conversationMemo || (record.structureNotes ? {
+      summary: '', confirmedPoints: record.structureNotes.confirmedDecisions || [], preferences: [], labelRules: record.structureNotes.labelRules || [],
+      tentativeSuggestions: record.structureNotes.tentativeSuggestions || [], openItems: record.structureNotes.unresolvedQuestions || [],
+      structureDesign: {
+        groupingRules: record.structureNotes.confirmedDecisions || [],
+        maxDepthBelowFixedRoot: record.structureNotes.maxDepthBelowFixedRoot,
+        otherConstraints: []
+      }
+    } : null)),
     targetTypes: Array.isArray(record.targetTypes)
       ? [...new Set(record.targetTypes.filter((item) => ['top', 'middle', 'class'].includes(item)))] : [],
     requestedOperations: Array.isArray(record.requestedOperations)

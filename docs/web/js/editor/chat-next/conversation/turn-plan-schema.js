@@ -55,6 +55,22 @@ export const TURN_PLAN_SCHEMA = Object.freeze({
       },
       required: ['objective', 'successCriteria', 'expectedResult']
     },
+    conversationMemo: { type: ['object', 'null'], additionalProperties: false,
+      properties: {
+        summary: { type: 'string', maxLength: 800 },
+        confirmedPoints: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 300 } },
+        preferences: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 240 } },
+        labelRules: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 240 } },
+        tentativeSuggestions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+        openItems: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 240 } },
+        structureDesign: { type: ['object', 'null'], additionalProperties: false, properties: {
+          groupingRules: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 300 } },
+          maxDepthBelowFixedRoot: { type: ['integer', 'null'], minimum: 1, maximum: 12 },
+          otherConstraints: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 240 } }
+        }, required: ['groupingRules', 'maxDepthBelowFixedRoot', 'otherConstraints'] }
+      },
+      required: ['summary', 'confirmedPoints', 'preferences', 'labelRules', 'tentativeSuggestions', 'openItems', 'structureDesign']
+    },
     steps: { type: 'array', items: { type: 'string' } },
     dataNeeds: {
       type: 'object', additionalProperties: false,
@@ -80,6 +96,6 @@ export const TURN_PLAN_SCHEMA = Object.freeze({
   },
   required: [
     'turnDisposition', 'status', 'taskType', 'structureMode', 'reorganizationStyle', 'targetTypes', 'summary', 'reply', 'progressComments',
-    'executionBrief', 'steps', 'dataNeeds', 'scopeNeeds', 'changeOperations', 'questions', 'unsupportedParts'
+    'executionBrief', 'conversationMemo', 'steps', 'dataNeeds', 'scopeNeeds', 'changeOperations', 'questions', 'unsupportedParts'
   ]
 });

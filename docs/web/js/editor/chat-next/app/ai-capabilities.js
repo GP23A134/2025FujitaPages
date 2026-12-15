@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261207-branch-evaluation-v1';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261215-conversation-memo-v2';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261208-reorg-missing-judgments-v2';
 import { clusterEquivalentMoveTargets, expandClusteredMoveResponse } from '../proposals/move-target-clustering.js?v=20261210-exact-move-clusters-v1';
@@ -11,9 +11,9 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-task-labeled-requests-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261214-middle-dot-label-rule-v1';
-import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261210-structure-context-choice-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261214-top-label-collision-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-conversation-memo-v2';
+import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-conversation-memo-v2';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -321,7 +321,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         client, apiKey: config.apiKey, model: config.model, signal, diagnosticTaskLabel: '相談への回答',
         input: [
           { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
-          { role: 'user', content: JSON.stringify({ message, taskType: plan.taskType, summary: conversationState.aiSummary || '', recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary }) }
+          { role: 'user', content: JSON.stringify({
+            message, taskType: plan.taskType, summary: conversationState.aiSummary || '',
+            conversationMemo: conversationState.conversationMemo || null,
+            recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary
+          }) }
         ],
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
@@ -377,6 +381,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const moveOperationTypes = ['move_target_class', 'move_middle_class', 'move_top_class'];
     const moveOnlyRequest = plan.effectiveOperations.length > 0
       && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
+    const conversationMemoForProposal = work.conversationMemo ? {
+      summary: String(work.conversationMemo.summary || '').slice(0, 240),
+      confirmedPoints: (work.conversationMemo.confirmedPoints || []).slice(0, 4).map((item) => String(item).slice(0, 120)),
+      preferences: (work.conversationMemo.preferences || []).slice(0, 2).map((item) => String(item).slice(0, 100)),
+      ...(plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation))
+        ? { labelRules: (work.conversationMemo.labelRules || []).slice(0, 4).map((item) => String(item).slice(0, 100)) } : {})
+    } : null;
     const moveTargetClusters = moveOnlyRequest
       ? clusterEquivalentMoveTargets(proposalScopeSummary(snapshot).editableClasses)
       : null;
@@ -401,8 +412,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const proposalInput = isFixedReorganizationPage
       ? [
         { role: 'system', content: REORGANIZATION_PAGE_SYSTEM_PROMPT },
+        { role: 'system', content: 'conversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の判断に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。' },
         { role: 'user', content: JSON.stringify({
           objective: work.objective,
+          ...(conversationMemoForProposal ? { conversationMemo: conversationMemoForProposal } : {}),
           reorganizationPlanStatus: 'ready',
           targets: proposalScopeSummary(snapshot).editableClasses.map(([id, label, type, parentId]) => {
             const parent = parentId
@@ -437,9 +450,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }) }
       ]
       : [
-      { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}\n\n${SCOPED_SEARCH_GUIDANCE}` },
+      { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}\n\n${SCOPED_SEARCH_GUIDANCE}\nconversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の提案に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。` },
       { role: 'user', content: JSON.stringify({
         objective: work.objective,
+        ...(conversationMemoForProposal ? { conversationMemo: conversationMemoForProposal } : {}),
         policy: work.policy,
         structureMode,
         reorganizationStyle,
@@ -940,6 +954,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         version: 'fixed-structure-paged-reorganization-v8', structureMode,
         structureContextMode: work.structureContextMode || 'selected_targets_only',
         sourceStateSignature: fullSnapshot?.scope?.stateSignature || '',
+        rootIds: [...(fullSnapshot?.scope?.rootIds || [])].sort(),
         targetIds: orderedTargetIds,
         referenceIds: references,
         referenceHierarchy: fullSnapshot?.context?.referenceHierarchy === true,
@@ -948,6 +963,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       });
       const legacyScopeSignature = JSON.stringify({
         version: 'fixed-structure-paged-reorganization-v8', structureMode,
+        rootIds: [...(fullSnapshot?.scope?.rootIds || [])].sort(),
         sourceFingerprint: fullSnapshot?.fingerprint || '',
         targetIds: orderedTargetIds,
         referenceIds: references,
@@ -990,6 +1006,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           currentClassIds.has(item.classId) && isAvailableStructureId(item.destinationId));
       const approvedStructureContinuation = (approvesStructure || directLabelApproval)
         && sameIdSets(savedStructure?.targetIds, orderedTargetIds)
+        && sameIdSets(savedStructure?.rootIds, fullSnapshot?.scope?.rootIds || [])
         && sameIdSets(work.scope?.editableIds, orderedTargetIds)
         && approvedStructureReferencesExist
         && (!work.scope?.dataVersion || work.scope.dataVersion === fullSnapshot?.scope?.dataVersion);
@@ -1010,6 +1027,34 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           currentId = parentByChild.get(currentId);
         }
       }
+      const selectedRootIds = [...new Set((fullSnapshot.scope?.rootIds || [])
+        .filter((id) => ['top', 'middle'].includes(classById.get(id)?.type)))];
+      const structureRootIds = selectedRootIds.length ? selectedRootIds : [...sourceTopIds];
+      const fixedRootIds = new Set(structureRootIds);
+      const childrenByParent = new Map();
+      (editorContext.editor.getState().relations || []).forEach(({ child, parent }) => {
+        if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+        childrenByParent.get(parent).push(child);
+      });
+      const structureScopeIds = new Set();
+      const pendingStructureIds = [...structureRootIds];
+      while (pendingStructureIds.length) {
+        const id = pendingStructureIds.pop();
+        if (structureScopeIds.has(id)) continue;
+        structureScopeIds.add(id);
+        pendingStructureIds.push(...(childrenByParent.get(id) || []));
+      }
+      const fixedRootForId = (id) => {
+        const visited = new Set();
+        let currentId = id;
+        while (currentId && !visited.has(currentId)) {
+          if (fixedRootIds.has(currentId)) return currentId;
+          visited.add(currentId);
+          currentId = parentByChild.get(currentId);
+        }
+        return null;
+      };
+      const isWithinFixedRoot = (id) => Boolean(fixedRootForId(id));
       const externalReferenceIds = new Set((fullSnapshot.context?.classes || [])
         .filter((item) => item.access === 'reference_only')
         .map((item) => fullSnapshot.localIdByOpaqueId.get(item.id))
@@ -1017,16 +1062,19 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const referenceDestinationTypes = new Set();
       if ((fullSnapshot.targetTypes || []).includes('class')) referenceDestinationTypes.add('middle');
       if ((fullSnapshot.targetTypes || []).includes('middle')) referenceDestinationTypes.add('top');
-      const reorganizationMoveDestinations = fullSnapshot.context?.referenceHierarchy === true
-        ? (fullSnapshot.context?.classes || []).filter((item) => item.access === 'reference_only'
-          && referenceDestinationTypes.has(item.type)
-          && !sourceHierarchyIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
-          .map((item) => ({
+      const referenceDestinationClasses = (fullSnapshot.context?.classes || []).filter((item) => {
+        if (item.access !== 'reference_only' || !referenceDestinationTypes.has(item.type)) return false;
+        const localId = fullSnapshot.localIdByOpaqueId.get(item.id);
+        return fixedRootIds.has(localId)
+          || (fullSnapshot.context?.referenceHierarchy === true
+            && !sourceHierarchyIds.has(localId) && isWithinFixedRoot(localId));
+      });
+      const reorganizationMoveDestinations = referenceDestinationClasses
+        .map((item) => ({
             classId: fullSnapshot.localIdByOpaqueId.get(item.id), label: String(item.label || '').slice(0, 160),
             type: item.type,
             parentId: item.parentId ? fullSnapshot.localIdByOpaqueId.get(item.parentId) || null : null
-          })).filter((item) => item.classId)
-        : [];
+          })).filter((item) => item.classId);
       const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v8'
         && (savedStructure.structureContextMode || 'selected_targets_only') === (work.structureContextMode || 'selected_targets_only')
         && (savedStructureIdentityMatches || approvedStructureContinuation)
@@ -1034,6 +1082,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           || savedStructure?.structureSignature === legacyStructureSignature || savedScopeIdentityMatches
           || approvedStructureContinuation)
         && sameIdSets(savedStructure?.targetIds, orderedTargetIds)
+        && sameIdSets(savedStructure?.rootIds, fullSnapshot?.scope?.rootIds || [])
         && sameIdSets(savedStructure?.targetTypes?.length ? savedStructure.targetTypes : work.targetTypes, fullSnapshot?.targetTypes || [])
         && Array.isArray(savedStructure.categories)
         && (savedStructure.categories.length > 0 || reorganizationMoveDestinations.length > 0)
@@ -1103,15 +1152,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const scopeClasses = fullSnapshot.context?.classes || [];
         const structureClasses = scopeClasses.filter((item) => {
           const localId = fullSnapshot.localIdByOpaqueId.get(item.id);
-          return localId && sourceHierarchyIds.has(localId);
+          return localId && structureScopeIds.has(localId);
         });
         const eligibleDestinations = structureClasses.filter((item) => {
           if (item.type !== 'middle' || !item.parentId) return false;
+          if (fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(item.id))) return false;
           return true;
         }).map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, parentId: item.parentId }));
         const eligibleParents = [
           ...structureClasses.filter((item) => item.type === 'top'),
-          ...eligibleDestinations
+          ...eligibleDestinations,
+          ...structureClasses.filter((item) => item.type === 'middle'
+            && fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
         ].map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160), type: item.type, access: item.access }));
         const useExistingStructure = work.structureContextMode === 'use_existing_structure';
         const classByOpaqueId = new Map((fullSnapshot.context?.classes || []).map((item) => [item.id, item]));
@@ -1125,6 +1177,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               current = current.parentId ? classByOpaqueId.get(current.parentId) : null;
             }
             if (current?.type !== 'middle') continue;
+            if (fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(current.id))) continue;
             if (!oldMiddleGroups.has(current.id)) oldMiddleGroups.set(current.id, {
               id: current.id, label: String(current.label || '').slice(0, 160), parentId: current.parentId || null,
               targetCount: 0, examples: []
@@ -1135,19 +1188,19 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }
         }
         const existingStructureContext = useExistingStructure ? {
-          sourceTopClasses: structureClasses.filter((item) => item.type === 'top')
-            .map((item) => ({ id: item.id, label: String(item.label || '').slice(0, 160) })),
+          fixedRoots: structureClasses.filter((item) => fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
+            .map((item) => ({ id: item.id, type: item.type, label: String(item.label || '').slice(0, 160) })),
           oldMiddleClasses: [...oldMiddleGroups.values()],
           eligibleParents,
           eligibleDestinations
         } : null;
         const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
-        const rootParentLocalIdByGroupKey = new Map([...sourceTopIds].sort((left, right) => String(left).localeCompare(String(right)))
+        const rootParentLocalIdByGroupKey = new Map([...fixedRootIds].sort((left, right) => String(left).localeCompare(String(right)))
           .map((id, index) => [`R${index + 1}`, id]));
         const rootParentOpaqueIdByGroupKey = new Map([...rootParentLocalIdByGroupKey]
           .map(([key, id]) => [key, fullSnapshot.opaqueIdByLocalId.get(id)]).filter(([, id]) => id));
-        const rootGroupKeyByTopOpaqueId = new Map([...rootParentOpaqueIdByGroupKey].map(([key, id]) => [id, key]));
-        const rootGroupKeyByTopLocalId = new Map([...rootParentLocalIdByGroupKey].map(([key, id]) => [id, key]));
+        const rootGroupKeyByRootOpaqueId = new Map([...rootParentOpaqueIdByGroupKey].map(([key, id]) => [id, key]));
+        const rootGroupKeyByRootLocalId = new Map([...rootParentLocalIdByGroupKey].map(([key, id]) => [id, key]));
         const savedTemporaryKeysById = new Map((savedStructure?.categories || [])
           .filter((item) => item.kind === 'new_middle' && item.tempId)
           .map((item) => [item.tempId, item.key
@@ -1163,7 +1216,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             label: item.label,
             parentId: item.parentKey ? null
               : item.parentId && !savedTemporaryKeysById.has(item.parentId)
-                ? rootGroupKeyByTopLocalId.get(item.parentId)
+                ? rootGroupKeyByRootLocalId.get(item.parentId)
                   || fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
             parentKey: item.parentKey || savedTemporaryKeysById.get(item.parentId) || null,
             criteria: item.criteria
@@ -1177,9 +1230,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           : 'initial';
         const candidates = createReorganizationStructureInputCandidates({
           objective: work.objective, latestInstruction: reviseStructure ? message : work.objective, targetTypes: fullSnapshot.targetTypes,
+          conversationMemo: work.conversationMemo || null,
           summarizeTargets: (limits) => reorganizationStructureSummary(fullSnapshot, {
-            ...limits, rootGroupKeyByTopId: rootGroupKeyByTopOpaqueId
+            ...limits, rootGroupKeyByRootId: rootGroupKeyByRootOpaqueId
           }),
+          fixedRoots: [...rootParentLocalIdByGroupKey].map(([key, id]) => ({
+            key, id: fullSnapshot.opaqueIdByLocalId.get(id), type: classById.get(id)?.type,
+            label: String(classById.get(id)?.label || '').slice(0, 160)
+          })),
           existingStructureContext,
           previousStructure,
           revisionScope, selectedStructureNodes
@@ -1191,10 +1249,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         findInvalidDestinations: (parsedPlan) => {
           const rawCategories = Array.isArray(parsedPlan?.categories) ? parsedPlan.categories : [];
           const newParentByKey = new Map();
+          const rootByNewKey = new Map();
           for (const item of rawCategories) {
             if (item?.k !== 'new_middle' || !item.i) continue;
             const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
-            if (parentId) newParentByKey.set(item.i, parentId);
+            if (parentId) {
+              newParentByKey.set(item.i, parentId);
+              rootByNewKey.set(item.i, item.q ? rootByNewKey.get(item.q) : fixedRootForId(parentId));
+            }
           }
           return rawCategories.filter((item) => {
             if (!item || !['new_middle', 'existing_middle'].includes(item.k)
@@ -1232,10 +1294,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const localId = fullSnapshot.localIdByOpaqueId.get(item.c);
             const parentLocalId = candidate?.parentId
               ? fullSnapshot.localIdByOpaqueId.get(candidate.parentId) : null;
+            const proposedParentId = item.q ? newParentByKey.get(item.q)
+              : item.p ? fullSnapshot.localIdByOpaqueId.get(item.p) : parentLocalId;
+            const existingRootId = fixedRootForId(localId);
+            const proposedRootId = item.q ? rootByNewKey.get(item.q) : fixedRootForId(proposedParentId);
             return !candidate || candidate.type !== 'middle' || !localId || !parentLocalId
               || item.i !== null || (item.p !== null && item.q !== null)
               || (item.p !== null && !eligibleParentIds.has(item.p))
-              || (item.q !== null && !rawCategories.some((category) => category?.k === 'new_middle' && category.i === item.q));
+              || (item.q !== null && !rawCategories.some((category) => category?.k === 'new_middle' && category.i === item.q))
+              || !existingRootId || proposedRootId !== existingRootId;
           });
         }
         });
@@ -1388,6 +1455,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           version: 'fixed-reorganization-structure-v8', structureSignature,
           structureContextMode: work.structureContextMode || 'selected_targets_only',
           sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '',
+          rootIds: [...(fullSnapshot.scope?.rootIds || [])],
           targetIds: orderedTargetIds,
           targetTypes: [...(fullSnapshot.targetTypes || [])].sort(),
           excludedOldMiddleIds: [...excludedOldMiddleIds].sort(),
@@ -1413,7 +1481,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       }
       fixedStructurePlan.preservedOldMiddleIds = [...new Set([
         ...(fixedStructurePlan.preservedOldMiddleIds || []),
-        ...classes.filter((item) => item.type === 'middle' && sourceHierarchyIds.has(item.id)).map((item) => item.id)
+        ...classes.filter((item) => item.type === 'middle' && structureScopeIds.has(item.id)
+          && !fixedRootIds.has(item.id)).map((item) => item.id)
       ])].filter((id) => classes.some((item) => item.id === id && item.type === 'middle')).sort();
       const reusedOldMiddleIds = new Set((fixedStructurePlan.categories || [])
         .filter((item) => item.kind === 'existing_middle')

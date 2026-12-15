@@ -19,8 +19,8 @@ function renameClass(item) {
   render();
 }
 function deleteClass(item) {
-  if (item.label === '未分類') return;
-  if (!window.confirm(`「${item.label}」を削除しますか？所属するクラスは未分類へ移動します。`)) return;
+  if (item.label === '未分類') return false;
+  if (!window.confirm(`「${item.label}」を削除しますか？所属するクラスは未分類へ移動します。`)) return false;
   const undoBefore = snapshotEditState();
   const directChildren = data.classData.relations
     .filter((relation) => relation.parent === item.id)
@@ -57,6 +57,7 @@ function deleteClass(item) {
     : '';
   logEditAction(`${item.label}を削除しました。${promotionMessage}${moved}件を未分類へ移動しました。`);
   render();
+  return true;
 }
 function render() {
   renderTree();

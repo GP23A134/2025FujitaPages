@@ -25,7 +25,7 @@ function tokenSimilarity(left, right) {
   return (2 * shared) / (left.size + right.size);
 }
 
-function clusterLabels(targets, groupKey) {
+function clusterLabels(targets, groupKey, maxLabelLength = Infinity) {
   const clusters = [];
   const clustersByToken = new Map();
   for (const target of targets) {
@@ -54,12 +54,15 @@ function clusterLabels(targets, groupKey) {
   return clusters.map((cluster, index) => ({
     key: `${groupKey}-C${index + 1}`,
     targetCount: cluster.members.length,
-    members: cluster.members
+    members: cluster.members.map((member) => ({
+      ...member,
+      label: String(member.label || '').slice(0, maxLabelLength)
+    }))
   }));
 }
 
 export function reorganizationStructureSummary(snapshot, {
-  rootGroupKeyByTopId = new Map()
+  rootGroupKeyByTopId = new Map(), rootGroupKeyByRootId = new Map(), maxLabelLength = Infinity
 } = {}) {
   const classes = snapshot?.context?.classes || [];
   const byId = new Map(classes.map((item) => [item.id, item]));
@@ -70,13 +73,18 @@ export function reorganizationStructureSummary(snapshot, {
   for (const target of targets) {
     let current = target;
     let topId = null;
+    let rootGroupKey = null;
     const visited = new Set();
     while (current && !visited.has(current.id)) {
       visited.add(current.id);
+      if (rootGroupKeyByRootId.has(current.id)) {
+        rootGroupKey = rootGroupKeyByRootId.get(current.id);
+        break;
+      }
       if (current.type === 'top') { topId = current.id; break; }
       current = current.parentId ? byId.get(current.parentId) : null;
     }
-    const key = rootGroupKeyByTopId.get(topId) || 'R1';
+    const key = rootGroupKey || rootGroupKeyByTopId.get(topId) || 'R1';
     if (!groups.has(key)) groups.set(key, { key, targetCount: 0, members: [] });
     const group = groups.get(key);
     group.targetCount += 1;
@@ -85,7 +93,7 @@ export function reorganizationStructureSummary(snapshot, {
   const targetGroups = [...groups.values()].map((group) => ({
     key: group.key,
     targetCount: group.targetCount,
-    clusters: clusterLabels(group.members, group.key)
+    clusters: clusterLabels(group.members, group.key, maxLabelLength)
   }));
   return {
     editableCount: targets.length,

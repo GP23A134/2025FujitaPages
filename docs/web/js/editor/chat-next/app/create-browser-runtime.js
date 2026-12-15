@@ -2,13 +2,13 @@ import { createOpenAIClient } from '../adapters/ai/openai-client.js?v=20261210-f
 import { createInstrumentedAiClient } from '../diagnostics/ai-request-instrumentation.js?v=20261211-task-labeled-requests-v1';
 import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore, createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from '../adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
-import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261203-session-persistence-v1';
-import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261215-reorg-cleanup-v1';
+import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261215-conversation-memo-v2';
+import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261215-conversation-memo-v2';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
-import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261208-reorg-target-resume-v1';
-import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261214-reorganization-paired-card-v1';
+import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261215-conversation-memo-v2';
+import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261215-conversation-memo-v2';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
-import { createChatApplication } from './bootstrap.js?v=20261214-reorg-request-mode-v1';
+import { createChatApplication } from './bootstrap.js?v=20261215-conversation-memo-v2';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
@@ -40,7 +40,7 @@ export function createBrowserChatRuntime({
   const client = createInstrumentedAiClient(createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage }));
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261211-task-labeled-requests-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261215-conversation-memo-v2').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;
@@ -85,6 +85,8 @@ export function createBrowserChatRuntime({
     client,
     getApiRequestConfig,
     getConversationState,
+    updateConversationMemo: ({ conversationId, memo }) =>
+      conversationRepository.updateConversationMemo({ conversationId, memo }),
     discussionResponder,
     pendingAnswerHandler,
     workCoordinator,

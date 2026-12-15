@@ -33,6 +33,22 @@ export function validateTurnPlan(plan, conversationState) {
     || new Set(plan.targetTypes).size !== plan.targetTypes.length) errors.push('targetTypesが不正です。');
   if (!isText(plan.summary)) errors.push('summaryが必要です。');
   if (typeof plan.reply !== 'string') errors.push('replyは文字列が必要です。');
+  if (plan.reorganizationStyle === 'rebuild_subclasses') {
+    const notes = plan.conversationMemo;
+    if (!isRecord(notes)
+      || typeof notes.summary !== 'string'
+      || !['confirmedPoints', 'preferences', 'labelRules', 'tentativeSuggestions', 'openItems']
+        .every((key) => Array.isArray(notes[key]) && notes[key].every((item) => typeof item === 'string'))
+      || !isRecord(notes.structureDesign)
+      || !['groupingRules', 'otherConstraints']
+        .every((key) => Array.isArray(notes.structureDesign[key])
+          && notes.structureDesign[key].every((item) => typeof item === 'string'))
+      || !(notes.structureDesign.maxDepthBelowFixedRoot === null
+        || (Number.isSafeInteger(notes.structureDesign.maxDepthBelowFixedRoot)
+          && notes.structureDesign.maxDepthBelowFixedRoot >= 1 && notes.structureDesign.maxDepthBelowFixedRoot <= 12))) {
+      errors.push('再編計画の会話メモが不正です。');
+    }
+  }
   if (plan.progressComments !== undefined && (!isRecord(plan.progressComments)
     || ['scope', 'hierarchy', 'organization', 'answer', 'proposal', 'research', 'validation', 'repair']
       .some((key) => typeof plan.progressComments[key] !== 'string'))) {

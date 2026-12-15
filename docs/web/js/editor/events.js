@@ -365,6 +365,47 @@ treeFilter?.addEventListener('toggle', () => {
 });
 document.getElementById('undo-edit').addEventListener('click', undoLastEdit);
 document.getElementById('redo-edit').addEventListener('click', redoLastEdit);
+const getSelectedHierarchyRoots = () => {
+  const selectedTopIds = [...heldTopClasses.keys()].filter((id) => {
+    const item = classById.get(id);
+    return item && classKind(item) === 'top' && !isUnclassified(item);
+  });
+  const belowSelectedTop = new Set(selectedTopIds.flatMap((id) => [...descendantIds(id)]));
+  const selectedMiddleCandidates = [...heldMiddleClasses.keys()].filter((id) => {
+    const item = classById.get(id);
+    return item && classKind(item) === 'middle' && !belowSelectedTop.has(id);
+  });
+  const belowSelectedMiddle = new Set(selectedMiddleCandidates.flatMap((id) => [...descendantIds(id)]));
+  const selectedMiddleRoots = selectedMiddleCandidates.filter((id) => !belowSelectedMiddle.has(id));
+  return [...selectedTopIds, ...selectedMiddleRoots];
+};
+document.addEventListener('keydown', (event) => {
+  if (aiRequestRunning || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+    || document.body.classList.contains('is-ai-chat-open')) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('input:not(.tree-level-selection-checkbox), textarea, select, [contenteditable="true"]')) return;
+  const key = event.key === 'Del' ? 'Delete' : event.key;
+  if (key !== 'Delete' && key !== 'F2') return;
+  const selectedRoots = getSelectedHierarchyRoots();
+  if (!selectedRoots.length) return;
+  event.preventDefault();
+  if (selectedRoots.length > 1) {
+    logEditAction('ショートカットで操作できるのは選択した最上位クラス1件です。', 'warn');
+    return;
+  }
+  const item = classById.get(selectedRoots[0]);
+  if (!item) return;
+  if (key === 'Delete') {
+    if (!deleteClass(item)) return;
+    heldInstances.clear();
+    heldMiddleClasses.clear();
+    heldTopClasses.clear();
+    syncTreeSelectionAppearance();
+    renderInstances();
+    return;
+  }
+  renameClass(item);
+});
 document.addEventListener('keydown', (event) => {
   if (aiRequestRunning) return;
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;

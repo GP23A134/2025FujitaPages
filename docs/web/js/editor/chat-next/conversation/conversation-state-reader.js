@@ -18,6 +18,7 @@ export function createConversationStateReader({ conversationRepository, workRepo
     return Object.freeze({
       id: conversation.id,
       aiSummary: activeWork ? [activeWork.objective, activeWork.policy].filter(Boolean).join('\n') : '',
+      conversationMemo: conversation.conversationMemo || null,
       relevantMessages: linkedMessages.map(({ role, text }) => ({ role, text })),
       activeWorkId: activeWork?.id || null,
       activeWork: activeWork ? {

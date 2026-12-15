@@ -519,7 +519,9 @@ public final class ClassDataUpdate {
                 int number = next.compute(prefix, (key, value) -> value + 1) - 1;
                 id = URI_PREFIX + prefix + number;
                 if (!requestedTemporaryId.isEmpty()) temporaryIds.put(requestedTemporaryId, id);
-                temporaryIds.put("new-" + prefix + number, id);
+                // 自動採番IDの別名が、入力で明示された一時IDを上書きしないようにする。
+                // 既存の明示IDが後から読み込まれる場合は上のputで正式な対応先へ更新される。
+                temporaryIds.putIfAbsent("new-" + prefix + number, id);
             } else {
                 id = normalizeId(id);
             }

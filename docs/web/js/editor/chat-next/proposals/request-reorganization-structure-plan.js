@@ -65,7 +65,11 @@ export async function requestReorganizationStructurePlan({
         textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
         maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
       });
-      const parsedPlan = JSON.parse(requireText(response));
+      const responsePlan = JSON.parse(requireText(response));
+      const parsedPlan = Array.isArray(responsePlan?.categories) ? {
+        ...responsePlan,
+        categories: responsePlan.categories.map((item) => item?.k === 'existing_middle' ? { ...item, i: null } : item)
+      } : responsePlan;
       if ((!Array.isArray(parsedPlan?.categories) || parsedPlan.categories.length === 0)
         && emptyStructureRetries < 1) {
         emptyStructureRetries += 1;
@@ -93,7 +97,7 @@ export async function requestReorganizationStructurePlan({
           });
           const repairInstruction = conflicts.length
             ? `新設中間クラスのラベルが、今回再利用できない既存上位クラスまたは中間クラスと衝突しています。衝突内容: ${conflictDetails.join('。')}。既存クラスは再利用・移動・改名せず、そのまま維持してください。分類基準と親子関係を保ち、衝突している新設案側のラベルだけを既存ラベルと区別できる名称に変更してください。衝突していない分類先は変更せず、categories全体を返してください。`
-            : `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使ってください。選択対象と同じ上位クラス配下の既存中間クラスも候補として利用できます。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。`;
+            : `既存中間クラスの候補が許可範囲に合わない分類先があります（${invalidLabels.join('、')}）。eligibleDestinationsにあるIDだけをexisting_middleとして使ってください。existing_middleはiをnull、cを既存IDにし、親を変えない場合はpとqを両方null、既存親へ変える場合はpだけ、新設親へ変える場合はqだけ指定してください。pとqを同時に指定してはいけません。新設親はnew_middleのiをqで参照します。選択対象と同じ上位クラス配下の既存中間クラスも候補として利用できます。該当する既存候補がなければeligibleParents配下のnew_middleに置き換えてください。有効な分類先は維持し、categories全体を返してください。`;
           const repairInput = [
             ...selectedInput.input,
             { role: 'assistant', content: JSON.stringify(repairPlan) },
@@ -105,7 +109,11 @@ export async function requestReorganizationStructurePlan({
             textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
             maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
           });
-          repairPlan = JSON.parse(requireText(repairResponse));
+          const repairedPlan = JSON.parse(requireText(repairResponse));
+          repairPlan = Array.isArray(repairedPlan?.categories) ? {
+            ...repairedPlan,
+            categories: repairedPlan.categories.map((item) => item?.k === 'existing_middle' ? { ...item, i: null } : item)
+          } : repairedPlan;
           const repairedInvalidDestinations = findInvalidDestinations(repairPlan);
           remainingInvalidDestinations = !Array.isArray(repairPlan?.categories) || repairPlan.categories.length === 0
             ? remainingInvalidDestinations : repairedInvalidDestinations;
