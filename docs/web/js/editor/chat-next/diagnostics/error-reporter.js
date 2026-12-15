@@ -1,4 +1,4 @@
-import { CHAT_RELEASE_KEY } from './build-info.js?v=20261215-kge-version-v5';
+import { CHAT_RELEASE_KEY } from './build-info.js?v=20261215-kge-version-v8';
 
 const SAFE_ROUTES = Object.freeze({
   'AIチャット 送信': 'send',

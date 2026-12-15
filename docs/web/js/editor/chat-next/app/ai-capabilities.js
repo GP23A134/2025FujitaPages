@@ -11,15 +11,15 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-task-labeled-requests-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-flow-v14';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-structure-comment-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-auto-partition-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-structure-comment-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSelectedStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reorg-flow-v12';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-cleanup-v2';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
-import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261215-reference-destinations-both-passes-v1';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261215-response-json-diagnostics-v2';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261209-parent-grouped-reasons-v1';
 
@@ -32,6 +32,7 @@ const SCOPED_SEARCH_GUIDANCE = [
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
+    comment: { type: 'string', maxLength: 240 },
     categories: { type: 'array', maxItems: 100, items: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -43,7 +44,7 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
       required: ['k', 'c', 'i', 'n', 'p', 'q', 'r']
     } }
   },
-  required: ['categories']
+  required: ['comment', 'categories']
 });
 const REORGANIZATION_HOLD_REASONS = Object.freeze({
   no_matching_category: '確定済みの分類先に該当するものがありません。',
@@ -521,7 +522,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (previousResponse) await onProgress?.({ type: 'proposal_repair', plan });
       let repairInput = proposalInput;
       if (previousResponse && isFixedReorganizationPage && Array.isArray(retryTargetIds)) {
-        const basePayload = JSON.parse(proposalInput[1].content);
+        const baseUserMessage = [...proposalInput].reverse().find((item) => item.role === 'user');
+        const basePayload = JSON.parse(baseUserMessage?.content || '{}');
         const retryOpaqueIds = new Set(retryTargetIds.map((id) => snapshot.opaqueIdByLocalId.get(id)).filter(Boolean));
         repairInput = [proposalInput[0], {
           role: 'user',
@@ -1707,8 +1709,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const scopeNotice = work.checkpoint?.scopeRestorationNotice
             ? `対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案を作り直しました。\n\n`
             : '';
+          const structureComment = typeof rawPlan?.comment === 'string' ? rawPlan.comment.trim().slice(0, 600) : '';
+          const commentNotice = structureComment ? `${structureComment}\n\n` : '';
           const question = fixedStructurePlan.categories.length
-            ? `${scopeNotice}再編後の構造案を確認してください。修正内容はチャットで依頼できます。${rejectedNote}`
+            ? `${commentNotice}${scopeNotice}再編後の構造案を確認してください。修正内容はチャットで依頼できます。${rejectedNote}`
             : `構造案では追加・変更なしです。${reorganizationMoveDestinations.length
               ? '参照先候補から対象クラスの移動先を判定します。修正したい場合は内容を入力してください。'
               : '移動先候補がないため、再編案を作成できません。修正内容を入力してください。'}${rejectedNote}`;
@@ -1773,6 +1777,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const failed = outcome.page || page;
             failed.status = 'failed';
             failed.error = String(outcome.error?.message || 'ページ評価に失敗しました。').slice(0, 1000);
+            failed.details = outcome.details || outcome.error?.diagnosticDetails || null;
             failedPage ||= failed;
           } else if (outcome.result) {
             page.status = 'completed';
@@ -1794,6 +1799,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           });
           return {
             status: 'failed', message: `再編ページ${failedPage.id}の評価に失敗したため、全体案を作成できません。${failedPage.error}`,
+            errorCode: typeof failedPage.details?.kind === 'string' ? failedPage.details.kind.toUpperCase() : 'REORGANIZATION_PAGE_FAILED',
+            ...(failedPage.details ? { details: failedPage.details } : {}),
             targetReviews: partialReviews,
             checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v8', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, pages } },
             metrics: totalMetrics

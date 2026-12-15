@@ -158,7 +158,15 @@ export function createReorganizationPageRunner({
         }
         return { split: true };
       }
-      return { failed: true, page, error };
+      return {
+        failed: true, page, error,
+        details: error?.diagnosticDetails || {
+          kind: 'page_evaluation_exception',
+          pageNumber,
+          errorName: typeof error?.name === 'string' ? error.name : 'Error',
+          errorCode: typeof error?.code === 'string' ? error.code : null
+        }
+      };
     }
   };
   return runPage;
