@@ -468,7 +468,10 @@ function moveHeldClassesToTop(topId) {
   // 選択範囲の最上位だけを付け替え、子孫の親子関係を維持する。
   const belowSelectedTop = new Set();
   selectedTopIds.forEach((id) => descendantIds(id).forEach((descendantId) => belowSelectedTop.add(descendantId)));
-  const movingMiddleIds = new Set([...selectedMiddleIds].filter((id) => !belowSelectedTop.has(id)));
+  const selectedMiddleCandidates = [...selectedMiddleIds].filter((id) => !belowSelectedTop.has(id));
+  const belowSelectedMiddle = new Set();
+  selectedMiddleCandidates.forEach((id) => descendantIds(id).forEach((descendantId) => belowSelectedMiddle.add(descendantId)));
+  const movingMiddleIds = new Set(selectedMiddleCandidates.filter((id) => !belowSelectedMiddle.has(id)));
   const belowMovingMiddle = new Set();
   movingMiddleIds.forEach((id) => descendantIds(id).forEach((descendantId) => belowMovingMiddle.add(descendantId)));
   const movingTargetIds = new Set([...selectedTargetIds].filter((id) =>
