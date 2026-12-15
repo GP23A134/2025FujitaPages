@@ -16,7 +16,7 @@ export function stageReorganizationProposals(proposals, alternativeGroups, edito
 export function attachStructureProposalDependencies(staged) {
   const containsAddition = (item) => (item.operations || item.proposal?.operations || [])
     .some((operation) => operation.type === 'addClass');
-  const structureItems = staged.proposals.filter((item) => item.stage === 'structure' || containsAddition(item));
+  const structureItems = staged.proposals.filter((item) => ['structure', 'combined'].includes(item.stage) || containsAddition(item));
   const structureIds = structureItems.map((item) => item.proposal.id);
   const structureProposalByTemporaryId = new Map();
   const proposalRootById = new Map(staged.proposals.map((item) => [item.proposal.id,
@@ -34,18 +34,26 @@ export function attachStructureProposalDependencies(staged) {
     for (const id of group.proposalIds || []) alternativeGroupByProposalId.set(id, group.proposalIds);
   }
   structureItems.forEach((item) => {
+    const localTemporaryIds = new Set((item.operations || item.proposal?.operations || [])
+      .filter((operation) => operation.type === 'addClass' && operation.temporaryId)
+      .map((operation) => operation.temporaryId));
     const parentProposalIds = [...new Set((item.operations || item.proposal?.operations || [])
       .flatMap((operation) => operation.type === 'addClass' ? [operation.parentId]
-        : item.stage === 'structure' && operation.type === 'moveClass' ? [operation.destinationId] : [])
-      .map((id) => structureProposalByTemporaryId.get(id))
+        : ['structure', 'combined'].includes(item.stage) && operation.type === 'moveClass' ? [operation.destinationId] : [])
+      .map((id) => localTemporaryIds.has(id) ? item.proposal.id : structureProposalByTemporaryId.get(id))
       .filter((id) => id && id !== item.proposal.id))];
     if (!parentProposalIds.length) return;
+    // A reference to a temporary class ID requires the proposal that creates
+    // that exact class. It cannot be satisfied by another choice in an
+    // alternative group.
+    const exactTemporaryClassDependencies = new Set(parentProposalIds);
     const requiredIds = new Set([
       ...(item.structureDependencyId ? [item.structureDependencyId] : []),
       ...(item.structureGateIds || []), ...parentProposalIds
     ].filter((id) => id && id !== item.proposal.id));
     const requiredGroups = [...(item.structureGateGroups || [])].map((ids) => [...ids]);
     for (const id of [...requiredIds]) {
+      if (exactTemporaryClassDependencies.has(id)) continue;
       const alternativeIds = alternativeGroupByProposalId.get(id);
       if (!alternativeIds) continue;
       alternativeIds.forEach((alternativeId) => requiredIds.delete(alternativeId));

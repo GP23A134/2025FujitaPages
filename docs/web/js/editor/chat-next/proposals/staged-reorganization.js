@@ -1,7 +1,7 @@
 const STRUCTURE_TYPES = new Set(['addClass', 'renameClass', 'deleteClass']);
 const MOVEMENT_TYPES = new Set(['moveClass', 'promoteClass']);
 
-export function stageDesignProposals(proposals, alternativeGroups, editor, structurePlanId, plannedStructureMoves = []) {
+export function stageDesignProposals(proposals, alternativeGroups, editor, structurePlanId, plannedStructureMoves = [], combineStructureAndMovement = false) {
   const plannedStructureMoveIds = new Set((plannedStructureMoves || []).map((operation) => operation.classId).filter(Boolean));
   const isStructureMove = (operation) => operation.type === 'moveClass'
     && plannedStructureMoveIds.has(operation.classId);
@@ -51,8 +51,8 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       additionsByTemporaryId.set(operation.temporaryId, { operation, item, items: [item], plannedId });
       plannedTemporaryIds.set(localKey, plannedId);
       plannedTemporaryIds.set(operation.temporaryId, plannedId);
-      const structureProposalId = sourceOperations.some(isMovementOperation)
-        ? `${item.proposal.id}__structure` : item.proposal.id;
+      const structureProposalId = combineStructureAndMovement ? item.proposal.id
+        : sourceOperations.some(isMovementOperation) ? `${item.proposal.id}__structure` : item.proposal.id;
       structureProposalByTemporaryId.set(plannedId, structureProposalId);
       structureProposalByTemporaryId.set(operation.temporaryId, structureProposalId);
     }
@@ -122,6 +122,23 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     const structureOperations = operations.filter(isStructureOperation);
     const movementOperations = operations.filter(isMovementOperation);
     const ids = { structure: null, movement: null };
+
+    if (combineStructureAndMovement) {
+      const proposalId = uniqueId(baseId);
+      const proposal = { ...item.proposal, id: proposalId, operations };
+      staged.push({
+        ...proposalItem,
+        structurePlanId,
+        reorganizationPairId: null,
+        proposal,
+        operations,
+        stage: 'combined',
+        status: item.status || 'pending'
+      });
+      ids.combined = proposalId;
+      idsByOriginal.set(baseId, ids);
+      continue;
+    }
 
     if (structureOperations.length) {
       const addOperation = structureOperations.find((operation) => operation.type === 'addClass');
@@ -221,7 +238,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
 
   const stagedAlternatives = [];
   for (const group of alternativeGroups || []) {
-    for (const stage of ['structure', 'movement']) {
+    for (const stage of combineStructureAndMovement ? ['combined'] : ['structure', 'movement']) {
       const proposalIds = group.proposalIds
         .map((id) => idsByOriginal.get(id)?.[stage])
         .filter(Boolean);

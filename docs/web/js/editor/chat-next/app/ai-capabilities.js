@@ -5,7 +5,7 @@ import { clusterEquivalentMoveTargets, expandClusteredMoveResponse } from '../pr
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
 import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
-import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261215-dedupe-reorg-temp-ids-v1';
+import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261215-reorg-single-preview-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-alternative-choice-bundles-v1';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
@@ -17,7 +17,7 @@ import { requestReorganizationStructurePlan } from '../proposals/request-reorgan
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261214-structure-move-bundle-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-single-preview-v1';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261210-page-runner-terminal-status-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -1881,7 +1881,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         );
         return stageDesignProposals(
           grouped.proposals, grouped.alternativeGroups, editorContext.editor, work.id,
-          fixedStructurePlan.moves || []
+          fixedStructurePlan.moves || [], true
         );
       };
       let staged;
@@ -2108,7 +2108,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (fixedStructurePlan.structureApplied) {
         planNotices.push('承認された構造案を先に適用し、適用後の階層を使って移動先ごとの変更案を作成しました。');
       } else if ((fixedStructurePlan.additions || []).length || (fixedStructurePlan.moves || []).length) {
-        planNotices.push('構造案と対応する移動案を同じ一覧に表示します。構造案を適用すると、依存する移動案が確認・適用可能になります。');
+        planNotices.push('構造案と対応する移動を一つの変更案にまとめ、同じプレビューで確認・適用できます。');
       }
       if (fixedStructurePlan.preservedOldMiddleIds?.length) {
         const retainedLabels = fixedStructurePlan.preservedOldMiddleIds
