@@ -13,7 +13,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-tas
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-conversation-memo-v2';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-conversation-memo-v2';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-structure-repair-reasons-v2';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -1264,7 +1264,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             if (item.k === 'existing_middle' && !useExistingStructure) return true;
             if (item?.k === 'new_middle') {
               const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
-              if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) return true;
+              if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) {
+                return { ...item, invalidReasons: ['新設分類先の親が固定ルートのgroup.keyまたは先行する新設分類先のiに一致しません'] };
+              }
               const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLowerCase();
               const eligibleDestinationIds = new Set(eligibleDestinations
                 .map((destination) => fullSnapshot.localIdByOpaqueId.get(destination.id)).filter(Boolean));
@@ -1285,6 +1287,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 : classByOpaqueId.get(fullSnapshot.opaqueIdByLocalId.get(parentId))?.label;
               return {
                 ...item,
+                invalidReasons: ['新設分類先の名称が再利用対象外の既存クラスと衝突しています'],
                 plannedParentLabel: plannedParent || '',
                 conflictingExisting
               };
@@ -1298,11 +1301,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               : item.p ? fullSnapshot.localIdByOpaqueId.get(item.p) : parentLocalId;
             const existingRootId = fixedRootForId(localId);
             const proposedRootId = item.q ? rootByNewKey.get(item.q) : fixedRootForId(proposedParentId);
-            return !candidate || candidate.type !== 'middle' || !localId || !parentLocalId
-              || item.i !== null || (item.p !== null && item.q !== null)
-              || (item.p !== null && !eligibleParentIds.has(item.p))
-              || (item.q !== null && !rawCategories.some((category) => category?.k === 'new_middle' && category.i === item.q))
-              || !existingRootId || proposedRootId !== existingRootId;
+            const invalidReasons = [];
+            if (!candidate || candidate.type !== 'middle' || !localId || !parentLocalId) invalidReasons.push('既存分類先がeligibleDestinationsにありません');
+            if (item.i !== null) invalidReasons.push('existing_middleのiがnullではありません');
+            if (item.p !== null && item.q !== null) invalidReasons.push('pとqが同時に指定されています');
+            if (item.p !== null && !eligibleParentIds.has(item.p)) invalidReasons.push('既存親pがeligibleParentsにありません');
+            if (item.q !== null && !rawCategories.some((category) => category?.k === 'new_middle' && category.i === item.q)) {
+              invalidReasons.push('新設親qがcategories内のnew_middle.iにありません');
+            }
+            if (!existingRootId || proposedRootId !== existingRootId) invalidReasons.push('既存中間クラスの移動先が現在の固定ルート配下ではありません');
+            return invalidReasons.length ? { ...item, invalidReasons } : false;
           });
         }
         });
