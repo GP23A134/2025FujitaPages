@@ -88,22 +88,33 @@ export function reuseSameParentStructureCategories(categories, {
 
 export function resetDraftNewStructureCategories(categories, previousStructure = [], revisionScope = 'full', selectedStructureNodes = []) {
   const current = Array.isArray(categories) ? [...categories] : [];
-  const previousExisting = (previousStructure || []).filter((item) => item?.kind === 'existing_middle');
+  const previousCategories = (previousStructure || []).filter((item) => ['existing_middle', 'new_middle'].includes(item?.kind));
+  const previousExisting = previousCategories.filter((item) => item.kind === 'existing_middle');
   const selectedKeys = new Set((selectedStructureNodes || []).map((item) => item?.key).filter(Boolean));
   const categoryKey = (item) => item?.k === 'existing_middle' && item.c
-    ? `existing:${item.c}` : '';
+    ? `existing:${item.c}`
+    : item?.k === 'new_middle' && item.i ? `new:${item.i}` : '';
   const returnedKeys = new Set(current.map(categoryKey).filter(Boolean));
   const retained = !current.length
-    ? previousExisting
+    ? revisionScope === 'partial'
+      ? previousCategories.filter((item) => !selectedKeys.has(item.selectionKey))
+      : previousExisting
     : revisionScope === 'partial'
-      ? previousExisting.filter((item) => !selectedKeys.has(item.selectionKey)
+      ? previousCategories.filter((item) => !selectedKeys.has(item.selectionKey)
         && !returnedKeys.has(item.selectionKey))
       : [];
-  const restored = retained.map((item) => ({
+  const restored = retained.map((item) => item.kind === 'existing_middle' ? ({
     k: 'existing_middle', c: item.classId, i: null, n: item.label,
     p: item.parentId, q: item.parentKey || null, r: item.criteria
+  }) : ({
+    k: 'new_middle', c: null, i: item.key, n: item.label,
+    p: item.parentId, q: item.parentKey || null, r: item.criteria
   }));
-  return { categories: [...restored, ...current], preservedExistingCount: restored.length };
+  return {
+    categories: [...restored, ...current],
+    preservedExistingCount: restored.filter((item) => item.k === 'existing_middle').length,
+    preservedNewCount: restored.filter((item) => item.k === 'new_middle').length
+  };
 }
 
 export function getNewStructureCategoryIdentityError(item, temporaryClassesByKey) {

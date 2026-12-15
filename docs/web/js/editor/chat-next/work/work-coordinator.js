@@ -32,9 +32,14 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
   }
 
   async function continueWork({ conversationId, workId, message, plan, workContext, signal, onProgress }) {
-    const work = await workRepository.get({ conversationId, workId });
+    let work = await workRepository.get({ conversationId, workId });
     if (!work || !['running', 'awaiting_user', 'interrupted', 'proposal_review'].includes(work.status)) {
       return { status: 'work_not_resumable', workId };
+    }
+    if (plan?.conversationMemo && JSON.stringify(plan.conversationMemo) !== JSON.stringify(work.conversationMemo)) {
+      const saved = await workRepository.update({ id: work.id, patch: { conversationMemo: plan.conversationMemo } });
+      if (!saved) throw new Error('最新の会話メモを継続作業へ保存できませんでした。');
+      work = { ...work, conversationMemo: plan.conversationMemo };
     }
     return run(work, { message, plan, workContext, signal, onProgress });
   }

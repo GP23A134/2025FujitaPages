@@ -13,8 +13,8 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-tas
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-conversation-memo-v2';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-structure-repair-reasons-v2';
-import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261210-reuse-same-parent-structure-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-flow-v1';
+import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSameParentStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reorg-flow-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-cleanup-v1';
@@ -1250,6 +1250,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const rawCategories = Array.isArray(parsedPlan?.categories) ? parsedPlan.categories : [];
           const newParentByKey = new Map();
           const rootByNewKey = new Map();
+          const newKeyCounts = new Map();
+          rawCategories.filter((item) => item?.k === 'new_middle' && typeof item.i === 'string')
+            .forEach((item) => newKeyCounts.set(item.i, (newKeyCounts.get(item.i) || 0) + 1));
+          const newCategorySignatures = new Set();
+          const existingCategoryIds = new Set();
           for (const item of rawCategories) {
             if (item?.k !== 'new_middle' || !item.i) continue;
             const parentId = item.q ? newParentByKey.get(item.q) : rootParentLocalIdByGroupKey.get(item.p);
@@ -1267,6 +1272,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p))) {
                 return { ...item, invalidReasons: ['新設分類先の親が固定ルートのgroup.keyまたは先行する新設分類先のiに一致しません'] };
               }
+              if (typeof item.i !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/u.test(item.i)
+                || newKeyCounts.get(item.i) !== 1 || item.c !== null || (item.q && item.p !== null)) {
+                return { ...item, invalidReasons: ['新設分類先のキー・IDまたは親指定が不正です'] };
+              }
+              const categorySignature = JSON.stringify([
+                item.q ? `new:${item.q}` : parentId,
+                String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase()
+              ]);
+              if (newCategorySignatures.has(categorySignature)) {
+                return { ...item, invalidReasons: ['同じ親の下に同名の新設分類先が重複しています'] };
+              }
+              newCategorySignatures.add(categorySignature);
               const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLowerCase();
               const eligibleDestinationIds = new Set(eligibleDestinations
                 .map((destination) => fullSnapshot.localIdByOpaqueId.get(destination.id)).filter(Boolean));
@@ -1284,7 +1301,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               if (!conflictingExisting.length) return false;
               const plannedParent = item.q
                 ? rawCategories.find((category) => category?.k === 'new_middle' && category.i === item.q)?.n
-                : classByOpaqueId.get(fullSnapshot.opaqueIdByLocalId.get(parentId))?.label;
+                : classById.get(parentId)?.label;
               return {
                 ...item,
                 invalidReasons: ['新設分類先の名称が再利用対象外の既存クラスと衝突しています'],
@@ -1304,6 +1321,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const invalidReasons = [];
             if (!candidate || candidate.type !== 'middle' || !localId || !parentLocalId) invalidReasons.push('既存分類先がeligibleDestinationsにありません');
             if (item.i !== null) invalidReasons.push('existing_middleのiがnullではありません');
+            if (typeof item.c !== 'string' || !item.c) invalidReasons.push('existing_middleのcに既存クラスIDがありません');
+            if (existingCategoryIds.has(item.c)) invalidReasons.push('同じ既存中間クラスが複数回指定されています');
+            else if (typeof item.c === 'string' && item.c) existingCategoryIds.add(item.c);
             if (item.p !== null && item.q !== null) invalidReasons.push('pとqが同時に指定されています');
             if (item.p !== null && !eligibleParentIds.has(item.p)) invalidReasons.push('既存親pがeligibleParentsにありません');
             if (item.q !== null && !rawCategories.some((category) => category?.k === 'new_middle' && category.i === item.q)) {
@@ -1349,7 +1369,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             structureCategories, previousStructure, revisionScope, selectedStructureNodes
           );
           structureCategories = resetDraft.categories;
-          preservedPreviousStructureCount = resetDraft.preservedExistingCount;
+          preservedPreviousStructureCount = resetDraft.preservedExistingCount + resetDraft.preservedNewCount;
         }
         if (reviseStructure) {
           structureCategories = applyDirectStructureLabelOverrides(structureCategories, selectedStructureNodes, previousStructure);
@@ -1471,7 +1491,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         };
       }
       fixedStructurePlan.rejectedCategories ||= [];
-      if (!fixedStructurePlan.categories.length && !reorganizationMoveDestinations.length) {
+      if (fixedStructurePlan.rejectedCategories.length
+        || (!fixedStructurePlan.categories.length && !reorganizationMoveDestinations.length)) {
         structurePlanState = 'planning';
         const failureMessage = fixedStructurePlan.rejectedCategories.length
           ? `構造案の分類先を確定できませんでした。${fixedStructurePlan.rejectedCategories
@@ -2188,6 +2209,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         structureApplied: fixedStructurePlan.structureApplied === true
       });
       const planNotices = [];
+      const hasAnyProposedChange = finalProposals.some((item) =>
+        (item.operations || item.proposal?.operations || []).some((operation) =>
+          ['addClass', 'moveClass', 'deleteClass', 'renameClass', 'promoteClass'].includes(operation.type)));
+      if (work.reorganizationStyle === 'rebuild_subclasses'
+        && !hasAnyProposedChange && !hasUnprocessedTargets && !combined.blocked.length) {
+        planNotices.push('確認した整理方針と現在の構造を照合しましたが、今回は追加・移動・改名・削除を伴う変更案を作れませんでした。変更を適用した扱いにはしていません。分類のまとめ方や残したい区分を具体的に指定して再依頼してください。');
+      }
       if (fixedStructurePlan.structureApplied) {
         planNotices.push('承認された構造案を先に適用し、適用後の階層を使って移動先ごとの変更案を作成しました。');
       } else if ((fixedStructurePlan.additions || []).length || (fixedStructurePlan.moves || []).length) {
@@ -2202,7 +2230,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         planNotices.push(`対象範囲が確認済み案の${work.checkpoint.scopeRestorationNotice.previousTargetCount}件から${work.checkpoint.scopeRestorationNotice.currentTargetCount}件に変わったため、構造案と移動案を作り直しました。`);
       }
       if (structureRevisionWasEmpty) {
-        planNotices.push(`構造修正の応答が空だったため、前回の新設案は再利用せず、既存クラス${preservedPreviousStructureCount}件を維持して全体案を作成しました。`);
+        planNotices.push(`構造修正の応答が空だったため、前回の新設案は全体修正では再利用せず、既存・未選択カテゴリ${preservedPreviousStructureCount}件を維持して案を作成しました。`);
       } else if (preservedPreviousStructureCount) {
         planNotices.push(`修正応答で省略された未選択カテゴリ${preservedPreviousStructureCount}件は前回案のまま維持しました。`);
       }

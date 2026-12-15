@@ -43,8 +43,30 @@ function parseStructureResponse(response, requireText) {
   }
   return Array.isArray(responsePlan?.categories) ? {
     ...responsePlan,
-    categories: responsePlan.categories.map((item) => item?.k === 'existing_middle' ? { ...item, i: null } : item)
+    categories: orderCategoriesParentFirst(
+      responsePlan.categories.map((item) => item?.k === 'existing_middle' ? { ...item, i: null } : item)
+    )
   } : responsePlan;
+}
+
+function orderCategoriesParentFirst(categories) {
+  const byKey = new Map((categories || []).filter((item) => item?.k === 'new_middle'
+    && typeof item.i === 'string' && item.i).map((item) => [item.i, item]));
+  const result = [];
+  const visited = new Set();
+  const visiting = new Set();
+  const visit = (item) => {
+    if (visited.has(item)) return;
+    if (visiting.has(item)) return;
+    visiting.add(item);
+    const parent = typeof item?.q === 'string' ? byKey.get(item.q) : null;
+    if (parent) visit(parent);
+    visiting.delete(item);
+    visited.add(item);
+    result.push(item);
+  };
+  (categories || []).forEach(visit);
+  return result;
 }
 
 export async function requestReorganizationStructurePlan({
@@ -76,8 +98,7 @@ export async function requestReorganizationStructurePlan({
 
   let rawPlan;
   let error = null;
-  let emptyStructureRetries = 0;
-  let invalidDestinationRetries = 0;
+  let structureRepairRetries = 0;
   let incompleteResponseRetries = 0;
   while (selectedInput) {
     if (selectedInput.profileIndex > 0) await onProgress?.({ type: 'structure_input_shrink' });
@@ -90,8 +111,8 @@ export async function requestReorganizationStructurePlan({
       });
       const parsedPlan = parseStructureResponse(response, requireText);
       if ((!Array.isArray(parsedPlan?.categories) || parsedPlan.categories.length === 0)
-        && emptyStructureRetries < 1) {
-        emptyStructureRetries += 1;
+        && structureRepairRetries < 1) {
+        structureRepairRetries += 1;
         selectedInput = {
           ...selectedInput,
           input: [
@@ -105,8 +126,8 @@ export async function requestReorganizationStructurePlan({
       if (invalidDestinations.length) {
         let repairPlan = parsedPlan;
         let remainingInvalidDestinations = invalidDestinations;
-        while (remainingInvalidDestinations.length && invalidDestinationRetries < 2) {
-          invalidDestinationRetries += 1;
+        while (remainingInvalidDestinations.length && structureRepairRetries < 1) {
+          structureRepairRetries += 1;
           const conflicts = remainingInvalidDestinations.filter((item) => item.k === 'new_middle'
             && Array.isArray(item.conflictingExisting) && item.conflictingExisting.length > 0);
           const invalidDetails = remainingInvalidDestinations.map((item) =>
@@ -140,12 +161,19 @@ export async function requestReorganizationStructurePlan({
           error = null;
           break;
         }
-        const unresolvedLabels = remainingInvalidDestinations.map((item) => String(item.n || '名称未指定').slice(0, 80));
+        const unresolvedDetails = remainingInvalidDestinations.slice(0, 10).map((item) => {
+          const label = String(item.n || '名称未指定').slice(0, 80);
+          const reasons = (item.invalidReasons || []).join('、');
+          return reasons ? `${label}（${reasons}）` : label;
+        });
+        if (remainingInvalidDestinations.length > unresolvedDetails.length) {
+          unresolvedDetails.push(`ほか${remainingInvalidDestinations.length - unresolvedDetails.length}件`);
+        }
         const unresolvedLabelConflict = remainingInvalidDestinations.some((item) =>
           item.k === 'new_middle' && item.conflictingExisting?.length);
         const message = unresolvedLabelConflict
-          ? `再利用対象外の既存クラスとのラベル衝突を2回修正依頼しましたが解消できませんでした。対象: ${unresolvedLabels.join('、')}`
-          : `構造案を2回修正依頼しましたが、移動先の指定を解消できませんでした。対象: ${unresolvedLabels.join('、')}`;
+          ? `再利用対象外の既存クラスとのラベル衝突を1回修正依頼しましたが解消できませんでした。対象: ${unresolvedDetails.join('、')}`
+          : `構造案を1回修正依頼しましたが、移動先の指定を解消できませんでした。対象: ${unresolvedDetails.join('、')}`;
         error = Object.assign(new Error(message), {
           code: 'structure_plan_label_conflict'
         });

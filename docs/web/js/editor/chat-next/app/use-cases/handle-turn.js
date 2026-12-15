@@ -342,9 +342,9 @@ export function createHandleTurn({
     const receivedPlan = consultationOnly && rawPlan?.turnDisposition === 'start_work'
       ? convertAccidentalChangePlanToConsultation(rawPlan)
       : rawPlan;
-    const answeredPendingQuestion = pendingAnswer && ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
-      && conversationState.pendingInteraction && receivedPlan?.turnDisposition !== 'answer_pending';
-    const routedPlan = answeredPendingQuestion
+    const isPendingAnswerTurn = pendingAnswer && ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
+      && conversationState.pendingInteraction;
+    const routedPlan = isPendingAnswerTurn
       ? {
         ...receivedPlan,
         turnDisposition: 'answer_pending',

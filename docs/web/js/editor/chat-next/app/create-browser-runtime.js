@@ -6,9 +6,9 @@ import { createConversationRepository } from '../persistence/user-history/conver
 import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261215-conversation-memo-v2';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261215-conversation-memo-v2';
-import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261215-conversation-memo-v2';
+import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261215-conversation-scoped-memo-v1';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
-import { createChatApplication } from './bootstrap.js?v=20261215-conversation-memo-v2';
+import { createChatApplication } from './bootstrap.js?v=20261215-pending-answer-normalization-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
