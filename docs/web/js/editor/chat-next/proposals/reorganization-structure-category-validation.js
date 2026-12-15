@@ -66,11 +66,8 @@ export function reuseSelectedStructureCategories(categories, {
     }
     if (item?.k !== 'new_middle') return item;
 
-    const plannedParentId = item.q
-      ? resolvedNewKeys.get(item.q) || null
-      : localIdByOpaqueId.get(item.p) || null;
     const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase();
-    const existing = plannedParentId && normalizedLabel
+    const existing = normalizedLabel
       ? eligibleDestinations.find((destination) => {
         const localId = localIdByOpaqueId.get(destination.id);
         return selectedExistingMiddleIds.has(destination.id) && localId
@@ -79,7 +76,7 @@ export function reuseSelectedStructureCategories(categories, {
     const existingClassId = existing ? localIdByOpaqueId.get(existing.id) : null;
     if (existingClassId) {
       if (item.i) resolvedNewKeys.set(item.i, existingClassId);
-      return { ...item, k: 'existing_middle', c: existing.id, i: null, q: null };
+      return { ...item, k: 'existing_middle', c: existing.id, i: null };
     }
     if (item.i) resolvedNewKeys.set(item.i, null);
     // classId is meaningful only for existing_middle. Ignore stale model IDs on new nodes.
