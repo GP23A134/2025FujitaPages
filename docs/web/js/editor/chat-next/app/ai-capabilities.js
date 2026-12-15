@@ -17,7 +17,7 @@ import { requestReorganizationStructurePlan } from '../proposals/request-reorgan
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSelectedStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reorg-flow-v12';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-cleanup-v1';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-cleanup-v2';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261211-preserve-structure-approval-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261215-reference-destinations-both-passes-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -769,6 +769,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             validated.reevaluateTargetIds = reevaluateTargetReviews.map((review) => review.targetId);
             validated.reevaluateTargetCount = reevaluateTargetReviews.length;
           }
+          validated.explicitHoldTargetIds = [...new Set((raw.targetReviews?.holds || [])
+            .map((item) => Array.isArray(item) ? currentSnapshot.localIdByOpaqueId.get(item[0]) : null)
+            .filter(Boolean))];
           return validated;
         }
       });
@@ -785,9 +788,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     }
     const result = generated.validation;
     if (structureMode === 'design' && Array.isArray(result.targetReviews)) {
-      const finalResponse = JSON.parse(requireText(agentResult.response));
-      const explicitHoldIds = new Set((finalResponse.targetReviews?.holds || [])
-        .map((item) => Array.isArray(item) ? snapshot.localIdByOpaqueId.get(item[0]) : null).filter(Boolean));
+      const explicitHoldIds = new Set(result.explicitHoldTargetIds || []);
       result.targetReviews.forEach((review) => {
         if (review.disposition !== 'hold') return;
         if (/計画で許可されていない操作|安全確認/u.test(review.reason)) {

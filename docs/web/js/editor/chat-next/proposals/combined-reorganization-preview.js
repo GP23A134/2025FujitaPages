@@ -409,6 +409,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const parentByChild = new Map((state.relations || []).map(({ child, parent }) => [child, parent]));
   const reusedAdditionIds = new Map();
   const unresolvedAdditionIds = new Set(additionsById.keys());
+  const scheduledCleanupIds = new Set(structurePlan?.cleanupDeletions || []);
   while (unresolvedAdditionIds.size) {
     let madeProgress = false;
     for (const temporaryId of [...unresolvedAdditionIds]) {
@@ -418,17 +419,17 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
       const normalizedLabel = String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase();
       const duplicates = classes.filter((item) => item.type === addition.classType
         && String(item.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel);
-      if (duplicates.length > 1) throw assemblyError(`同じ種類の「${addition.label}」が複数あるため、再利用先を特定できません。`);
-      if (duplicates.length) {
-        const existing = duplicates[0];
+      const blockingDuplicates = duplicates.filter((item) =>
+        addition.classType !== 'middle' || !scheduledCleanupIds.has(item.id));
+      if (blockingDuplicates.length > 1) {
+        throw assemblyError(`同名の既存クラス「${addition.label}」が複数あり、削除・再利用の対象を一意にできません。`);
+      }
+      if (blockingDuplicates.length) {
+        const existing = blockingDuplicates[0];
         if (addition.classType !== 'middle') {
           throw assemblyError(`同名の既存「${existing.label}」があるため、新しい上位クラスを追加できません。`);
         }
-        if (parentByChild.get(existing.id) !== resolvedParentId) {
-          throw assemblyError(`既存中間クラス「${existing.label}」は別の親の下にあります。別の親の同名クラスとの衝突を構造案側で解消してください。`);
-        }
-        reusedAdditionIds.set(temporaryId, existing.id);
-        additionsById.delete(temporaryId);
+        throw assemblyError(`新設中間クラス「${addition.label}」と同名の既存中間クラス（親: ${classes.find((item) => item.id === parentByChild.get(existing.id))?.label || '不明'}）は整理削除対象ではありません。既存クラスは直接選択されていないため再利用できず、同名のまま追加できません。`);
       }
       unresolvedAdditionIds.delete(temporaryId);
       madeProgress = true;
@@ -871,6 +872,27 @@ function appendAlternativeSafeCleanupPreviews(proposals, alternativeGroups, edit
   return proposals;
 }
 
+function assertNoUnremovedMiddleLabelCollisions(proposals, editor) {
+  const classes = editor.getState().classes || [];
+  const scheduledDeletions = new Set((proposals || []).flatMap((item) =>
+    (item.operations || item.proposal?.operations || [])
+      .filter((operation) => operation.type === 'deleteClass')
+      .map((operation) => operation.classId)));
+  const additions = (proposals || []).flatMap((item) =>
+    (item.operations || item.proposal?.operations || []).filter((operation) =>
+      operation.type === 'addClass' && operation.classType === 'middle'));
+  for (const addition of additions) {
+    const normalizedLabel = String(addition.label || '').normalize('NFKC').trim().toLocaleLowerCase();
+    const remaining = classes.filter((item) => item.type === 'middle'
+      && String(item.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel
+      && !scheduledDeletions.has(item.id));
+    if (remaining.length) {
+      const names = remaining.map((item) => item.label).join('、');
+      throw assemblyError(`新設中間クラス「${addition.label}」と同名の既存中間クラス「${names}」を今回の変更案で削除できないため、同名追加を停止しました。配下の移動案と削除条件を確認してください。`);
+    }
+  }
+}
+
 function gateMovesForPendingDestinations(proposals, alternativeGroups = []) {
   const proposalById = new Map(proposals.map((item) => [item.proposal?.id, item]));
   const rootIdFor = (item) => item.choiceBundleRootId || item.proposal?.id;
@@ -953,7 +975,9 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
       ? bundleReorganizationChunksByDestination(grouped, `reorganization:${structurePlanId || 'combined'}`)
       : structurePlan ? grouped
       : bundleDependentProposals(grouped, `reorganization:${structurePlanId || 'combined'}`);
-    return gateCleanupPreviews(gateMovesForPendingDestinations(bundled));
+    const finalized = gateCleanupPreviews(gateMovesForPendingDestinations(bundled));
+    assertNoUnremovedMiddleLabelCollisions(finalized, editor);
+    return finalized;
   }
   const itemById = new Map(items.map((item) => [item.proposal?.id, item]));
   const alternativeSourceIds = new Set(alternatives.flatMap((group) => group.proposalIds || []));
@@ -1031,7 +1055,10 @@ export function createCombinedReorganizationPreviews(proposals, alternativeGroup
   }
   appendAlternativeSafeCleanupPreviews(output, outputAlternativeGroups, editor, structurePlanId, structurePlan);
   output.alternativeGroups = outputAlternativeGroups;
-  return gateCleanupPreviews(gateMovesForPendingDestinations(output, outputAlternativeGroups), outputAlternativeGroups);
+  const finalized = gateCleanupPreviews(gateMovesForPendingDestinations(output, outputAlternativeGroups), outputAlternativeGroups);
+  assertNoUnremovedMiddleLabelCollisions(finalized, editor);
+  finalized.alternativeGroups = outputAlternativeGroups;
+  return finalized;
 }
 
 export function createCombinedReorganizationPreview(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {

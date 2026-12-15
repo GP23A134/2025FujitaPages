@@ -89,6 +89,10 @@ function mergeReevaluatedResult(firstResult, retryResult, retryTargetIds) {
   };
   return {
     ...acceptedRetryResult,
+    explicitHoldTargetIds: [...new Set([
+      ...(firstResult?.explicitHoldTargetIds || []),
+      ...(acceptedRetryResult?.explicitHoldTargetIds || [])
+    ])],
     message: [...new Set([firstResult?.message, acceptedRetryResult?.message].filter(Boolean))].join('\n\n'),
     proposals,
     alternativeGroups: [...(firstResult?.alternativeGroups || []), ...retryGroups],
