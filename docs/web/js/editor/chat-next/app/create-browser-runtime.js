@@ -3,7 +3,7 @@ import { createInstrumentedAiClient } from '../diagnostics/ai-request-instrument
 import { createBrowserKeyValueStore, createBrowserSessionKeyValueStore, createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from '../adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createApiPreferencesRepository } from '../persistence/preferences/api-preferences-repository.js';
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261215-conversation-memo-v2';
-import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261215-conversation-memo-v2';
+import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261215-structure-partition-checkpoint-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261215-conversation-memo-v2';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261215-conversation-scoped-memo-v1';

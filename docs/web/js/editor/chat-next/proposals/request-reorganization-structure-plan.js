@@ -1,4 +1,5 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261215-reorg-structure-prompt-v3';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -145,7 +146,7 @@ function describeSelectedClassAmbiguities(items) {
   }))].map(([, description]) => description).join('、');
 }
 
-export async function requestReorganizationStructurePlan({
+async function requestSingleReorganizationStructurePlan({
   client,
   config,
   candidates,
@@ -335,4 +336,156 @@ export async function requestReorganizationStructurePlan({
     }
   }
   return { selectedInput, metrics, error, rawPlan };
+}
+
+function mergeMetrics(target, source) {
+  for (const key of Object.keys(target)) target[key] += Number(source?.[key]) || 0;
+  target.largestRequestBytes = Math.max(target.largestRequestBytes, Number(source?.largestRequestBytes) || 0);
+  return target;
+}
+
+function shortKey(prefix, value) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i += 1) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return `${prefix}${(hash >>> 0).toString(36)}`;
+}
+
+function partitionId(partition, index) {
+  const value = `${partition.groupKey}:${index}:${partition.input.find((item) => item.role === 'user')?.content || ''}`;
+  return shortKey(`${partition.groupKey}-`, value);
+}
+
+function splitStructurePayload(payload, systemPrompt, measureInput, maxBytes) {
+  const fixedRoots = new Map((payload.fixedRoots || []).map((root) => [root.key, root]));
+  const makeInput = (group, clusters) => {
+    const selectedTargets = {
+      editableCount: clusters.reduce((sum, cluster) => sum + cluster.members.length, 0),
+      targetGroups: [{ ...group, targetCount: clusters.reduce((sum, cluster) => sum + cluster.members.length, 0), clusters }],
+      omittedGroupCount: 0
+    };
+    const partPayload = {
+      ...payload,
+      fixedRoots: fixedRoots.has(group.key) ? [fixedRoots.get(group.key)] : [],
+      selectedTargets
+    };
+    return [{ role: 'system', content: systemPrompt },
+      { role: 'user', content: JSON.stringify(partPayload) }];
+  };
+  const chunks = [];
+  for (const group of payload.selectedTargets?.targetGroups || []) {
+    let current = [];
+    const flush = () => { if (current.length) chunks.push({ group, clusters: current }); current = []; };
+    for (const cluster of group.clusters || []) {
+      const candidate = [...current, cluster];
+      if (measureInput(makeInput(group, candidate)) <= maxBytes) { current = candidate; continue; }
+      flush();
+      if (measureInput(makeInput(group, [cluster])) <= maxBytes) { current = [cluster]; continue; }
+      let memberChunk = [];
+      for (const member of cluster.members || []) {
+        const memberCluster = { ...cluster, targetCount: memberChunk.length + 1, members: [...memberChunk, member] };
+        if (measureInput(makeInput(group, [memberCluster])) <= maxBytes) { memberChunk.push(member); continue; }
+        if (!memberChunk.length) return null;
+        chunks.push({ group, clusters: [{ ...cluster, targetCount: memberChunk.length, members: memberChunk }] });
+        memberChunk = [member];
+        if (measureInput(makeInput(group, [{ ...cluster, targetCount: 1, members: memberChunk }])) > maxBytes) return null;
+      }
+      if (memberChunk.length) chunks.push({ group, clusters: [{ ...cluster, targetCount: memberChunk.length, members: memberChunk }] });
+    }
+    flush();
+  }
+  return chunks.map(({ group, clusters }) => ({
+    groupKey: group.key, profileIndex: 0,
+    input: makeInput(group, clusters)
+  }));
+}
+
+export async function requestReorganizationStructurePlan(options) {
+  const full = await requestSingleReorganizationStructurePlan(options);
+  if (full.selectedInput || (full.error && full.error.code !== 'request_too_large') || !options.candidates?.length) return full;
+  const metrics = mergeMetrics(createRequestMetrics(), full.metrics);
+  const { client, config, responseSchema, maxRequestBytes, signal, onProgress, requireText } = options;
+  const maxOutputTokens = Number.isSafeInteger(config.maxOutputTokens) ? Math.min(config.maxOutputTokens, 8000) : 8000;
+  const measureInput = (input) => new TextEncoder().encode(JSON.stringify({
+    model: config.model, input,
+    text: { format: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema } },
+    max_output_tokens: maxOutputTokens
+  })).byteLength;
+  let payload;
+  try { payload = JSON.parse(options.candidates[0].input.find((item) => item.role === 'user')?.content || '{}'); }
+  catch { return full; }
+  const baseCandidate = options.candidates[0];
+  const baseSystemPrompt = baseCandidate.input.find((item) => item.role === 'system')?.content || '';
+  const partitions = splitStructurePayload(payload, baseSystemPrompt, measureInput, maxRequestBytes);
+  if (!partitions?.length) return { selectedInput: null, metrics, error: Object.assign(new Error('対象を保持したまま構造案入力を分割できませんでした。'), { code: 'request_too_large' }), rawPlan: null };
+  const partialPlans = [];
+  const checkpoint = options.structurePartitioningCheckpoint?.version === 'structure-partitioning-v1'
+    && options.structurePartitioningCheckpoint.scopeSignature === options.structurePartitioningScopeSignature
+    ? options.structurePartitioningCheckpoint : { version: 'structure-partitioning-v1', scopeSignature: options.structurePartitioningScopeSignature || '', partitions: [] };
+  const savedParts = new Map((checkpoint.partitions || []).map((part) => [part.id, part.categories]));
+  const completedParts = new Map(savedParts);
+  for (let index = 0; index < partitions.length; index += 1) {
+    if (signal?.aborted) return { selectedInput: partitions[index], metrics, error: Object.assign(new Error('構造案作成を中断しました。'), { name: 'AbortError' }), rawPlan: null };
+    const id = partitionId(partitions[index], index);
+    let categories = savedParts.get(id);
+    if (!Array.isArray(categories) || !categories.length) {
+      await onProgress?.({ type: 'structure_input_partition', index: index + 1, total: partitions.length });
+      const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [partitions[index]], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
+      mergeMetrics(metrics, result.metrics);
+      if (result.error || !result.rawPlan?.categories?.length) return { selectedInput: result.selectedInput, metrics, error: result.error || Object.assign(new Error(`分割した構造案の${index + 1}件目でカテゴリを取得できませんでした。`), { code: 'invalid_structure_response' }), rawPlan: null };
+      categories = result.rawPlan.categories.map((item) => ({ ...item }));
+      completedParts.set(id, categories);
+      await options.onPartitionCheckpoint?.({
+        version: 'structure-partitioning-v1', scopeSignature: options.structurePartitioningScopeSignature || '',
+        partitions: [...completedParts].map(([partId, partCategories]) => ({ id: partId, categories: partCategories }))
+      });
+    }
+    partialPlans.push({ groupKey: partitions[index].groupKey, categories: categories.map((item) => ({ ...item })) });
+  }
+  const rootGroups = payload.selectedTargets?.targetGroups || [];
+  let categories = [];
+  for (const group of rootGroups) {
+    let pending = partialPlans.filter((part) => part.groupKey === group.key).map((part, partIndex) => {
+      const keyMap = new Map(part.categories.filter((item) => item?.k === 'new_middle' && item.i)
+        .map((item) => [item.i, shortKey(`P${partIndex}_`, `${partIndex}:${item.i}`)]));
+      return part.categories.map((item) => ({ ...item,
+        ...(item?.k === 'new_middle' ? { i: keyMap.get(item.i) || item.i, q: keyMap.get(item.q) || item.q } : {})
+      }));
+    });
+    let round = 0;
+    while (pending.length > 1) {
+      round += 1;
+      const next = [];
+      for (let start = 0; start < pending.length; start += 2) {
+        await onProgress?.({ type: 'structure_input_consolidation' });
+        const batch = pending.slice(start, start + 2).flat();
+        const fixedRoot = (payload.fixedRoots || []).filter((root) => root.key === group.key);
+        const consolidationInput = [
+          { role: 'system', content: REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT },
+          { role: 'user', content: JSON.stringify({ objective: payload.objective, latestInstruction: payload.latestInstruction,
+            conversationMemo: payload.conversationMemo || null, fixedRoots: fixedRoot,
+            selectedTargets: { targetGroups: [{ ...group, clusters: [] }] }, candidateCategories: batch }) }
+        ];
+        if (measureInput(consolidationInput) > maxRequestBytes) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error('分割後の部分案を統合する入力がサイズ上限を超えました。対象範囲をさらに分けてください。'), { code: 'request_too_large' }), rawPlan: null };
+        const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [{ profileIndex: 0, input: consolidationInput }], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
+        mergeMetrics(metrics, result.metrics);
+        if (result.error || !result.rawPlan?.categories?.length) return { selectedInput: result.selectedInput, metrics, error: result.error || Object.assign(new Error('分割した構造案の統合に失敗しました。'), { code: 'invalid_structure_response' }), rawPlan: null };
+        next.push(result.rawPlan.categories);
+      }
+      pending = next;
+      if (round > 12) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error('分割した構造案を統合できませんでした。'), { code: 'structure_consolidation_failed' }), rawPlan: null };
+    }
+    categories.push(...(pending[0] || []));
+  }
+  const globallyUniqueKeys = new Map();
+  categories.forEach((item, index) => {
+    if (item?.k === 'new_middle' && item.i) globallyUniqueKeys.set(item.i, shortKey(`G${index}_`, `${index}:${item.i}`));
+  });
+  categories = categories.map((item) => item?.k === 'new_middle' ? ({
+    ...item, i: globallyUniqueKeys.get(item.i) || item.i, q: globallyUniqueKeys.get(item.q) || item.q
+  }) : item);
+  const rawPlan = options.normalizePlan({ categories }, { phase: 'initial' });
+  const invalid = options.findInvalidDestinations?.(rawPlan) || [];
+  if (invalid.length) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error(`統合後の構造案に無効な分類先が${invalid.length}件あります。`), { code: 'structure_plan_label_conflict' }), rawPlan: null };
+  await options.onPartitionCheckpoint?.(null);
+  return { selectedInput: partitions[0], metrics, error: null, rawPlan };
 }

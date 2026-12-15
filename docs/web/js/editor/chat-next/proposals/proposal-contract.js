@@ -444,8 +444,11 @@ export function createProposalValidationFailure(validation, workScope = null) {
   const reason = validation?.blocked?.[0]?.reason || '有効な変更操作を含む提案がありません。';
   return {
     status: 'failed',
-    errorCode: 'INVALID_PROPOSAL_RESPONSE',
+    errorCode: Array.isArray(validation?.responseDiagnostics) && validation.responseDiagnostics.length
+      ? 'INVALID_STRUCTURED_OUTPUT' : 'INVALID_PROPOSAL_RESPONSE',
     message: `AIの変更案を安全に検証できませんでした（${reason}）。移動元と移動先を明記して、もう一度依頼してください。`,
+    ...(Array.isArray(validation?.responseDiagnostics) && validation.responseDiagnostics.length
+      ? { details: validation.responseDiagnostics } : {}),
     checkpoint: { scope: workScope }
   };
 }

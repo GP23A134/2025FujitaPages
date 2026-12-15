@@ -355,6 +355,23 @@ function normalizeWork(record) {
       completedIds: safeIds(record.checkpoint.completedIds),
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
+      structurePartitioning: record.checkpoint.structurePartitioning
+        && record.checkpoint.structurePartitioning.version === 'structure-partitioning-v1'
+        && Array.isArray(record.checkpoint.structurePartitioning.partitions) ? {
+          version: 'structure-partitioning-v1',
+          scopeSignature: safeText(record.checkpoint.structurePartitioning.scopeSignature, 500000),
+          partitions: record.checkpoint.structurePartitioning.partitions.slice(0, 1000).flatMap((part) => {
+            if (!part || typeof part.id !== 'string' || !Array.isArray(part.categories)) return [];
+            const categories = part.categories.slice(0, 1000).flatMap((item) => {
+              if (!item || !['new_middle', 'existing_middle'].includes(item.k)) return [];
+              return [{ k: item.k, c: item.c == null ? null : safeText(item.c, 500),
+                i: item.i == null ? null : safeText(item.i, 80), n: safeText(item.n, 500),
+                p: item.p == null ? null : safeText(item.p, 500), q: item.q == null ? null : safeText(item.q, 80),
+                r: safeText(item.r, 1000) }];
+            });
+            return categories.length ? [{ id: safeText(part.id, 256), categories }] : [];
+          })
+        } : null,
       scopeRestorationRevisionCount: Number.isSafeInteger(record.checkpoint.scopeRestorationRevisionCount)
         ? Math.max(0, Math.min(record.checkpoint.scopeRestorationRevisionCount, 2)) : 0,
       scopeRestorationNotice: record.checkpoint.scopeRestorationNotice

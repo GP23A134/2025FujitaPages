@@ -1,10 +1,10 @@
 import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261215-conversation-memo-v2';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
-import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261208-reorg-missing-judgments-v2';
+import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261215-response-json-diagnostics-v1';
 import { clusterEquivalentMoveTargets, expandClusteredMoveResponse } from '../proposals/move-target-clustering.js?v=20261210-exact-move-clusters-v1';
 import { connectAlternativeGroups } from '../proposals/alternative-groups.js?v=20261204-target-coverage-v1';
 import { groupValidatedMovesByParent, mapBatchesConcurrent, splitTargetIds, TARGET_BATCH_SIZE } from '../proposals/proposal-batching.js?v=20261207-shared-batch-size-v1';
-import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261208-reorg-missing-judgments-v2';
+import { generateProposalWithSingleRepair } from '../proposals/generate-with-repair.js?v=20261215-response-json-diagnostics-v1';
 import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20261215-reorg-single-preview-v1';
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261209-alternative-choice-bundles-v1';
@@ -13,7 +13,7 @@ import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-tas
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-flow-v14';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-flow-v12';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-auto-partition-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSelectedStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reorg-flow-v12';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -94,7 +94,28 @@ function readGeneratedOutcomeSummary(responseText) {
 }
 
 const extractText = (response) => response?.output?.flatMap((item) => item.content || [])
-  .find((item) => item.type === 'output_text')?.text;
+  .filter((item) => item.type === 'output_text')
+  .map((item) => typeof item.text === 'string' ? item.text : '')
+  .join('');
+
+function structuredResponseDiagnostics(response, outputText, { pageNumber = null, evaluationPass = null } = {}) {
+  return {
+    kind: 'invalid_structured_output',
+    ...(Number.isSafeInteger(pageNumber) ? { pageNumber } : {}),
+    ...(Number.isSafeInteger(evaluationPass) ? { evaluationPass } : {}),
+    responseStatus: typeof response?.status === 'string' ? response.status : 'unknown',
+    incompleteReason: typeof response?.incomplete_details?.reason === 'string'
+      ? response.incomplete_details.reason : null,
+    outputItems: (Array.isArray(response?.output) ? response.output : []).map((item) => ({
+      type: typeof item?.type === 'string' ? item.type : 'unknown',
+      ...(typeof item?.role === 'string' ? { role: item.role } : {}),
+      contentTypes: (Array.isArray(item?.content) ? item.content : [])
+        .map((content) => typeof content?.type === 'string' ? content.type : 'unknown')
+    })),
+    outputTextLength: outputText.length,
+    outputText
+  };
+}
 const PROPOSAL_OUTPUT_RULES = `会話と作業範囲
 - scope.editableClassesは各要素が[id,名称,種類,現在の親IDまたはnull]の配列です。IDで対象を照合し、名称・種類・親IDで判定してください。
 - 確認質問への回答履歴を指示として考慮します。継続作業では、確認された条件だけを更新し、元の目的と保存済み編集対象を縮小しません。「AIの判断で進めて」は合意済みの対象範囲を維持します。reorganizationFeedbackがある再評価では、固定済みのscopeと前回結果を使い、階層読み取りツールを再実行しません。
@@ -614,7 +635,23 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         deferExplicitHolds: isFixedReorganizationPage,
         validate: async (response) => {
           await onProgress?.({ type: 'proposal_validation', plan });
-          const parsedRaw = JSON.parse(requireText(response.response));
+          const responseText = extractText(response.response) || '';
+          let parsedRaw;
+          try {
+            parsedRaw = JSON.parse(responseText.trim());
+          } catch (cause) {
+            const diagnosticDetails = structuredResponseDiagnostics(response.response, responseText, {
+              pageNumber: workContext.reorganizationPageNumber,
+              evaluationPass
+            });
+            const error = new SyntaxError(
+              `AI応答をJSONとして解析できませんでした（${cause?.message || 'JSON parse error'}、API状態=${diagnosticDetails.responseStatus}、本文${responseText.length}文字）。`
+            );
+            error.code = 'INVALID_STRUCTURED_OUTPUT';
+            error.cause = cause;
+            error.diagnosticDetails = diagnosticDetails;
+            throw error;
+          }
           const raw = moveTargetClusters
             ? expandClusteredMoveResponse(parsedRaw, moveTargetClusters.membersByRepresentative)
             : parsedRaw;
@@ -1247,6 +1284,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const structureRequest = await requestReorganizationStructurePlan({
           client, config, candidates, responseSchema: REORGANIZATION_PLAN_SCHEMA,
           maxRequestBytes: MAX_PROPOSAL_REQUEST_BYTES, signal, onProgress,
+          structurePartitioningCheckpoint: work.checkpoint?.structurePartitioning,
+          structurePartitioningScopeSignature: scopeSignature,
+          onPartitionCheckpoint: (state) => onCheckpoint?.({ structurePartitioning: state }),
           requireText,
         normalizePlan: (plan, { phase } = {}) => {
           let categories = Array.isArray(plan?.categories) ? [...plan.categories] : [];
@@ -1377,13 +1417,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }
         });
         if (!structureRequest.selectedInput) {
-          return { status: 'failed', message: '全体構造案の入力を自動縮小してもサイズ上限を超えます。選択範囲を分けて再依頼してください。', metrics: totalMetrics };
+          return { status: 'failed', message: structureRequest.error?.message || '対象を保持したまま構造案入力を分割できませんでした。', metrics: totalMetrics };
         }
         const { rawPlan, metrics: structureMetrics, error: structureError } = structureRequest;
         if (structureError) {
           addMetrics(structureMetrics);
           if (signal?.aborted || structureError?.name === 'AbortError') return { status: 'interrupted', message: '全体構造案の作成を中断しました。', metrics: totalMetrics };
-          if (structureError?.code === 'request_too_large') return { status: 'failed', message: '全体構造案の入力を自動縮小してもサイズ上限を超えます。選択範囲を分けて再依頼してください。', metrics: totalMetrics };
+          if (structureError?.code === 'request_too_large') return { status: 'failed', message: structureError.message || '対象を保持したまま構造案入力を分割できませんでした。', metrics: totalMetrics };
           const failureMessage = `全体構造案を作成できませんでした。${String(structureError?.message || '').slice(0, 500)}`;
           const failedStructurePlan = {
             version: 'fixed-reorganization-structure-v15', structureSignature,
@@ -1403,6 +1443,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           await onCheckpoint?.(checkpoint);
           return { status: 'failed', message: failureMessage, metrics: totalMetrics, checkpoint };
         }
+        if (work.checkpoint?.structurePartitioning) await onCheckpoint?.({ structurePartitioning: null });
         addMetrics(structureMetrics);
         let structureCategories = Array.isArray(rawPlan?.categories) ? [...rawPlan.categories] : [];
         structureCategories = structureCategories.map((item) => item?.k === 'new_middle' && !item.q

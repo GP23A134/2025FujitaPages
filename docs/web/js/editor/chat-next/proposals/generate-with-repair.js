@@ -99,6 +99,9 @@ function mergeReevaluatedResult(firstResult, retryResult, retryTargetIds) {
     targetReviews,
     blocked,
     structureAssessment,
+    responseDiagnostics: [
+      ...(firstResult?.responseDiagnostics || []), ...(retryResult?.responseDiagnostics || [])
+    ],
     missingTargetCount: targetReviews.filter((review) => review.disposition === 'unprocessed').length,
     reevaluateTargetIds: targetReviews.filter((review) => ['hold', 'unprocessed'].includes(review.disposition))
       .map((review) => review.targetId),
@@ -112,7 +115,11 @@ export async function generateProposalWithSingleRepair({ generate, validate, ree
   }
   const check = async (response) => {
     try { return await validate(response); }
-    catch (error) { return { proposals: [], scopeRequests: [], blocked: [{ reason: error?.message || 'AI応答を検証できませんでした。' }] }; }
+    catch (error) { return {
+      proposals: [], scopeRequests: [],
+      blocked: [{ reason: error?.message || 'AI応答を検証できませんでした。' }],
+      ...(error?.diagnosticDetails ? { responseDiagnostics: [error.diagnosticDetails] } : {})
+    }; }
   };
 
   const firstResponse = await generate();
@@ -141,7 +148,10 @@ export async function generateProposalWithSingleRepair({ generate, validate, ree
     response: repairResponse,
     validation: needsHoldReevaluation
       ? mergeReevaluatedResult(firstResult, repairResult, retryTargetIds)
-      : repairResult,
+      : {
+        ...repairResult,
+        responseDiagnostics: [...(firstResult?.responseDiagnostics || []), ...(repairResult?.responseDiagnostics || [])]
+      },
     attempts: 2
   };
 }

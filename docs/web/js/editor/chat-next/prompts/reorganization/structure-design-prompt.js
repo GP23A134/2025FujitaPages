@@ -41,3 +41,5 @@ export function createReorganizationStructureSystemPrompt({
     : 'categoriesを空配列で返してはいけません。対象を分類できる中間クラスを含めてください。');
   return instructions.join('\n');
 }
+
+export const REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT = `分割して作成した構造案を、固定ルートごとに一つの整合した全体構造へ統合します。candidateCategoriesは各分割入力から得た候補です。内容が同じ、または重複する分類先を統合し、異なる分類軸や抽象度の混在を避けてください。各固定ルートの意味範囲を保ち、分類基準と親子関係が明確な構造にしてください。異なる固定ルートのカテゴリを統合したり、固定ルート自体をcategoriesへ含めたりしないでください。候補のうち意味の異なる分類は保持し、候補にない対象や分類概念を追加しません。親子関係のある概念は階層で表してください。クラス名は原則一つの分類概念を表す名詞句にし、中点や接続詞で独立した分類先を併記しません。分類基準の説明文では接続詞を使えます。出力はcategoriesだけにし、全カテゴリを親から子の順に並べてください。kindはnew_middleにし、iは全体で一意にします。最上位カテゴリのpには該当group.keyを指定し、子カテゴリではpをnull、qに親カテゴリのiを指定します。固定ルートやcandidateCategoriesの部分案の一部を省略せず、統合後の全体構造を返してください。指定JSONスキーマに従い、直接例示は追加しません。`;
