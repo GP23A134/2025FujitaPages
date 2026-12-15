@@ -14,7 +14,7 @@ import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=202
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-flow-v14';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261215-reorg-auto-partition-v1';
-import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSelectedStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reorg-flow-v12';
+import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, reuseSelectedStructureCategories, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261215-reuse-guard-v2';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261208-fixed-reorganization-proposals-v1';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261215-reorg-cleanup-v2';
@@ -1232,9 +1232,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           eligibleDestinations
         } : null;
         const eligibleParentIds = new Set(eligibleParents.map((item) => item.id));
-        const cleanupReplaceableMiddleIds = new Set(classes
-          .filter((item) => item.type === 'middle' && structureScopeIds.has(item.id) && !fixedRootIds.has(item.id))
-          .map((item) => item.id));
         const rootParentLocalIdByGroupKey = new Map([...fixedRootIds].sort((left, right) => String(left).localeCompare(String(right)))
           .map((id, index) => [`R${index + 1}`, id]));
         const rootParentOpaqueIdByGroupKey = new Map([...rootParentLocalIdByGroupKey]
@@ -1321,9 +1318,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             .forEach((item) => newKeyCounts.set(item.i, (newKeyCounts.get(item.i) || 0) + 1));
           const newCategorySignatures = new Set();
           const existingCategoryIds = new Set();
-          const reusedExistingMiddleIds = new Set(rawCategories
-            .filter((item) => item?.k === 'existing_middle' && typeof item.c === 'string')
-            .map((item) => item.c));
           for (const item of rawCategories) {
             if (item?.k !== 'new_middle' || !item.i) continue;
             const parentId = item.q ? newParentByKey.get(item.q)
@@ -1363,11 +1357,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               newCategorySignatures.add(categorySignature);
               const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLowerCase();
               const conflictingExisting = classes.filter((candidate) => {
-                if (!structureScopeIds.has(candidate.id)) return false;
                 if (!['top', 'middle'].includes(candidate.type)
                   || String(candidate.label || '').normalize('NFKC').trim().toLowerCase() !== normalizedLabel) return false;
-                if (candidate.type === 'middle' && cleanupReplaceableMiddleIds.has(candidate.id)
-                  && !reusedExistingMiddleIds.has(fullSnapshot.opaqueIdByLocalId.get(candidate.id))) return false;
                 return true;
               }).map((candidate) => ({
                 label: candidate.label,
@@ -1380,7 +1371,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 : classById.get(parentId)?.label;
               return {
                 ...item,
-                invalidReasons: ['新設分類先の名称が再利用対象外の既存クラスと衝突しています'],
+                invalidReasons: ['既存の上位クラスまたは中間クラスに同名クラスがあります。直接選択された中間クラスだけが再利用対象です。同名の既存クラスを新設クラスに置き換える案は作成できません'],
                 plannedParentLabel: plannedParent || '',
                 conflictingExisting
               };
@@ -1667,7 +1658,18 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             categoryKeyByParentId.set(item.id, key);
             return { key, selectionId: null, parentKey: null, label: item.label, kind: '上位クラス', criteria: '', readOnly: true };
           });
-          let structureItems = [...upperStructureItems, ...fixedStructurePlan.categories.map((category) => {
+          const fixedMiddleRootItems = [...fixedRootIds]
+            .map((id) => classes.find((item) => item.id === id && item.type === 'middle'))
+            .filter(Boolean)
+            .map((item) => {
+              const key = `fixed-middle:${fullSnapshot.opaqueIdByLocalId.get(item.id) || item.id}`;
+              categoryKeyByParentId.set(item.id, key);
+              return {
+                key, selectionId: null, parentKey: null, label: item.label,
+                kind: '選択した中間クラス', criteria: 'このクラスの配下を再編します。クラス自体は変更しません。', readOnly: true
+              };
+            });
+          let structureItems = [...upperStructureItems, ...fixedMiddleRootItems, ...fixedStructurePlan.categories.map((category) => {
             const duplicateMatches = category.kind === 'new_middle'
               ? classes.filter((item) => item.type === 'middle'
                 && String(item.label || '').trim() === String(category.label || '').trim())
