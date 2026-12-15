@@ -526,7 +526,10 @@ function moveHeldToMiddle(middleId) {
   // その配下の親子関係を保つ。別に選択された枝だけを個別の移動対象にする。
   const belowSelectedTop = new Set();
   selectedTopIds.forEach((id) => descendantIds(id).forEach((descendantId) => belowSelectedTop.add(descendantId)));
-  const movingMiddleIds = new Set([...selectedMiddleIds].filter((id) => !belowSelectedTop.has(id)));
+  const selectedMiddleCandidates = [...selectedMiddleIds].filter((id) => !belowSelectedTop.has(id));
+  const belowSelectedMiddle = new Set();
+  selectedMiddleCandidates.forEach((id) => descendantIds(id).forEach((descendantId) => belowSelectedMiddle.add(descendantId)));
+  const movingMiddleIds = new Set(selectedMiddleCandidates.filter((id) => !belowSelectedMiddle.has(id)));
   const belowMovingMiddle = new Set();
   movingMiddleIds.forEach((id) => descendantIds(id).forEach((descendantId) => belowMovingMiddle.add(descendantId)));
   const movingTargetIds = new Set([...selectedTargetIds].filter((id) =>
