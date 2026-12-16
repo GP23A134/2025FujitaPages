@@ -21,7 +21,7 @@ export function buildReorganizationReasonGroups(proposals, classes = [], structu
         const existing = classById.get(destinationId);
         const category = categories.find((entry) => entry.kind === 'existing_middle'
           ? entry.classId === destinationId
-          : entry.tempId === destinationId || entry.label === (addition?.label || existing?.label));
+          : entry.tempId === destinationId);
         group = {
           destinationId,
           label: String(addition?.label || existing?.label || category?.label || '').slice(0, 160),

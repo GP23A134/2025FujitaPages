@@ -5,7 +5,6 @@ function plannedAdditionOperationMatches(operation, addition) {
     : parent?.kind === 'existing_class' ? parent.classId : null;
   return operation?.type === 'add_middle_class'
     && operation.tempId === addition?.temporaryId
-    && operation.label === addition?.label
     && actualParentId === expectedParentId;
 }
 
@@ -27,6 +26,17 @@ export function completeFixedReorganizationProposals(response, structurePlan) {
   const preparedProposals = [];
   for (const proposal of response.proposals) {
     const operations = (Array.isArray(proposal?.operations) ? proposal.operations : []).map((operation) => {
+      const plannedAddition = operation?.type === 'add_middle_class'
+        ? planned.get(operation.tempId) : null;
+      if (plannedAddition) {
+        return {
+          ...operation,
+          label: plannedAddition.label,
+          newParent: planned.has(plannedAddition.parentId)
+            ? { kind: 'temporary_class', classId: null, tempId: plannedAddition.parentId }
+            : { kind: 'existing_class', classId: plannedAddition.parentId, tempId: null }
+        };
+      }
       const ref = operation?.newParent;
       if (ref?.kind !== 'existing_class' || !planned.has(ref.classId)) return operation;
       return {

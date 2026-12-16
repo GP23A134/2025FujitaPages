@@ -143,14 +143,15 @@ export function mergeReorganizationPageResults(pageResults, editor, structurePla
     for (const operation of item.operations || []) {
       if (operation.type !== 'addClass' || !operation.temporaryId) continue;
       const parentId = canonicalByTemporaryId.get(operation.parentId) || operation.parentId || '';
-      const key = JSON.stringify([
-        operation.classType,
-        String(operation.label || '').normalize('NFKC').trim().toLocaleLowerCase(),
-        parentId
-      ]);
+      const key = JSON.stringify([operation.classType || 'middle', operation.temporaryId, parentId]);
       const canonicalId = `reorg:${stableHash(key)}`;
       canonicalByTemporaryId.set(operation.temporaryId, canonicalId);
-      if (!additionByCanonicalId.has(canonicalId)) additionByCanonicalId.set(canonicalId, {
+      const existingAddition = additionByCanonicalId.get(canonicalId);
+      if (existingAddition && (existingAddition.classType !== operation.classType
+        || existingAddition.parentId !== parentId)) {
+        throw new Error(`新設クラスID「${operation.temporaryId}」に異なる親が指定されています。`);
+      }
+      if (!existingAddition) additionByCanonicalId.set(canonicalId, {
         ...operation, temporaryId: canonicalId, parentId
       });
     }

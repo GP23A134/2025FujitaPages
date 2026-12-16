@@ -210,7 +210,6 @@ function applyTreeSubtreeSelection(rootIds, selected) {
 }
 
 function syncTreeSelectionAppearance() {
-  heldTopClasses.forEach((item, id) => { if (isUnclassified(item)) heldTopClasses.delete(id); });
   middleTreeNodeById.forEach((summary, id) => summary.classList.toggle('is-selected', heldMiddleClasses.has(id)));
   topTreeNodeById.forEach((summary, id) => summary.classList.toggle('is-selected', heldTopClasses.has(id)));
   middleCheckboxById.forEach((checkbox, id) => { checkbox.checked = heldMiddleClasses.has(id); });
@@ -291,7 +290,7 @@ const restoredSelection = window.__workspaceSelectionToRestore;
 if (restoredSelection) {
   restoredSelection.instances?.forEach((id) => { const item = classById.get(id); if (item && classKind(item) === 'class') heldInstances.set(id, item); });
   restoredSelection.middleClasses?.forEach((id) => { const item = classById.get(id); if (item && classKind(item) === 'middle') heldMiddleClasses.set(id, item); });
-  restoredSelection.topClasses?.forEach((id) => { const item = classById.get(id); if (item && classKind(item) === 'top' && !isUnclassified(item)) heldTopClasses.set(id, item); });
+  restoredSelection.topClasses?.forEach((id) => { const item = classById.get(id); if (item && classKind(item) === 'top') heldTopClasses.set(id, item); });
 }
 const editUndoStack = [];
 const editRedoStack = [];
@@ -342,7 +341,7 @@ function restoreEditState(snapshot) {
   heldTopClasses.clear();
   (snapshot.selection?.topClasses || []).forEach((id) => {
     const item = classById.get(id);
-    if (item && classKind(item) === 'top' && !isUnclassified(item)) heldTopClasses.set(id, item);
+    if (item && classKind(item) === 'top') heldTopClasses.set(id, item);
   });
   if (heldDestinationId && !classById.has(heldDestinationId)) heldDestinationId = '';
   recentHeldDestinationIds = [...(snapshot.recentDestinations || [])];
@@ -509,17 +508,17 @@ function ensureUnclassified() {
   return { top };
 }
 
-function moveClassMembersToUnclassified(classId) {
-  // 削除対象の直下にある対象クラスだけを未分類へ移す。
-  // 配下の中間クラスの階層は、削除後に親へ付け替えるため維持する。
+function moveDirectClassMembers(classId, destinationId = null) {
+  // 削除対象の直下にある対象クラスだけを指定先へ移す。
+  // 移動先がない場合は未分類を受け皿にする。
   const members = data.classData.relations
     .filter((relation) => relation.parent === classId && kind(relation.child) === 'class')
     .map((relation) => relation.child);
   if (!members.length) return 0;
-  const { top } = ensureUnclassified();
+  const destination = classById.get(destinationId) || ensureUnclassified().top;
   const memberIds = new Set(members);
   data.classData.relations = data.classData.relations.filter((relation) => !memberIds.has(relation.child));
-  members.forEach((id) => addRelation(id, top.id));
+  members.forEach((id) => addRelation(id, destination.id));
   return members.length;
 }
 

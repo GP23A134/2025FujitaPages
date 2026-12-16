@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261215-reuse-guard-v5';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261216-ai-structure-reuse-v2';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261214-structure-before-moves-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -12,7 +12,7 @@ import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-contro
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261215-response-json-diagnostics-v3';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
-import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261215-kge-version-v14';
+import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261216-kge-version-v17';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261211-replan-scope-rebuild-v1';
 import { recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -435,24 +435,8 @@ function appendReorganizationStructureCard(result) {
         name.hidden = false;
         labelInput.hidden = true;
         editLabelButton.hidden = false;
-        content.querySelectorAll('[data-duplicate-label]').forEach((warning) => {
-          warning.hidden = warning.dataset.duplicateLabel !== label;
-        });
-        const sameParentDuplicate = items.some((candidate) => candidate !== item
-          && candidate.kind === '新設'
-          && (candidate.parentKey || null) === (item.parentKey || null)
-          && String(candidate.label || '').trim() === label);
-        const existingDuplicate = (item.duplicateWarnings || []).find((duplicate) =>
-          String(duplicate.label || '').trim() === label);
-        if (sameParentDuplicate || existingDuplicate) {
-          labelValidation.textContent = sameParentDuplicate
-            ? '同じ親の構造案に同名の新設クラスがあります。'
-            : `同名の既存中間クラスがあります（${existingDuplicate.parentLabel}配下）。`;
-          labelValidation.hidden = false;
-        } else {
-          labelValidation.textContent = '名称を反映しました。重複は見つかりませんでした。';
-          labelValidation.hidden = false;
-        }
+        labelValidation.textContent = '名称を反映しました。';
+        labelValidation.hidden = false;
       };
       labelInput.addEventListener('blur', commitLabel);
       labelInput.addEventListener('keydown', (event) => {
@@ -523,17 +507,6 @@ function appendReorganizationStructureCard(result) {
       criteria.className = 'ai-structure-plan-criteria-text';
       criteria.textContent = item.criteria;
       content.append(criteria);
-    }
-    for (const duplicate of item.duplicateWarnings || []) {
-      const warning = document.createElement('p');
-      warning.className = 'ai-structure-plan-duplicate-warning';
-      warning.dataset.duplicateLabel = String(duplicate.label || '').trim();
-      warning.hidden = warning.dataset.duplicateLabel !== String(item.label || '').trim();
-      warning.textContent = `同名の既存中間クラスがあります（${duplicate.parentLabel}配下）。`
-        + (duplicate.inScope
-          ? '選択・共有範囲内です。再利用せず、配下を新設クラスへ移して既存クラスを削除します。'
-          : '選択・共有範囲外ですが、再編案の適用時に配下を新設クラスへ移して既存クラスを削除します。');
-      content.append(warning);
     }
     card.append(content);
     if (children.length) {

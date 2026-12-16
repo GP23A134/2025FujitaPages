@@ -398,8 +398,6 @@ document.addEventListener('keydown', (event) => {
     }
     const item = items[0];
     if (!item || !deleteClass(item)) return;
-    heldInstances.clear(); heldMiddleClasses.clear(); heldTopClasses.clear();
-    syncTreeSelectionAppearance(); renderInstances();
     return;
   }
   if (selectedRoots.length > 1) {
@@ -706,8 +704,8 @@ function buildAiTargetContext(all, hierarchyClasses) {
 // AIモジュールへ選択範囲とクラス構造だけを渡す画面内API。個別インスタンスは公開しない。
 window.classEditorAI = {
   get isSelectionLocked() { return aiSelectionLocked; },
-  get selectedIds() { return [...heldInstances.keys(), ...heldMiddleClasses.keys(), ...heldTopClasses.keys()]; },
-  get selectionSnapshot() { return { instances: [...heldInstances.keys()], middleClasses: [...heldMiddleClasses.keys()], topClasses: [...heldTopClasses.keys()] }; },
+  get selectedIds() { return [...heldInstances.keys(), ...heldMiddleClasses.keys(), ...[...heldTopClasses.keys()].filter((id) => !isUnclassified(classById.get(id)))]; },
+  get selectionSnapshot() { return { instances: [...heldInstances.keys()], middleClasses: [...heldMiddleClasses.keys()], topClasses: [...heldTopClasses.keys()].filter((id) => !isUnclassified(classById.get(id))) }; },
   setSelectedIds(ids) {
     if (aiSelectionLocked) return false;
     const selectionBefore = snapshotEditState();
@@ -952,12 +950,13 @@ window.classEditorAI = {
         const label = String(operation.label).trim();
         if (label === '未分類') throw new Error('未分類クラスは新設できません。');
         const existingClass = candidateClasses.find((item) => item.type === operation.classType && item.label.trim() === label);
-        if (existingClass) {
+        if (existingClass && operationPolicy?.allowDuplicateLabels !== true) {
           if (!availableReference(existingClass.id)) throw new Error(`同じ種類の「${label}」は既にありますが、選択範囲または共有範囲に含まれていません。`);
           temporaryIds.set(operation.temporaryId, existingClass.id);
           return;
         }
-        if (operation.classType === 'middle' && candidateClasses.some((item) => item.type === 'top' && item.label.trim() === label)) {
+        if (operationPolicy?.allowDuplicateLabels !== true
+          && operation.classType === 'middle' && candidateClasses.some((item) => item.type === 'top' && item.label.trim() === label)) {
           throw new Error(`同名の上位クラス「${label}」があるため、中間クラスとして追加できません。`);
         }
         temporaryIds.set(operation.temporaryId, id);

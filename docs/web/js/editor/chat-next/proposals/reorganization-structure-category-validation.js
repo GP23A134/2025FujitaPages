@@ -51,65 +51,6 @@ export function applyDirectStructurePlanLabelOverrides(structurePlan, selectedSt
   return { ...structurePlan, categories, additions };
 }
 
-export function reuseSelectedStructureCategories(categories, {
-  eligibleDestinations = [], selectedExistingMiddleIds = new Set(),
-  localIdByOpaqueId = new Map(), opaqueIdByLocalId = new Map(),
-  rootParentOpaqueIdByGroupKey = new Map()
-} = {}) {
-  const resolvedNewKeys = new Map();
-  return (categories || []).map((category) => {
-    let item = category;
-    if (item?.q && resolvedNewKeys.has(item.q)) {
-      const resolvedParentId = resolvedNewKeys.get(item.q);
-      if (resolvedParentId) {
-        item = { ...item, p: opaqueIdByLocalId.get(resolvedParentId) || null, q: null };
-      }
-    }
-    if (!['new_middle', 'existing_middle'].includes(item?.k)) return item;
-
-    const normalizedLabel = String(item.n || '').normalize('NFKC').trim().toLocaleLowerCase();
-    const matches = normalizedLabel
-      ? eligibleDestinations.filter((destination) => {
-        const localId = localIdByOpaqueId.get(destination.id);
-        return selectedExistingMiddleIds.has(destination.id) && localId
-          && String(destination.label || '').normalize('NFKC').trim().toLocaleLowerCase() === normalizedLabel;
-      }) : [];
-    if (matches.length > 1) {
-      if (item.i) resolvedNewKeys.set(item.i, null);
-      return {
-        ...item,
-        selectionAmbiguity: matches.map((candidate) => ({
-          id: candidate.id, label: candidate.label, parentLabel: candidate.parentLabel || ''
-        }))
-      };
-    }
-    const existing = matches[0] || null;
-    if (item.k === 'existing_middle') {
-      const matchedExisting = existing && existing.id === item.c;
-      return {
-        ...item,
-        selectionResolvedByApp: Boolean(matchedExisting),
-        p: !item.q && rootParentOpaqueIdByGroupKey.has(item.p)
-          ? rootParentOpaqueIdByGroupKey.get(item.p) : item.p
-      };
-    }
-    const existingClassId = existing ? localIdByOpaqueId.get(existing.id) : null;
-    if (existingClassId) {
-      if (item.i) resolvedNewKeys.set(item.i, existingClassId);
-      return {
-        ...item,
-        k: 'existing_middle', c: existing.id, i: null,
-        selectionResolvedByApp: true,
-        p: !item.q && rootParentOpaqueIdByGroupKey.has(item.p)
-          ? rootParentOpaqueIdByGroupKey.get(item.p) : item.p
-      };
-    }
-    if (item.i) resolvedNewKeys.set(item.i, null);
-    // classId is meaningful only for existing_middle. Ignore stale model IDs on new nodes.
-    return item.c === null ? item : { ...item, c: null };
-  });
-}
-
 export function resetDraftNewStructureCategories(categories, previousStructure = [], revisionScope = 'full', selectedStructureNodes = []) {
   const current = Array.isArray(categories) ? [...categories] : [];
   const previousCategories = (previousStructure || []).filter((item) => ['existing_middle', 'new_middle'].includes(item?.kind));

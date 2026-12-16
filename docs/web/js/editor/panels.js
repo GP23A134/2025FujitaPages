@@ -25,7 +25,8 @@ function deleteClassTreeNode(item) {
   const parentId = data.classData.relations.find((relation) => relation.child === item.id)?.parent;
   const deletedType = classKind(item);
   const middleChildren = directChildren.filter((id) => classKind(classById.get(id)) === 'middle');
-  const moved = moveClassMembersToUnclassified(item.id);
+  const memberDestinationId = deletedType === 'top' ? null : parentId;
+  const moved = moveDirectClassMembers(item.id, memberDestinationId);
   data.classData.relations = data.classData.relations.filter((relation) => relation.child !== item.id && relation.parent !== item.id);
   if (middleChildren.length) {
     if (classKind(item) === 'top') {
@@ -51,18 +52,33 @@ function deleteClassTreeNode(item) {
       ? `直下の中間クラス${middleChildren.length}件を上位クラスにしました。`
       : `直下の中間クラス${middleChildren.length}件を親クラスへ移動しました。`
     : '';
-  return { label: item.label, moved, promotionMessage, middleChildrenCount: middleChildren.length };
+  return { label: item.label, moved, promotionMessage, middleChildrenCount: middleChildren.length, parentId };
 }
 function deleteClass(item) {
   if (item.label === '未分類') return false;
-  if (!window.confirm(`「${item.label}」を削除しますか？所属するクラスは未分類へ移動します。`)) return false;
+  if (!window.confirm(`「${item.label}」を削除しますか？直下の対象クラスは直接の親へ移動し、親がない場合は未分類へ移動します。`)) return false;
   const undoBefore = snapshotEditState();
   const result = deleteClassTreeNode(item);
+  selectAfterClassDeletion(classKind(item) === 'top' ? null : result.parentId);
   hasUnsavedChanges = true;
   recordEditHistory(undoBefore, '', '削除');
-  logEditAction(`${result.label}を削除しました。${result.promotionMessage}${result.moved}件を未分類へ移動しました。`);
+  logEditAction(`${result.label}を削除しました。${result.promotionMessage}直下の対象クラス${result.moved}件を親クラスまたは未分類へ移動しました。`);
   render();
   return true;
+}
+function selectAfterClassDeletion(classId) {
+  heldInstances.clear();
+  heldMiddleClasses.clear();
+  heldTopClasses.clear();
+  const item = classById.get(classId) || ensureUnclassified().top;
+  if (classKind(item) === 'middle') {
+    heldMiddleClasses.set(item.id, item);
+    heldKindView = 'middle';
+  } else {
+    heldTopClasses.set(item.id, item);
+    heldKindView = 'top';
+  }
+  syncTreeSelectionAppearance();
 }
 function deleteClasses(items) {
   const candidates = [...new Map((items || [])
@@ -87,18 +103,34 @@ function deleteClasses(items) {
     return depth;
   };
   candidates.sort((left, right) => depthOf(right.id) - depthOf(left.id));
-  if (!window.confirm(`選択した上位${topCount}件・中間${middleCount}件（${labels}${omitted}）を削除しますか？末端クラスは削除せず、配下のクラスは既存ルールで付け替えます。`)) return false;
+  if (!window.confirm(`選択した上位${topCount}件・中間${middleCount}件（${labels}${omitted}）を削除しますか？直下の対象クラスは直接の親へ移動し、上位クラスに親がない場合は未分類へ移動します。`)) return false;
+  const deletedIds = new Set(candidates.map((item) => item.id));
+  const middleCandidates = candidates.filter((item) => classKind(item) === 'middle');
+  const middleRoots = middleCandidates.filter((item) => {
+    let parentId = parentByChild.get(item.id);
+    const visited = new Set([item.id]);
+    while (parentId && !visited.has(parentId)) {
+      if (deletedIds.has(parentId) && classKind(classById.get(parentId)) === 'middle') return false;
+      visited.add(parentId);
+      parentId = parentByChild.get(parentId);
+    }
+    return true;
+  });
+  const selectedDeletionRoot = middleRoots.sort((left, right) => depthOf(left.id) - depthOf(right.id))[0] || null;
+  const selectedParentId = selectedDeletionRoot
+    ? parentByChild.get(selectedDeletionRoot.id)
+    : null;
+  const survivingSelectionId = selectedParentId && !deletedIds.has(selectedParentId)
+    ? selectedParentId : null;
   const undoBefore = snapshotEditState();
   const results = candidates.map((item) => deleteClassTreeNode(item));
-  heldInstances.clear();
-  heldMiddleClasses.clear();
-  heldTopClasses.clear();
+  selectAfterClassDeletion(survivingSelectionId);
   hasUnsavedChanges = true;
   syncTreeSelectionAppearance();
   recordEditHistory(undoBefore, '', 'クラス一括削除');
   const movedCount = results.reduce((sum, result) => sum + result.moved, 0);
   const promotionCount = results.reduce((sum, result) => sum + result.middleChildrenCount, 0);
-  logEditAction(`上位・中間クラス${results.length}件を削除しました。${promotionCount ? `直下の中間クラス${promotionCount}件を付け替えました。` : ''}${movedCount}件を未分類へ移動しました。`);
+  logEditAction(`上位・中間クラス${results.length}件を削除しました。${promotionCount ? `直下の中間クラス${promotionCount}件を付け替えました。` : ''}直下の対象クラス${movedCount}件を親クラスまたは未分類へ移動しました。`);
   render();
   return true;
 }

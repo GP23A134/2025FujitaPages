@@ -13,7 +13,6 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
   const stagedStructureIds = new Set();
   const plannedTemporaryIds = new Map();
   const structureProposalByTemporaryId = new Map();
-  const temporaryNameKeys = new Map();
   const additionsByTemporaryId = new Map();
   const uniqueId = (base) => {
     let id = base;
@@ -32,7 +31,6 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
       const previousAddition = additionsByTemporaryId.get(operation.temporaryId);
       if (previousAddition) {
         const sameDefinition = previousAddition.operation.classType === operation.classType
-          && String(previousAddition.operation.label || '').trim() === String(operation.label || '').trim()
           && previousAddition.operation.parentId === operation.parentId;
         if (!sameDefinition) {
           throw new Error(`再編案で新設クラスの仮ID「${operation.temporaryId}」が異なる内容に使われています。`);
@@ -42,11 +40,6 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
         plannedTemporaryIds.set(operation.temporaryId, previousAddition.plannedId);
         continue;
       }
-      const nameKey = `${operation.classType}:${String(operation.label || '').trim()}`;
-      if (temporaryNameKeys.has(nameKey)) {
-        throw new Error(`再編案で同じ種類の「${operation.label}」が重複して追加されています。共通の追加先を1つにまとめて再提案してください。`);
-      }
-      temporaryNameKeys.set(nameKey, true);
       const plannedId = `${structurePlanId || 'structure'}:${localKey}`;
       additionsByTemporaryId.set(operation.temporaryId, { operation, item, items: [item], plannedId });
       plannedTemporaryIds.set(localKey, plannedId);
@@ -97,6 +90,7 @@ export function stageDesignProposals(proposals, alternativeGroups, editor, struc
     editor.applyOperations(orderedAdditions, baseFingerprints.values().next().value,
       [...new Set(sourceItems.flatMap((item) => item.editableIds || []))], [...authorizedIds], {
         allowedTypes: ['addClass'],
+        allowDuplicateLabels: sourceItems.some((item) => item.operationPolicy?.allowDuplicateLabels === true),
         addClassTypes: [...new Set(orderedAdditions.map((operation) => operation.classType))]
       });
   }

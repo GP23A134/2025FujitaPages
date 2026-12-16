@@ -32,7 +32,7 @@ export function buildPagedReorganizationCheckpoint({
     remainingIds: orderedTargetIds.filter((id) => !reviewedIds.has(id)),
     dataVersion: dataVersion || '',
     pagedReorganization: {
-      version: 'fixed-structure-paged-reorganization-v8', scopeSignature,
+      version: 'fixed-structure-paged-reorganization-v9', scopeSignature,
       sourceFingerprint: sourceFingerprint || '', sourceStateSignature: sourceStateSignature || '',
       pageSize, revisionCount, structureApproval,
       structurePlan, structurePlanState: structurePlanState === 'ready' || structureApproval === 'approved' ? 'ready' : 'planning',
