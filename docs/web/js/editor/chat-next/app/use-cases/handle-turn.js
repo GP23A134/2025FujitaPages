@@ -261,7 +261,7 @@ export function createHandleTurn({
         dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
         scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
       } : await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
-      pendingAnswer = plannedTurn?.turnDisposition === 'answer_pending';
+      pendingAnswer = ['answer_pending', 'continue_work'].includes(plannedTurn?.turnDisposition);
       pendingQuestion = !directStructureLabelReplan && plannedTurn?.turnDisposition === 'respond';
       if (!pendingAnswer && !pendingQuestion) {
         return {
@@ -339,7 +339,7 @@ export function createHandleTurn({
       ? createToolSelectedPlan(message, toolSelectedPlan)
       : null;
     const rawPlan = selectedPlan || plannedTurn || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
-    const receivedPlan = consultationOnly && rawPlan?.turnDisposition === 'start_work'
+    const receivedPlan = consultationOnly && ['start_work', 'continue_work'].includes(rawPlan?.turnDisposition)
       ? convertAccidentalChangePlanToConsultation(rawPlan)
       : rawPlan;
     const isPendingAnswerTurn = pendingAnswer && ['awaiting_user', 'proposal_review'].includes(conversationState.activeWork?.status)
@@ -592,19 +592,24 @@ export function createHandleTurn({
     }
 
     if (plan.turnDisposition === 'respond') {
+      const preserveReviewedWork = conversationState.activeWork?.status === 'proposal_review';
+      const preserveWork = (result) => preserveReviewedWork ? {
+        ...result, workId: conversationState.activeWorkId, pendingWorkPreserved: true
+      } : result;
       const needsData = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
         || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none';
       if (!needsData && plan.reply.trim()) return {
-        status: 'responded', message: [plan.reply, unsupportedNotice].filter(Boolean).join('\n\n'), plan
+        ...preserveWork({ status: 'responded', message: [plan.reply, unsupportedNotice].filter(Boolean).join('\n\n'), plan })
       };
       const answer = await invoke(discussionResponder, 'respond', {
         conversationState, message, plan, signal,
         scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
         expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null
       });
-      return unsupportedNotice && answer?.status === 'responded'
+      const response = unsupportedNotice && answer?.status === 'responded'
         ? { ...answer, message: [answer.message, unsupportedNotice].filter(Boolean).join('\n\n') }
         : answer;
+      return preserveWork(response);
     }
     if (plan.turnDisposition === 'answer_pending') {
       return invoke(pendingAnswerHandler, 'answer', {

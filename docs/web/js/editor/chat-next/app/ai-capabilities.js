@@ -1,4 +1,4 @@
-import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261215-conversation-memo-v2';
+import { DISCUSSION_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT } from '../prompts/discussion/discussion-prompt.js?v=20261216-conversation-draft-bridge-v1';
 import { PROPOSAL_RESPONSE_SCHEMA } from '../proposals/proposal-schema.js?v=20261207-compact-output-v2';
 import { validateProposalResponse, createProposalValidationFailure } from '../proposals/proposal-contract.js?v=20261215-response-json-diagnostics-v1';
 import { clusterEquivalentMoveTargets, expandClusteredMoveResponse } from '../proposals/move-target-clustering.js?v=20261210-exact-move-clusters-v1';
@@ -343,9 +343,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         client, apiKey: config.apiKey, model: config.model, signal, diagnosticTaskLabel: '相談への回答',
         input: [
           { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
+          { role: 'system', content: 'currentDraftは作業中の変更案、latestCompletedWorkは直近の完了済み作業です。applicationStateとproposalStatusesを確認し、提案・合意・部分適用・適用済みを混同しないでください。' },
           { role: 'user', content: JSON.stringify({
             message, taskType: plan.taskType, summary: conversationState.aiSummary || '',
             conversationMemo: conversationState.conversationMemo || null,
+            currentDraft: conversationState.activeWork?.draftContext || null,
+            latestCompletedWork: conversationState.latestCompletedWork || null,
+            currentDataVersion: agentSnapshot?.scope?.dataVersion || '',
             recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary
           }) }
         ],

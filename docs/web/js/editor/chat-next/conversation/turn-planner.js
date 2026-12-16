@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js?v=20261215-conversation-memo-v2';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261215-conversation-memo-v2';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261216-conversation-draft-bridge-v1';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 
@@ -30,13 +30,20 @@ export function buildTurnInput({ message, conversationState, uiSnapshot }) {
       policy: typeof activeWork.policy === 'string' ? activeWork.policy.slice(0, 1500) : '',
       structureMode: activeWork.structureMode || 'existing',
       reorganizationStyle: activeWork.reorganizationStyle || 'not_applicable',
-      status: typeof activeWork.status === 'string' ? activeWork.status : ''
+      status: typeof activeWork.status === 'string' ? activeWork.status : '',
+      draftContext: activeWork.draftContext || null
+    } : null,
+    latestCompletedWork: conversationState?.latestCompletedWork ? {
+      objective: conversationState.latestCompletedWork.objective || '',
+      status: conversationState.latestCompletedWork.status || 'completed',
+      draftContext: conversationState.latestCompletedWork.draftContext || null
     } : null,
     pendingInteraction: pending ? {
       question: typeof pending.question === 'string' ? pending.question.slice(0, 1200) : '',
       options: Array.isArray(pending.options) ? pending.options.slice(0, 4).map((option) => String(option.label || '').slice(0, 300)) : []
     } : null,
     scopeContext: uiSnapshot?.scopeContext || null,
+    currentDataVersion: uiSnapshot?.scopeSnapshot?.dataVersion || uiSnapshot?.scopeSnapshot?.scope?.dataVersion || '',
     selectedClasses: (uiSnapshot?.scopeSnapshot?.context?.classes || [])
       .filter((item) => item.access === 'editable')
       .map(({ id, label, type, parentId, descendantTargetCount }) => ({

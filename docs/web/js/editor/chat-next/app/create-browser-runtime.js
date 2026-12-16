@@ -5,7 +5,7 @@ import { createApiPreferencesRepository } from '../persistence/preferences/api-p
 import { createConversationRepository } from '../persistence/user-history/conversation-repository.js?v=20261215-conversation-memo-v2';
 import { createWorkRepository } from '../persistence/ai-state/work-repository.js?v=20261216-auto-output-partition-v1';
 import { createApiRequestConfig } from '../settings/api/api-settings.js?v=20261208-remove-output-token-setting-v1';
-import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261215-conversation-memo-v2';
+import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261216-conversation-draft-bridge-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261215-conversation-scoped-memo-v1';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
 import { createChatApplication } from './bootstrap.js?v=20261215-pending-answer-normalization-v1';
@@ -40,7 +40,7 @@ export function createBrowserChatRuntime({
   const client = createInstrumentedAiClient(createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage }));
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261215-conversation-memo-v2').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261216-conversation-draft-bridge-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;

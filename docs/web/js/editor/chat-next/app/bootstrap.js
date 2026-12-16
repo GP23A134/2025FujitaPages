@@ -1,5 +1,5 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261215-pending-answer-normalization-v1';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261215-conversation-memo-v2';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261216-conversation-draft-bridge-v1';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261216-conversation-draft-bridge-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 function hasHandler(value, method) {
