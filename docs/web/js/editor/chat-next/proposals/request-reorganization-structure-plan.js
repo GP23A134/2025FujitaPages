@@ -458,10 +458,10 @@ export async function requestReorganizationStructurePlan(options) {
   }
   const rootGroups = payload.selectedTargets?.targetGroups || [];
   let categories = [];
-  for (const group of rootGroups) {
+  for (const [groupIndex, group] of rootGroups.entries()) {
     let pending = partialPlans.filter((part) => part.groupKey === group.key).map((part, partIndex) => {
       const keyMap = new Map(part.categories.filter((item) => item?.k === 'new_middle' && item.i)
-        .map((item) => [item.i, shortKey(`P${partIndex}_`, `${partIndex}:${item.i}`)]));
+        .map((item) => [item.i, shortKey(`G${groupIndex}_P${partIndex}_`, `${groupIndex}:${partIndex}:${item.i}`)]));
       return part.categories.map((item) => ({ ...item,
         ...(item?.k === 'new_middle' ? { i: keyMap.get(item.i) || item.i, q: keyMap.get(item.q) || item.q } : {})
       }));
