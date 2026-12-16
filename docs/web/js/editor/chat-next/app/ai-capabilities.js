@@ -1180,7 +1180,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const scopeClasses = fullSnapshot.context?.classes || [];
         const structureClasses = scopeClasses.filter((item) => {
           const localId = fullSnapshot.localIdByOpaqueId.get(item.id);
-          return item.access !== 'reference_only' && localId && structureScopeIds.has(localId);
+          return localId && structureScopeIds.has(localId)
+            && (item.access !== 'reference_only' || fixedRootIds.has(localId));
         });
         const classByOpaqueId = new Map(scopeClasses.map((item) => [item.id, item]));
         const selectedMiddleRootLocalIds = new Set((fullSnapshot.scope.explicitlySelectedIds || [])
@@ -1304,40 +1305,85 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         },
         findInvalidDestinations: (parsedPlan) => {
           const rawCategories = Array.isArray(parsedPlan?.categories) ? parsedPlan.categories : [];
-          const newParentByKey = new Map();
+          const newCategoriesByKey = new Map();
           const newKeyCounts = new Map();
           rawCategories.filter((item) => item?.k === 'new_middle' && typeof item.i === 'string')
-            .forEach((item) => newKeyCounts.set(item.i, (newKeyCounts.get(item.i) || 0) + 1));
+            .forEach((item) => {
+              newKeyCounts.set(item.i, (newKeyCounts.get(item.i) || 0) + 1);
+              newCategoriesByKey.set(item.i, item);
+            });
           const existingCategoryIds = new Set();
+          const issuesByCategory = new Map();
+          const addIssue = (item, reason) => {
+            if (!issuesByCategory.has(item)) issuesByCategory.set(item, []);
+            issuesByCategory.get(item).push(reason);
+          };
+          const nodeKeyForCategory = (item) => item?.k === 'existing_middle'
+            ? (typeof item.c === 'string' && item.c ? `existing:${item.c}` : null)
+            : item?.k === 'new_middle' && typeof item.i === 'string' && item.i ? `new:${item.i}` : null;
+          const parentNodeForCategory = (item) => {
+            if (item?.q) return newCategoriesByKey.has(item.q) ? `new:${item.q}` : null;
+            if (item?.p) {
+              const localId = rootParentLocalIdByGroupKey.get(item.p)
+                || fullSnapshot.localIdByOpaqueId.get(item.p);
+              const opaqueId = fullSnapshot.opaqueIdByLocalId.get(localId);
+              return opaqueId ? `existing:${opaqueId}` : null;
+            }
+            if (item?.k === 'existing_middle') {
+              const candidate = eligibleDestinations.find((destination) => destination.id === item.c);
+              return candidate?.parentId ? `existing:${candidate.parentId}` : null;
+            }
+            return null;
+          };
+          const plannedParentByNode = new Map();
           for (const item of rawCategories) {
-            if (item?.k !== 'new_middle' || !item.i) continue;
-            const parentId = item.q ? newParentByKey.get(item.q)
-              : rootParentLocalIdByGroupKey.get(item.p) || fullSnapshot.localIdByOpaqueId.get(item.p);
-            if (parentId) {
-              newParentByKey.set(item.i, parentId);
+            const nodeKey = nodeKeyForCategory(item);
+            const parentNodeKey = parentNodeForCategory(item);
+            if (nodeKey && parentNodeKey) plannedParentByNode.set(nodeKey, parentNodeKey);
+          }
+          const parentNodeFor = (nodeKey) => {
+            if (plannedParentByNode.has(nodeKey)) return plannedParentByNode.get(nodeKey);
+            if (!nodeKey.startsWith('existing:')) return null;
+            const localId = fullSnapshot.localIdByOpaqueId.get(nodeKey.slice('existing:'.length));
+            const parentLocalId = localId ? parentByChild.get(localId) : null;
+            const parentOpaqueId = parentLocalId ? fullSnapshot.opaqueIdByLocalId.get(parentLocalId) : null;
+            return parentOpaqueId ? `existing:${parentOpaqueId}` : null;
+          };
+          for (const item of rawCategories) {
+            const startNode = nodeKeyForCategory(item);
+            if (!startNode) continue;
+            let currentNode = startNode;
+            const visited = new Set();
+            while (currentNode) {
+              if (visited.has(currentNode)) {
+                addIssue(item, '分類先と親の関係に循環があります');
+                break;
+              }
+              visited.add(currentNode);
+              currentNode = parentNodeFor(currentNode);
             }
           }
-          return rawCategories.filter((item) => {
+          for (const item of rawCategories) {
             if (!item || !['new_middle', 'existing_middle'].includes(item.k)) {
-              return { ...(item || {}), invalidReasons: ['分類先の種別がnew_middleまたはexisting_middleではありません'] };
+              addIssue(item, '分類先の種別がnew_middleまたはexisting_middleではありません');
+              continue;
             }
-            const malformedReasons = [];
-            if (!String(item.n || '').trim()) malformedReasons.push('分類先の名称nが空です');
-            if (!String(item.r || '').trim()) malformedReasons.push('分類基準rが空です');
-            if (malformedReasons.length) return { ...item, invalidReasons: malformedReasons };
+            if (!String(item.n || '').trim()) addIssue(item, '分類先の名称nが空です');
+            if (!String(item.r || '').trim()) addIssue(item, '分類基準rが空です');
             if (item?.k === 'new_middle') {
-              const parentId = item.q ? newParentByKey.get(item.q)
-                : rootParentLocalIdByGroupKey.get(item.p) || fullSnapshot.localIdByOpaqueId.get(item.p);
-              if (!parentId || (!item.q && !rootParentLocalIdByGroupKey.has(item.p) && !eligibleParentIds.has(item.p))) {
-                return { ...item, invalidReasons: ['新設分類先の親が固定ルートのgroup.keyまたは先行する新設分類先のiに一致しません'] };
+              const hasValidParent = item.q
+                ? newCategoriesByKey.has(item.q)
+                : rootParentLocalIdByGroupKey.has(item.p) || eligibleParentIds.has(item.p);
+              if (!hasValidParent) {
+                addIssue(item, '新設分類先の親が固定ルートのgroup.keyまたは新設分類先のiに一致しません');
               }
               if (typeof item.i !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/u.test(item.i)
                 || newKeyCounts.get(item.i) !== 1 || item.c !== null || (item.q && item.p !== null)) {
-                return { ...item, invalidReasons: ['新設分類先のキー・IDまたは親指定が不正です'] };
+                addIssue(item, '新設分類先のキー・IDまたは親指定が不正です');
               }
-              return false;
+              continue;
             }
-            if (item?.k !== 'existing_middle') return false;
+            if (item?.k !== 'existing_middle') continue;
             const candidate = eligibleDestinations.find((destination) => destination.id === item.c);
             const localId = fullSnapshot.localIdByOpaqueId.get(item.c);
             const parentLocalId = candidate?.parentId
@@ -1355,13 +1401,13 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             if (typeof item.c !== 'string' || !item.c) invalidReasons.push('existing_middleのcに既存クラスIDがありません');
             if (existingCategoryIds.has(item.c)) invalidReasons.push('同じ既存中間クラスが複数回指定されています');
             else if (typeof item.c === 'string' && item.c) existingCategoryIds.add(item.c);
-            if (item.p !== null && item.q !== null) invalidReasons.push('pとqが同時に指定されています');
-            if (item.p !== null && !eligibleParentIds.has(item.p)) invalidReasons.push('既存親pがeligibleParentsにありません');
-            if (item.q !== null && !rawCategories.some((category) => category?.k === 'new_middle' && category.i === item.q)) {
-              invalidReasons.push('新設親qがcategories内のnew_middle.iにありません');
-            }
-            return invalidReasons.length ? { ...item, invalidReasons } : false;
-          });
+            if (item.p != null && item.q != null) invalidReasons.push('pとqが同時に指定されています');
+            if (item.p != null && !eligibleParentIds.has(item.p)) invalidReasons.push('既存親pがeligibleParentsにありません');
+            if (item.q != null && !newCategoriesByKey.has(item.q)) invalidReasons.push('新設親qがcategories内のnew_middle.iにありません');
+            invalidReasons.forEach((reason) => addIssue(item, reason));
+          }
+          return rawCategories.filter((item) => issuesByCategory.has(item))
+            .map((item) => ({ ...item, invalidReasons: issuesByCategory.get(item) }));
         }
         });
         if (!structureRequest.selectedInput) {
@@ -1398,6 +1444,20 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           && rootParentOpaqueIdByGroupKey.has(item.p)
           ? { ...item, p: rootParentOpaqueIdByGroupKey.get(item.p) }
           : item);
+        const pendingStructureCategories = [...structureCategories];
+        const parentFirstStructureCategories = [];
+        const availableStructureKeys = new Set();
+        while (pendingStructureCategories.length) {
+          const readyIndex = pendingStructureCategories.findIndex((item) =>
+            !item?.q || availableStructureKeys.has(item.q));
+          if (readyIndex < 0) {
+            return { status: 'failed', message: '構造案の親子関係を解決できません。親参照が循環しているか、分類先がありません。', metrics: totalMetrics };
+          }
+          const [item] = pendingStructureCategories.splice(readyIndex, 1);
+          parentFirstStructureCategories.push(item);
+          if (item?.k === 'new_middle' && typeof item.i === 'string') availableStructureKeys.add(item.i);
+        }
+        structureCategories = parentFirstStructureCategories;
         const categoryIds = new Set();
         const existingCategoryIds = new Set();
         const temporaryClassIds = new Map();
