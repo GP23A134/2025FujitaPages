@@ -10,4 +10,4 @@ try {
 
 // This identifies the deployed cache-busting release key; it is not a commit hash.
 export const CHAT_RELEASE_KEY = releaseId;
-export const CHAT_DISPLAY_VERSION = 'KGE.ver1.22';
+export const CHAT_DISPLAY_VERSION = 'KGE.ver1.23';

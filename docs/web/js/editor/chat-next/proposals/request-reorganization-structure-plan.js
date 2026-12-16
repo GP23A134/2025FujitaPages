@@ -513,7 +513,18 @@ export async function requestReorganizationStructurePlan(options) {
   }) : item);
   const rawPlan = options.normalizePlan({ categories }, { phase: 'initial' });
   const invalid = options.findInvalidDestinations?.(rawPlan) || [];
-  if (invalid.length) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error(`統合後の構造案に無効な分類先が${invalid.length}件あります。`), { code: 'structure_plan_invalid_destination' }), rawPlan: null };
+  if (invalid.length) {
+    const invalidDetails = invalid.slice(0, 20).map((item) => {
+      const label = String(item?.n || '名称未指定').slice(0, 80);
+      const reasons = (item?.invalidReasons || []).map((reason) => String(reason).slice(0, 120));
+      return reasons.length ? `${label}（${reasons.join('、')}）` : label;
+    });
+    if (invalid.length > invalidDetails.length) invalidDetails.push(`ほか${invalid.length - invalidDetails.length}件`);
+    return { selectedInput: partitions[0], metrics,
+      error: Object.assign(new Error(`統合後の構造案に無効な分類先が${invalid.length}件あります: ${invalidDetails.join('、')}`), {
+        code: 'structure_plan_invalid_destination', invalidDestinations: invalid
+      }), rawPlan: null };
+  }
   await options.onPartitionCheckpoint?.(null);
   return { selectedInput: partitions[0], metrics, error: null, rawPlan };
 }
