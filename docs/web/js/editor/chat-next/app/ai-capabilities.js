@@ -9,10 +9,11 @@ import { stageDesignProposals } from '../proposals/staged-reorganization.js?v=20
 import { createReorganizationFeedback, getReorganizationSignature, MAX_REORGANIZATION_REVISIONS } from '../proposals/reorganization-loop.js?v=20261207-structure-iteration-v1';
 import { createReorganizationPages, mergeReorganizationPageResults, resolveUnresolvedStructureTargets, summarizeReorganizationPage, verifyPageCoverage } from '../proposals/paged-reorganization.js?v=20261216-ai-structure-reuse-v2';
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
-import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261211-task-labeled-requests-v1';
+import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-flow-v14';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
+import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261216-auto-output-partition-v3';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261216-ai-structure-reuse-v2';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261216-ai-structure-reuse-v2';
@@ -344,6 +345,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         input: [
           { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
           { role: 'system', content: 'currentDraftは作業中の変更案、latestCompletedWorkは直近の完了済み作業です。applicationStateとproposalStatusesを確認し、提案・合意・部分適用・適用済みを混同しないでください。' },
+          { role: 'system', content: '見やすさが上がる場合は応答形式ツールを必要に応じて使ってください。比較・分類対応はformat_comparison_table、論点整理はformat_grouped_points、順序のある手順はformat_steps、判断と未決事項の整理はformat_decision_summaryを選べます。単純な質問では使わず、情報量に合わせて形式を選び、同じ内容を繰り返さないでください。ツール結果を最終回答として使い、決定済み事項と未決事項を混ぜないでください。' },
           { role: 'user', content: JSON.stringify({
             message, taskType: plan.taskType, summary: conversationState.aiSummary || '',
             conversationMemo: conversationState.conversationMemo || null,
@@ -353,8 +355,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             recentMessages, scope: agentScopeSummary(agentSnapshot), request: plan.summary
           }) }
         ],
-        tools: scopedTools.definitions,
-        executeTool: scopedTools.execute,
+        tools: [...scopedTools.definitions, ...RESPONSE_FORMAT_TOOLS],
+        executeTool: (name, args, context) => RESPONSE_FORMAT_TOOLS.some((tool) => tool.name === name)
+          ? { formattedResponse: executeResponseFormatTool(name, args) }
+          : scopedTools.execute(name, args, context),
         maxOutputTokens: config.maxOutputTokens
       });
       if (agentSnapshot && editorContext.getFingerprint() !== agentSnapshot.fingerprint) {

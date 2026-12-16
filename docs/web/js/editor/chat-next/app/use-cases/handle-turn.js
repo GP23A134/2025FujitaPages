@@ -94,6 +94,29 @@ function createToolSelectedPlan(message, selection) {
   };
 }
 
+function inferStructureContextMode(message, conversationState) {
+  const current = String(message || '').normalize('NFKC');
+  if (/(?:現在|既存|今)の(?:中間クラス)?(?:構成|構造).{0,16}(?:参考|活か|維持|残す)/u.test(current)) {
+    return 'use_existing_structure';
+  }
+  if (/(?:選択対象|対象クラス).{0,16}(?:だけ|から|を基に).{0,16}(?:新しい構造|分類)|(?:ゼロから|一から)新しい構造/u.test(current)) {
+    return 'selected_targets_only';
+  }
+  const memo = conversationState?.conversationMemo || {};
+  const confirmed = [
+    ...(memo.confirmedPoints || []), ...(memo.preferences || []),
+    ...(memo.structureDesign?.groupingRules || []), ...(memo.structureDesign?.otherConstraints || [])
+  ].join(' ').normalize('NFKC');
+  if (/(?:現在|既存|今)の(?:中間クラス)?(?:構成|構造).{0,16}(?:参考|活か|維持|残す)/u.test(confirmed)) {
+    return 'use_existing_structure';
+  }
+  const recentUserMessages = (conversationState?.relevantMessages || [])
+    .filter((item) => item?.role === 'user' && typeof item.text === 'string')
+    .slice(-8).map((item) => item.text).join(' ').normalize('NFKC');
+  return /(?:現在|既存|今)の(?:中間クラス)?(?:構成|構造).{0,16}(?:参考|活か|維持|残す)/u.test(recentUserMessages)
+    ? 'use_existing_structure' : 'selected_targets_only';
+}
+
 function explicitlyRequestsOperation(message, operation) {
   const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   const patterns = operation.startsWith('delete_')
@@ -148,7 +171,9 @@ function isExplicitPendingAnswer(message, pendingInteraction) {
   if (pendingInteraction.id === 'move-tool-retry') return /同じ作業を再試行/u.test(text);
   if (pendingInteraction.id === 'move-destination') return !isConsultationOnlyRequest(text);
   if (pendingInteraction.id === 'reorganization-structure-context-choice') {
-    return /(?:選択対象から新しい構造を作る|現在の構成を参考にして整理する|新しい構造|現在の構成)/u.test(text);
+    // Older saved work may still contain this now-optional question. Continue it
+    // with the default unless the user explicitly provides a choice.
+    return true;
   }
   if (pendingInteraction.id === 'reorganization-scope-mismatch') {
     return /現在の対象範囲で構造案を作り直す/u.test(text);
@@ -492,17 +517,14 @@ export function createHandleTurn({
     let plan = structuralMoveRequest && plannedWork?.dataNeeds?.instanceContext === 'instance_content'
       ? { ...plannedWork, dataNeeds: { ...plannedWork.dataNeeds, instanceContext: 'none' } }
       : plannedWork;
-    if (plan.turnDisposition === 'start_work' && plan.reorganizationStyle === 'rebuild_subclasses'
-      && !(plan.questions || []).some((question) => question.id === 'reorganization-structure-context-choice')) {
-      plan.questions = [{
-        id: 'reorganization-structure-context-choice',
-        text: '構造案を作るとき、現在の中間クラス構成を参考にしますか？',
-        options: [
-          { id: 'selected-targets-only', label: '選択対象から新しい構造を作る' },
-          { id: 'use-existing-structure', label: '現在の構成を参考にして整理する' }
-        ]
-      }, ...(plan.questions || [])];
-      if (plan.status === 'ready') plan.status = 'needs_clarification';
+    if (['start_work', 'continue_work'].includes(plan.turnDisposition) && plan.reorganizationStyle === 'rebuild_subclasses'
+      && (plan.questions || []).some((question) => question.id === 'reorganization-structure-context-choice')) {
+      plan.questions = plan.questions.filter((question) => question.id !== 'reorganization-structure-context-choice');
+      if (!plan.questions.length && plan.status === 'needs_clarification') plan.status = 'ready';
+    }
+    if (['start_work', 'continue_work'].includes(plan.turnDisposition)
+      && plan.reorganizationStyle === 'rebuild_subclasses' && !plan.structureContextMode) {
+      plan.structureContextMode = inferStructureContextMode(message, conversationState);
     }
     if (plan.status === 'ready' && plan.turnDisposition === 'start_work') {
       const declined = (plan.changeOperations || []).filter((operation) => explicitlyDeclinesOperation(message, operation));

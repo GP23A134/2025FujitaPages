@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js?v=20261215-conversation-memo-v2';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261216-conversation-draft-bridge-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261216-no-required-structure-context-v1';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 

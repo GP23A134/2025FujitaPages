@@ -124,6 +124,9 @@ export async function runScopedAgentLoop({
         for (const key of ['totalAvailable', 'totalCount', 'nextCursor', 'parentId', 'hasMore']) {
           if (result?.[key] !== undefined) retrieval[key] = result[key];
         }
+        if (typeof result?.formattedResponse === 'string') {
+          retrieval.formattedResponse = result.formattedResponse.slice(0, 12000);
+        }
         if (result?.ok === false) {
           retrieval.code = result.code || 'tool_error';
           retrieval.message = String(result.message || '読み取りに失敗しました。').slice(0, 300);
