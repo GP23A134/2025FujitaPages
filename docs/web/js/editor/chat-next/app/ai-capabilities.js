@@ -320,6 +320,14 @@ function createReadTools(editorContext, snapshot) {
   return scopedTools;
 }
 
+function normalizeDiscussionFormatting(message) {
+  return String(message || '').split('\n').map((line) => {
+    const heading = line.match(/^(\s*)[-*+]\s+\*{1,2}([^*\n]+)\*{1,2}\s*$/u);
+    if (heading) return `${heading[1]}**${heading[2].trim()}**`;
+    return line.replace(/^(\s*[-+]\s+)\*([^*\n]+)\*\*(\s*)$/u, '$1**$2**$3');
+  }).join('\n');
+}
+
 export function createAiCapabilities({ client, getApiRequestConfig, editorContext, getCurrentDataHash }) {
   async function respond({ conversationState, message, plan, signal, scopeSnapshot, expandedScopeSnapshot }) {
     if (plan.dataNeeds.instanceContext === 'instance_content') {
@@ -345,7 +353,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         input: [
           { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
           { role: 'system', content: 'currentDraftは作業中の変更案、latestCompletedWorkは直近の完了済み作業です。applicationStateとproposalStatusesを確認し、提案・合意・部分適用・適用済みを混同しないでください。' },
-          { role: 'system', content: '見やすさが上がる場合は応答形式ツールを必要に応じて使ってください。比較・分類対応はformat_comparison_table、論点整理はformat_grouped_points、順序のある手順はformat_steps、判断と未決事項の整理はformat_decision_summaryを選べます。単純な質問では使わず、情報量に合わせて形式を選び、同じ内容を繰り返さないでください。ツール結果を最終回答として使い、決定済み事項と未決事項を混ぜないでください。' },
+          { role: 'system', content: '見やすさが上がる場合は応答形式ツールを必要に応じて使ってください。比較・分類対応はformat_comparison_table、論点整理はformat_grouped_points、順序のある手順はformat_steps、判断と未決事項の整理はformat_decision_summaryを選べます。単純な質問では使わず、情報量に合わせて形式を選び、同じ内容を繰り返さないでください。見出しは「**良い点**」のように太字の独立行にし、箇条書きの中へ入れないでください。太字は必ず「**見出し**」のように開始・終了を対にしてください。箇条書きには「- 」だけを使ってください。ツール結果を最終回答として使い、決定済み事項と未決事項を混ぜないでください。' },
           { role: 'user', content: JSON.stringify({
             message, taskType: plan.taskType, summary: conversationState.aiSummary || '',
             conversationMemo: conversationState.conversationMemo || null,
@@ -364,7 +372,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       if (agentSnapshot && editorContext.getFingerprint() !== agentSnapshot.fingerprint) {
         return { status: 'stale', message: '回答を作成している間にクラス階層が変わりました。最新状態で依頼し直してください。' };
       }
-      return { status: 'responded', message: requireText(result.response) };
+      return { status: 'responded', message: normalizeDiscussionFormatting(requireText(result.response)) };
     } catch (error) {
       if (error?.code === 'stale_scope') return { status: 'stale', message: error.message };
       throw error;

@@ -56,7 +56,7 @@ export function executeResponseFormatTool(name, args) {
   }
   if (name === 'format_grouped_points') {
     if (!Array.isArray(args.groups) || !args.groups.length) throw new TypeError('整理する論点がありません。');
-    const groups = args.groups.map((group) => [clean(group.heading) ? `### ${clean(group.heading)}` : '', ...(group.items || []).map((item) => `- ${clean(item)}`)].filter(Boolean).join('\n'));
+    const groups = args.groups.map((group) => [clean(group.heading) ? `**${clean(group.heading)}**` : '', ...(group.items || []).map((item) => `- ${clean(item)}`)].filter(Boolean).join('\n'));
     return [clean(args.introduction), ...groups, clean(args.ending)].filter(Boolean).join('\n\n');
   }
   if (name === 'format_steps') {
