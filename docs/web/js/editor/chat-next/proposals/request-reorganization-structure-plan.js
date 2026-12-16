@@ -30,7 +30,7 @@ function parseStructureResponse(response, requireText) {
   if (response?.status === 'incomplete') {
     const reason = response?.incomplete_details?.reason || 'unknown';
     throw Object.assign(new Error(`AIの構造案応答が未完了でした（${reason}）。`), {
-      code: 'incomplete_structure_response'
+      code: 'incomplete_structure_response', incompleteReason: reason
     });
   }
   let responsePlan;
@@ -39,7 +39,7 @@ function parseStructureResponse(response, requireText) {
   } catch (parseError) {
     if (!(parseError instanceof SyntaxError)) throw parseError;
     throw Object.assign(new Error('AIの構造案応答がJSONとして不完全でした。'), {
-      code: 'invalid_structure_response', cause: parseError
+      code: 'invalid_structure_response', incompleteReason: 'invalid_json', cause: parseError
     });
   }
   return Array.isArray(responsePlan?.categories) ? {
@@ -160,7 +160,8 @@ async function requestSingleReorganizationStructurePlan({
     maxBytes: maxRequestBytes, measureBytes: measureRequestBytes
   });
   const metrics = createRequestMetrics();
-  if (!selectedInput) return { selectedInput: null, metrics, error: null, rawPlan: null };
+  if (!selectedInput) return { selectedInput: null, metrics,
+    error: Object.assign(new Error('構造案入力がリクエストサイズ上限を超えています。'), { code: 'request_too_large' }), rawPlan: null };
 
   let rawPlan;
   let error = null;
@@ -280,8 +281,9 @@ async function requestSingleReorganizationStructurePlan({
           selectedInput = smallerInput;
           continue;
         }
-        error = Object.assign(new Error('AIの構造案応答が途中で終わりました。対象範囲を分けて再依頼してください。'), {
-          code: 'incomplete_structure_response'
+        error = Object.assign(new Error(`AIの構造案応答が完了しませんでした（${requestError.incompleteReason || requestError.message || '原因不明'}）。`), {
+          code: requestError.code || 'incomplete_structure_response',
+          incompleteReason: requestError.incompleteReason || requestError.message || 'unknown'
         });
       }
       if (signal?.aborted || requestError?.name === 'AbortError' || requestError?.code !== 'request_too_large') break;
@@ -313,7 +315,12 @@ function partitionId(partition, index) {
   return shortKey(`${partition.groupKey}-`, value);
 }
 
-function splitStructurePayload(payload, systemPrompt, measureInput, maxBytes) {
+function countStructureTargets(payload) {
+  return (payload?.selectedTargets?.targetGroups || []).reduce((groupTotal, group) => groupTotal
+    + (group.clusters || []).reduce((clusterTotal, cluster) => clusterTotal + (cluster.members || []).length, 0), 0);
+}
+
+function splitStructurePayload(payload, systemPrompt, measureInput, maxBytes, maxTargetsPerPartition = Number.POSITIVE_INFINITY) {
   const fixedRoots = new Map((payload.fixedRoots || []).map((root) => [root.key, root]));
   const makeInput = (group, clusters) => {
     const selectedTargets = {
@@ -332,22 +339,32 @@ function splitStructurePayload(payload, systemPrompt, measureInput, maxBytes) {
   const chunks = [];
   for (const group of payload.selectedTargets?.targetGroups || []) {
     let current = [];
-    const flush = () => { if (current.length) chunks.push({ group, clusters: current }); current = []; };
-    for (const cluster of group.clusters || []) {
-      const candidate = [...current, cluster];
-      if (measureInput(makeInput(group, candidate)) <= maxBytes) { current = candidate; continue; }
-      flush();
-      if (measureInput(makeInput(group, [cluster])) <= maxBytes) { current = [cluster]; continue; }
-      let memberChunk = [];
-      for (const member of cluster.members || []) {
-        const memberCluster = { ...cluster, targetCount: memberChunk.length + 1, members: [...memberChunk, member] };
-        if (measureInput(makeInput(group, [memberCluster])) <= maxBytes) { memberChunk.push(member); continue; }
-        if (!memberChunk.length) return null;
-        chunks.push({ group, clusters: [{ ...cluster, targetCount: memberChunk.length, members: memberChunk }] });
-        memberChunk = [member];
-        if (measureInput(makeInput(group, [{ ...cluster, targetCount: 1, members: memberChunk }])) > maxBytes) return null;
+    let currentTargetCount = 0;
+    const flush = () => {
+      if (current.length) chunks.push({ group, clusters: current });
+      current = [];
+      currentTargetCount = 0;
+    };
+    const pendingClusters = [...(group.clusters || [])];
+    while (pendingClusters.length) {
+      const cluster = pendingClusters.shift();
+      const members = cluster.members || [];
+      const targetCount = members.length;
+      const singleClusterFits = measureInput(makeInput(group, [cluster])) <= maxBytes;
+      if ((!singleClusterFits || targetCount > maxTargetsPerPartition) && members.length > 1) {
+        const midpoint = Math.ceil(members.length / 2);
+        pendingClusters.unshift(
+          { ...cluster, targetCount: members.length - midpoint, members: members.slice(midpoint) },
+          { ...cluster, targetCount: midpoint, members: members.slice(0, midpoint) }
+        );
+        continue;
       }
-      if (memberChunk.length) chunks.push({ group, clusters: [{ ...cluster, targetCount: memberChunk.length, members: memberChunk }] });
+      if (!singleClusterFits || targetCount > maxTargetsPerPartition) return null;
+      const candidate = [...current, cluster];
+      if (current.length && (currentTargetCount + targetCount > maxTargetsPerPartition
+        || measureInput(makeInput(group, candidate)) > maxBytes)) flush();
+      current.push(cluster);
+      currentTargetCount += targetCount;
     }
     flush();
   }
@@ -359,7 +376,8 @@ function splitStructurePayload(payload, systemPrompt, measureInput, maxBytes) {
 
 export async function requestReorganizationStructurePlan(options) {
   const full = await requestSingleReorganizationStructurePlan(options);
-  if (full.selectedInput || (full.error && full.error.code !== 'request_too_large') || !options.candidates?.length) return full;
+  const partitionableErrors = new Set(['request_too_large', 'incomplete_structure_response', 'invalid_structure_response']);
+  if (!full.error || !partitionableErrors.has(full.error.code) || !options.candidates?.length) return full;
   const metrics = mergeMetrics(createRequestMetrics(), full.metrics);
   const { client, config, responseSchema, maxRequestBytes, signal, onProgress, requireText } = options;
   const maxOutputTokens = Number.isSafeInteger(config.maxOutputTokens) ? Math.min(config.maxOutputTokens, 8000) : 8000;
@@ -375,29 +393,68 @@ export async function requestReorganizationStructurePlan(options) {
   const baseSystemPrompt = baseCandidate.input.find((item) => item.role === 'system')?.content || '';
   const partitions = splitStructurePayload(payload, baseSystemPrompt, measureInput, maxRequestBytes);
   if (!partitions?.length) return { selectedInput: null, metrics, error: Object.assign(new Error('対象を保持したまま構造案入力を分割できませんでした。'), { code: 'request_too_large' }), rawPlan: null };
+  if (partitions.length > 256) return { selectedInput: partitions[0], metrics,
+    error: Object.assign(new Error(`構造案の自動分割上限を超えました（${partitions.length}分割）。対象範囲を小さくして再依頼してください。`), { code: 'structure_partition_limit' }), rawPlan: null };
   const partialPlans = [];
-  const checkpoint = options.structurePartitioningCheckpoint?.version === 'structure-partitioning-v1'
+  const checkpoint = options.structurePartitioningCheckpoint?.version === 'structure-partitioning-v2'
     && options.structurePartitioningCheckpoint.scopeSignature === options.structurePartitioningScopeSignature
-    ? options.structurePartitioningCheckpoint : { version: 'structure-partitioning-v1', scopeSignature: options.structurePartitioningScopeSignature || '', partitions: [] };
+    ? options.structurePartitioningCheckpoint : { version: 'structure-partitioning-v2', scopeSignature: options.structurePartitioningScopeSignature || '', partitions: [] };
   const savedParts = new Map((checkpoint.partitions || []).map((part) => [part.id, part.categories]));
   const completedParts = new Map(savedParts);
-  for (let index = 0; index < partitions.length; index += 1) {
-    if (signal?.aborted) return { selectedInput: partitions[index], metrics, error: Object.assign(new Error('構造案作成を中断しました。'), { name: 'AbortError' }), rawPlan: null };
-    const id = partitionId(partitions[index], index);
+  const pendingPartitions = partitions.map((candidate, index) => ({ candidate, depth: 0, index }));
+  let nextPartitionIndex = partitions.length;
+  let completedTargetCount = 0;
+  const expectedTargetCount = countStructureTargets(payload);
+  while (pendingPartitions.length) {
+    if (signal?.aborted) return { selectedInput: pendingPartitions[0].candidate, metrics, error: Object.assign(new Error('構造案作成を中断しました。'), { name: 'AbortError' }), rawPlan: null };
+    const { candidate, depth, index } = pendingPartitions.shift();
+    const id = partitionId(candidate, index);
     let categories = savedParts.get(id);
     if (!Array.isArray(categories) || !categories.length) {
-      await onProgress?.({ type: 'structure_input_partition', index: index + 1, total: partitions.length });
-      const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [partitions[index]], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
+      await onProgress?.({ type: 'structure_input_partition', index: index + 1, total: Math.max(partitions.length, index + pendingPartitions.length + 1) });
+      const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [candidate], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
       mergeMetrics(metrics, result.metrics);
-      if (result.error || !result.rawPlan?.categories?.length) return { selectedInput: result.selectedInput, metrics, error: result.error || Object.assign(new Error(`分割した構造案の${index + 1}件目でカテゴリを取得できませんでした。`), { code: 'invalid_structure_response' }), rawPlan: null };
+      if (result.error || !result.rawPlan?.categories?.length) {
+        const failure = result.error || Object.assign(new Error('分割した構造案からカテゴリを取得できませんでした。'), { code: 'invalid_structure_response' });
+        if (partitionableErrors.has(failure.code)) {
+          let partPayload = {};
+          try {
+            const userMessage = candidate.input.find((item) => item.role === 'user');
+            partPayload = JSON.parse(userMessage?.content || '{}');
+          } catch { partPayload = {}; }
+          const targetCount = countStructureTargets(partPayload);
+          const nextTargetLimit = Math.floor(targetCount / 2);
+          const smallerParts = depth < 12 && nextTargetLimit >= 1
+            ? splitStructurePayload(partPayload, candidate.input.find((item) => item.role === 'system')?.content || baseSystemPrompt,
+              measureInput, maxRequestBytes, nextTargetLimit)
+            : null;
+          if (smallerParts?.length > 1 && pendingPartitions.length + smallerParts.length + partialPlans.length <= 256) {
+            const children = smallerParts.map((part) => ({ candidate: part, depth: depth + 1, index: nextPartitionIndex++ }));
+            pendingPartitions.unshift(...children);
+            continue;
+          }
+          const incompleteReason = failure.incompleteReason || failure.message || failure.code;
+          const message = depth >= 12 || pendingPartitions.length + partialPlans.length >= 256
+            ? `構造案の自動分割上限に達しました。対象${targetCount}件の一部で応答が完了しませんでした（${incompleteReason}）。`
+            : `構造案を最小単位まで分割しても応答を完成できませんでした。対象${targetCount}件で停止しました（${incompleteReason}）。`;
+          return { selectedInput: result.selectedInput || candidate, metrics,
+            error: Object.assign(new Error(message), { code: failure.code, incompleteReason }), rawPlan: null };
+        }
+        return { selectedInput: result.selectedInput, metrics, error: failure, rawPlan: null };
+      }
       categories = result.rawPlan.categories.map((item) => ({ ...item }));
       completedParts.set(id, categories);
       await options.onPartitionCheckpoint?.({
-        version: 'structure-partitioning-v1', scopeSignature: options.structurePartitioningScopeSignature || '',
+        version: 'structure-partitioning-v2', scopeSignature: options.structurePartitioningScopeSignature || '',
         partitions: [...completedParts].map(([partId, partCategories]) => ({ id: partId, categories: partCategories }))
       });
     }
-    partialPlans.push({ groupKey: partitions[index].groupKey, categories: categories.map((item) => ({ ...item })) });
+    completedTargetCount += countStructureTargets(JSON.parse(candidate.input.find((item) => item.role === 'user')?.content || '{}'));
+    partialPlans.push({ groupKey: candidate.groupKey, categories: categories.map((item) => ({ ...item })) });
+  }
+  if (completedTargetCount !== expectedTargetCount) {
+    return { selectedInput: partitions[0], metrics,
+      error: Object.assign(new Error(`構造案の自動分割で対象範囲を完全に処理できませんでした（${completedTargetCount}/${expectedTargetCount}件）。`), { code: 'structure_partition_coverage_failed' }), rawPlan: null };
   }
   const rootGroups = payload.selectedTargets?.targetGroups || [];
   let categories = [];
@@ -423,10 +480,23 @@ export async function requestReorganizationStructurePlan(options) {
             conversationMemo: payload.conversationMemo || null, fixedRoots: fixedRoot,
             selectedTargets: { targetGroups: [{ ...group, clusters: [] }] }, candidateCategories: batch }) }
         ];
-        if (measureInput(consolidationInput) > maxRequestBytes) return { selectedInput: partitions[0], metrics, error: Object.assign(new Error('分割後の部分案を統合する入力がサイズ上限を超えました。対象範囲をさらに分けてください。'), { code: 'request_too_large' }), rawPlan: null };
+        if (measureInput(consolidationInput) > maxRequestBytes) {
+          next.push(batch);
+          continue;
+        }
         const result = await requestSingleReorganizationStructurePlan({ ...options, candidates: [{ profileIndex: 0, input: consolidationInput }], normalizePlan: (plan) => plan, findInvalidDestinations: () => [] });
         mergeMetrics(metrics, result.metrics);
-        if (result.error || !result.rawPlan?.categories?.length) return { selectedInput: result.selectedInput, metrics, error: result.error || Object.assign(new Error('分割した構造案の統合に失敗しました。'), { code: 'invalid_structure_response' }), rawPlan: null };
+        if (result.error) {
+          if (partitionableErrors.has(result.error.code)) {
+            next.push(batch);
+            continue;
+          }
+          return { selectedInput: result.selectedInput, metrics, error: result.error, rawPlan: null };
+        }
+        if (!result.rawPlan?.categories?.length) {
+          next.push(batch);
+          continue;
+        }
         next.push(result.rawPlan.categories);
       }
       pending = next;

@@ -356,9 +356,9 @@ function normalizeWork(record) {
       remainingIds: safeIds(record.checkpoint.remainingIds),
       dataVersion: safeText(record.checkpoint.dataVersion, 256),
       structurePartitioning: record.checkpoint.structurePartitioning
-        && record.checkpoint.structurePartitioning.version === 'structure-partitioning-v1'
+        && record.checkpoint.structurePartitioning.version === 'structure-partitioning-v2'
         && Array.isArray(record.checkpoint.structurePartitioning.partitions) ? {
-          version: 'structure-partitioning-v1',
+          version: 'structure-partitioning-v2',
           scopeSignature: safeText(record.checkpoint.structurePartitioning.scopeSignature, 500000),
           partitions: record.checkpoint.structurePartitioning.partitions.slice(0, 1000).flatMap((part) => {
             if (!part || typeof part.id !== 'string' || !Array.isArray(part.categories)) return [];

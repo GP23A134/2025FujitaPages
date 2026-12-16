@@ -1,5 +1,5 @@
 window.appData = {
-  "classDataVersion": "ce173a2a2067cf2a5940bdcf4656e6128d62d8feca53f957f2cb5d20e6c13be9",
+  "classDataVersion": "06cf372a0ddbd5715f571169134885c5a59e5aab7ee29675e7e76051327edfd1",
   "classData": {
     "classes": [
       {
@@ -13,10 +13,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_2",
         "label": "運転維持管理"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "label": "気候累積影響"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_4",
@@ -133,14 +129,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_27",
         "label": "生態系"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "label": "環境への影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "label": "住民への影響"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/t_8",
@@ -401,10 +389,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_100",
         "label": "廃棄物処理"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "label": "経済への影響"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/t_12",
@@ -767,70 +751,6 @@ window.appData = {
         "label": "公共インフラ"
       },
       {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "label": "生態系影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "label": "水環境影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "label": "土地改変影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "label": "騒音影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_197",
-        "label": "振動影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "label": "景観影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "label": "大気環境影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "label": "気候影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "label": "健康影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "label": "生活環境影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "label": "地域社会影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "label": "事業進行影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "label": "事業費影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "label": "交通影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "label": "施設影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_208",
-        "label": "電力供給影響"
-      },
-      {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_209",
         "label": "エネルギー自給"
       },
@@ -873,54 +793,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_219",
         "label": "物流"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "label": "災害リスク・傾向"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_223",
-        "label": "気象傾向"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "label": "降雪・積雪傾向"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_225",
-        "label": "水害リスク"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "label": "災害事象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "label": "気象災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "label": "雪害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "label": "風水害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_230",
-        "label": "気温災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_231",
-        "label": "落雷災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "label": "土砂災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_233",
-        "label": "火災"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_234",
@@ -1183,30 +1055,6 @@ window.appData = {
         "label": "情報管理・プライバシー対策"
       },
       {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_300",
-        "label": "災害現象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "label": "水害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "label": "土砂災害現象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "label": "地震・津波"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "label": "火災現象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_305",
-        "label": "その他の災害"
-      },
-      {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_342",
         "label": "消防・火災対策"
       },
@@ -1345,6 +1193,498 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_382",
         "label": "地域復興"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "label": "自然災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "label": "気象災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "label": "降雨災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "label": "風害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "label": "雪氷災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_388",
+        "label": "気温・渇水災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_389",
+        "label": "落雷災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "label": "水害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "label": "河川洪水災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "label": "内水氾濫・浸水災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_393",
+        "label": "津波災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "label": "地質・地盤災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_395",
+        "label": "地震災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_396",
+        "label": "火山災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_397",
+        "label": "液状化災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "label": "土砂災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "label": "斜面崩壊"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_400",
+        "label": "地すべり"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_401",
+        "label": "土石流"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_402",
+        "label": "倒木災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_403",
+        "label": "災害の総称・複合類型"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_404",
+        "label": "災害総称"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_405",
+        "label": "複合災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_406",
+        "label": "インフラ障害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_407",
+        "label": "停電"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_408",
+        "label": "災害による被害・影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_409",
+        "label": "被災状況"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_410",
+        "label": "災害リスク・危険区域"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_411",
+        "label": "災害危険区域"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_412",
+        "label": "浸水危険区域"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_413",
+        "label": "事業災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_414",
+        "label": "火災災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "label": "火災の発生・拡大"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_416",
+        "label": "火災による焼損"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_417",
+        "label": "人的被害・危険"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_418",
+        "label": "財産・建物被害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_419",
+        "label": "災害対応・復旧"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_420",
+        "label": "災害警戒情報"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_421",
+        "label": "災害予防・危険低減"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_422",
+        "label": "災害復旧要望"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "label": "環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "label": "生態系影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "label": "生物影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "label": "鳥類影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "label": "動物影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "label": "植物影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "label": "生息環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "label": "生物多様性影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "label": "水環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "label": "水質影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "label": "水量・水位影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "label": "水流影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "label": "水資源影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_436",
+        "label": "海洋環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_437",
+        "label": "大気環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "label": "大気汚染影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "label": "汚染物質流出影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "label": "地形・地質影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "label": "土地改変影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "label": "騒音影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "label": "低周波音影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "label": "水中音影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_445",
+        "label": "振動影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "label": "景観影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "label": "光環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "label": "気候・気象影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "label": "環境改変・損失影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "label": "複合環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "label": "累積環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "label": "健康影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "label": "疾病・健康被害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_454",
+        "label": "感染症影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "label": "心理影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_456",
+        "label": "感覚影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "label": "生活環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "label": "居住環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "label": "生活利便影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "label": "教育環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "label": "地域社会影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "label": "人口動態影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "label": "地域関係影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "label": "地域活動影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "label": "行事影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "label": "文化資源影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "label": "行政運営影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "label": "経済影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "label": "地域経済影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "label": "産業影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "label": "雇用影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "label": "所得影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "label": "価格影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "label": "費用影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "label": "財政影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "label": "観光影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "label": "資産価値影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_478",
+        "label": "交通影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_479",
+        "label": "交通機能影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_480",
+        "label": "交通需要影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_481",
+        "label": "エネルギー供給影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_482",
+        "label": "電力供給影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "label": "燃料影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "label": "施設影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_485",
+        "label": "施設設置影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "label": "施設存在影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_487",
+        "label": "施設運用影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_488",
+        "label": "施設損傷影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "label": "事業影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "label": "事業計画影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_491",
+        "label": "合意形成影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "label": "事業進行影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "label": "工事影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "label": "事業運営影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "label": "災害・被害影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_496",
+        "label": "水害影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_497",
+        "label": "事故損害影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "label": "影響評価・認識"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "label": "影響の程度"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_500",
+        "label": "影響不確実性"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "label": "影響懸念"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "label": "影響緩和・対応"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "label": "影響低減措置"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_504",
+        "label": "影響対応"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_505",
+        "label": "影響情報提供"
       }
     ],
     "relations": [
@@ -1534,11 +1874,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2002",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2077",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
         "relation": "subClassOf"
@@ -1561,21 +1896,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2152",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2206",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2266",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2268",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
         "relation": "subClassOf"
       },
       {
@@ -1654,11 +1974,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2858",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2884",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
         "relation": "subClassOf"
@@ -1709,11 +2024,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3563",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_3566",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
         "relation": "subClassOf"
@@ -1739,11 +2049,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3840",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_3873",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
         "relation": "subClassOf"
@@ -1766,11 +2071,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4354",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4595",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
         "relation": "subClassOf"
       },
       {
@@ -1894,11 +2194,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6227",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6297",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
         "relation": "subClassOf"
@@ -1916,11 +2211,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6657",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_2",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_658",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
         "relation": "subClassOf"
       },
       {
@@ -2519,11 +2809,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2265",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2536",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
         "relation": "subClassOf"
@@ -2566,11 +2851,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_388",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4132",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
         "relation": "subClassOf"
       },
       {
@@ -2641,11 +2921,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6988",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7845",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_3",
         "relation": "subClassOf"
       },
       {
@@ -5594,32 +5869,7 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3055",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7147",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8087",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8593",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9298",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9315",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
@@ -5654,43 +5904,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10239",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10452",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_3",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11292",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11541",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10121",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11678",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10086",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10123",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -5699,37 +5914,7 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10314",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10781",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1129",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11525",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11739",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11768",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2277",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
@@ -5739,47 +5924,7 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3453",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_386",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4431",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5315",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6260",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6262",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6672",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7546",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9083",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
@@ -6134,31 +6279,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10223",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10282",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10788",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10922",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1297",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1303",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
@@ -6169,82 +6289,12 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1779",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1966",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2905",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3949",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4486",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5013",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5053",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7658",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7781",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9462",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10697",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2526",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3608",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4930",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5000",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5038",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
@@ -6424,47 +6474,7 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_115",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_426",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1322",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3531",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6009",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8176",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8211",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8627",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8777",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
         "relation": "subClassOf"
       },
@@ -6479,103 +6489,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9517",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9668",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9707",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9775",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9920",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9921",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9939",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9969",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9990",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10446",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11322",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11680",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11776",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10443",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11757",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_18",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_13",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_158",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -6584,53 +6499,13 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_134",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_305",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_64",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_26",
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_252",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_37",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_10",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_213",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_781",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9615",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
         "relation": "subClassOf"
       },
       {
@@ -6664,23 +6539,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6669",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9965",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1595",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_21",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -6746,11 +6606,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/m_22",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_27",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6177",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -6896,11 +6751,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_5446",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_26",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5700",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -7064,11 +6914,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11616",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11637",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_34",
         "relation": "subClassOf"
@@ -7149,11 +6994,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11505",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11633",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_34",
         "relation": "subClassOf"
@@ -7161,11 +7001,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11667",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_33",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11689",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -7234,11 +7069,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_395",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4001",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_33",
         "relation": "subClassOf"
@@ -7246,16 +7076,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_404",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_34",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_483",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_485",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -7281,11 +7101,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_641",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_35",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7376",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -7394,97 +7209,12 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8835",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6095",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1090",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9924",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9706",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10442",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11881",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10410",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10172",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9593",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10007",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_27",
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_477",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3780",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7195",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7971",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11146",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11670",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8014",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8016",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
         "relation": "subClassOf"
       },
@@ -22079,666 +21809,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9151",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3530",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5160",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5682",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6996",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7388",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9274",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1905",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9174",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_108",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_111",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_113",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_106",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_130",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_254",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_262",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_372",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_70",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_591",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_592",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_593",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_594",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_595",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2749",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3609",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4118",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5223",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7311",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7671",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8212",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8224",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8688",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8690",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8776",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9216",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_353",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9271",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9290",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9291",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9367",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9372",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9454",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9520",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_348",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9558",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9786",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9535",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9887",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9926",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9961",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10064",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10061",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10072",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10075",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10127",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3996",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9780",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10272",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10021",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10286",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10326",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10331",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9714",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10441",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10499",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10758",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10011",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10151",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10152",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10537",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10676",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10776",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10777",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11428",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11577",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1190",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_12",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_147",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_226",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_236",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2716",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_331",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_397",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_425",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8301",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8352",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9490",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9523",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9614",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9628",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9629",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9645",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9694",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9716",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9748",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9758",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9792",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9885",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9900",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9933",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9935",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9948",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9953",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9956",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9982",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9986",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9994",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10444",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6195",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9744",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9677",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_684",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_862",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1434",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1781",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1902",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1452",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2382",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3789",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5158",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6967",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7897",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8871",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11649",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2532",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2545",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2660",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3935",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7317",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1484",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3787",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/m_16",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_12",
         "relation": "subClassOf"
@@ -22934,11 +22004,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10307",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10312",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_109",
         "relation": "subClassOf"
@@ -22951,11 +22016,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10403",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10422",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -22976,11 +22036,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1062",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_104",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10794",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -23069,11 +22124,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11529",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11536",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
         "relation": "subClassOf"
@@ -23116,16 +22166,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11786",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_104",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11916",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_114",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1220",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_110",
         "relation": "subClassOf"
       },
       {
@@ -23191,11 +22231,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1682",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_107",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1699",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
         "relation": "subClassOf"
       },
       {
@@ -23354,11 +22389,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2720",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2748",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
         "relation": "subClassOf"
@@ -23494,11 +22524,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_468",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4750",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_12",
         "relation": "subClassOf"
@@ -23599,11 +22624,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5790",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_5818",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_116",
         "relation": "subClassOf"
@@ -23611,11 +22631,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_5834",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5858",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_104",
         "relation": "subClassOf"
       },
       {
@@ -23924,11 +22939,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7555",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7691",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_116",
         "relation": "subClassOf"
@@ -23944,28 +22954,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7702",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7705",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7718",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7814",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7816",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -24034,38 +23024,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8375",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8381",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_8382",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8383",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8400",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8402",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8407",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
         "relation": "subClassOf"
       },
       {
@@ -24161,11 +23121,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9314",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_113",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9328",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_114",
         "relation": "subClassOf"
       },
       {
@@ -24499,16 +23454,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4662",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4664",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4570",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_100",
         "relation": "subClassOf"
@@ -24521,16 +23466,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2904",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_39",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3671",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3668",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
         "relation": "subClassOf"
       },
       {
@@ -24596,11 +23531,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11219",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_16",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10934",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -24701,11 +23631,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_722",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_77",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1046",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -24901,46 +23826,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1460",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_26",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5246",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9176",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9476",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9493",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9713",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9765",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9794",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9856",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -25379,11 +24264,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1317",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1329",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_40",
         "relation": "subClassOf"
@@ -25526,16 +24406,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1941",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_12",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1126",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2618",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -25741,11 +24611,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4511",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_67",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4564",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
         "relation": "subClassOf"
       },
       {
@@ -26424,11 +25289,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8618",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_8662",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_11",
         "relation": "subClassOf"
@@ -26569,11 +25429,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9435",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9542",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_33",
         "relation": "subClassOf"
@@ -26591,11 +25446,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9704",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_110",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9731",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -27159,11 +26009,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11160",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1172",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_17",
         "relation": "subClassOf"
@@ -27421,11 +26266,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_3477",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3509",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
         "relation": "subClassOf"
       },
       {
@@ -27814,11 +26654,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5807",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_5822",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_37",
         "relation": "subClassOf"
@@ -27851,11 +26686,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_5927",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_44",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6011",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -28464,11 +27294,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2319",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2333",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_40",
         "relation": "subClassOf"
@@ -28496,11 +27321,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2377",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_35",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2400",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_57",
         "relation": "subClassOf"
       },
       {
@@ -28779,11 +27599,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4802",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4843",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_69",
         "relation": "subClassOf"
@@ -29014,11 +27829,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6606",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6628",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_17",
         "relation": "subClassOf"
@@ -29126,11 +27936,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7374",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_100",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7385",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -29569,18 +28374,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11915",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10049",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_107",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10091",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -29814,11 +28609,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2709",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_3926",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
         "relation": "subClassOf"
@@ -29886,11 +28676,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6877",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_111",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7423",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -30009,11 +28794,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2031",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2049",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_100",
         "relation": "subClassOf"
@@ -30106,11 +28886,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4136",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4130",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -30231,11 +29006,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10033",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_97",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10825",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -30844,11 +29614,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6312",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6303",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_10",
         "relation": "subClassOf"
@@ -30899,11 +29664,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6684",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6701",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
@@ -30911,11 +29671,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6722",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_1",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6732",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
         "relation": "subClassOf"
       },
       {
@@ -32659,21 +31414,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11061",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11064",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2181",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_4",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6415",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_47",
         "relation": "subClassOf"
@@ -33379,11 +32119,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11791",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2455",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_100",
         "relation": "subClassOf"
@@ -34034,18 +32769,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1795",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2442",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3066",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -34434,32 +33159,12 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11329",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_281",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
         "relation": "subClassOf"
       },
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6179",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7777",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9241",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9293",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
         "relation": "subClassOf"
       },
@@ -34526,21 +33231,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_3451",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11903",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_253",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2570",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -34806,61 +33496,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9912",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_27",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10553",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_107",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11751",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3196",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9358",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9676",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9696",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9848",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9849",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9977",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9979",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -35269,46 +33904,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11731",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1470",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1525",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2544",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3205",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4221",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4545",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8867",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1128",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
         "relation": "subClassOf"
@@ -35425,11 +34020,6 @@ window.appData = {
       },
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11435",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3394",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
         "relation": "subClassOf"
       },
@@ -35666,31 +34256,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2680",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_27",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_197",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4051",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4670",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8447",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8450",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
         "relation": "subClassOf"
       },
       {
@@ -36074,11 +34639,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6989",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_8289",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_107",
         "relation": "subClassOf"
@@ -36146,11 +34706,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6894",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_23",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2537",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -38241,11 +36796,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7572",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_88",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3637",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
         "relation": "subClassOf"
       },
       {
@@ -43344,17 +41894,7 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4517",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4659",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5308",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
         "relation": "subClassOf"
       },
@@ -43474,11 +42014,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3046",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6513",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
         "relation": "subClassOf"
@@ -43525,11 +42060,6 @@ window.appData = {
       },
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6564",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_21",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8404",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_21",
         "relation": "subClassOf"
       },
@@ -44469,1696 +42999,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_197",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_208",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1294",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1600",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_263",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2565",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6403",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9529",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10208",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10233",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10434",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10910",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10449",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10395",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1805",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6192",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1293",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10473",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8556",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_104",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8103",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10647",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5454",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6167",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1707",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10460",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1486",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11221",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6679",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10961",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11558",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9245",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8638",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8101",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9096",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11278",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3684",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10107",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_208",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11506",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_208",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_443",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_463",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_464",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_910",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1279",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1284",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1717",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1674",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1900",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1901",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2044",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2903",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2965",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3031",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3047",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4520",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4944",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4980",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5321",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5353",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5324",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5606",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5685",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5687",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5688",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5787",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5776",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5897",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6043",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6067",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6068",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6210",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6407",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6452",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6453",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6607",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6741",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6785",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6816",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7201",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7216",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7377",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7549",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7840",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7980",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8109",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8194",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8259",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8377",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8582",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8610",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4063",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8727",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8728",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9263",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10474",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10475",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10837",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10889",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11047",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11478",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11481",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11644",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11656",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11765",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1045",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11177",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11766",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2155",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4235",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4801",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5135",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5649",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6187",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6191",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_631",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7252",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7678",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1666",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1745",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1747",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7307",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10543",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1526",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9384",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_58",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11629",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3999",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9522",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_173",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_232",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_329",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_349",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1256",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3998",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5222",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5238",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5240",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5244",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5398",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5762",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6584",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8208",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8216",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9333",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10509",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10914",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1137",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11628",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11905",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11632",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11713",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11781",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11830",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1255",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_327",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3653",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4003",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5339",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5502",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6498",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8098",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9566",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_571",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9310",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2988",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8498",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10801",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10063",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4342",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9170",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_610",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9567",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_138",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9755",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3430",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_57",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11130",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_67",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_402",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_132",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9828",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11906",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9681",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2992",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10065",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_566",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_570",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6404",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8626",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9262",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9541",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9814",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9925",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9927",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10720",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11867",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10369",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10848",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2462",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_515",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5934",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9670",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_197",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9531",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9664",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9700",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9821",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9850",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9861",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9862",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_197",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9665",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9729",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10335",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10641",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_679",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9382",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9386",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5241",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10067",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11891",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3255",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9345",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9514",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9553",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10071",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10078",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10428",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10541",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11642",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11647",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2990",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3195",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_34",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3945",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3947",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_47",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_197",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_810",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8924",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9160",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9164",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9182",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9309",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9331",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9332",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9334",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9363",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9371",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9381",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9474",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9555",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9591",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9611",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9702",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9730",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9772",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9880",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9995",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11880",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2987",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6437",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1592",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_929",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_156",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_80",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2533",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1082",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1283",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11753",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_760",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11569",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5395",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1983",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1494",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3479",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6865",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_632",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9627",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10719",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1326",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7803",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6516",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4090",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1324",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8580",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1873",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8613",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9266",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2954",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6096",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7296",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10145",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10349",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_352",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9654",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9661",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1844",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2024",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_223",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9154",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9984",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4358",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9144",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9732",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9858",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10066",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10148",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10862",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1091",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11090",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11627",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10911",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3105",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3778",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4257",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_227",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9860",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9864",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9666",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9667",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10253",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_208",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9940",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10252",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_97",
         "relation": "subClassOf"
@@ -46306,16 +43146,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_3581",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_79",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_401",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4229",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
         "relation": "subClassOf"
       },
       {
@@ -46674,16 +43504,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11507",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8975",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_1177",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_104",
         "relation": "subClassOf"
@@ -46906,11 +43726,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7759",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_117",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6688",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
         "relation": "subClassOf"
       },
       {
@@ -47174,11 +43989,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_450",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_114",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11085",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_128",
         "relation": "subClassOf"
@@ -47256,16 +44066,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_4868",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_35",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11297",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7153",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -47529,16 +44329,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9473",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7486",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_173",
         "relation": "subClassOf"
@@ -47734,16 +44524,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10211",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10216",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10402",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_140",
         "relation": "subClassOf"
@@ -47751,21 +44531,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_11688",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_140",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6538",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8304",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_113",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9630",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
         "relation": "subClassOf"
       },
       {
@@ -47789,11 +44554,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11032",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2497",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_97",
         "relation": "subClassOf"
@@ -47811,11 +44571,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6864",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_38",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7015",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
         "relation": "subClassOf"
       },
       {
@@ -47969,11 +44724,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11746",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_264",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_87",
         "relation": "subClassOf"
@@ -47999,58 +44749,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5185",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9285",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9440",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9510",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9811",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9892",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9554",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9733",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9818",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9879",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9919",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
         "relation": "subClassOf"
       },
       {
@@ -50509,11 +47209,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_577",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7021",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_116",
         "relation": "subClassOf"
@@ -50681,26 +47376,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_9793",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_143",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1005",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2875",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_370",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5397",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
         "relation": "subClassOf"
       },
       {
@@ -51116,16 +47791,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_8113",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_169",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11672",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3227",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
         "relation": "subClassOf"
       },
       {
@@ -52054,36 +48719,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10344",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11747",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11910",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_231",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10508",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6322",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_10523",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_46",
         "relation": "subClassOf"
@@ -52304,53 +48939,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1188",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_131",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_2120",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_184",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_229",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_297",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2554",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2672",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2697",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3084",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_203",
         "relation": "subClassOf"
       },
       {
@@ -52361,21 +48951,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_7464",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_123",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3907",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5226",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5243",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_194",
         "relation": "subClassOf"
       },
       {
@@ -52409,18 +48984,8 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7507",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_8614",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_181",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_890",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_201",
         "relation": "subClassOf"
       },
       {
@@ -52554,16 +49119,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2215",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7349",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_103",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6128",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_8",
         "relation": "subClassOf"
@@ -52631,341 +49186,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_839",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_110",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_223",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_225",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4836",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10133",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10952",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3238",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3425",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9422",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1004",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_223",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1267",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_223",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1412",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3153",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_136",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2052",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6467",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6568",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5882",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4823",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_225",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3423",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_225",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8177",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_225",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_230",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_231",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_233",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5741",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7751",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4828",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7752",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_609",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1807",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2765",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3235",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3288",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7335",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1505",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7750",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_974",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_479",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2198",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1502",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4681",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4815",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4822",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5070",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1471",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6497",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6500",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6723",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8551",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2535",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_230",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2430",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_230",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4680",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_230",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2540",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_231",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_589",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_590",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3232",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9307",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9370",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9228",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9428",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8617",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_233",
         "relation": "subClassOf"
       },
       {
@@ -59784,226 +56004,6 @@ window.appData = {
         "relation": "subClassOf"
       },
       {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_114",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_300",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3350",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_300",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1006",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1461",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1007",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_125",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1472",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1952",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3241",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3243",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_470",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4445",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_478",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4610",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_480",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5069",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5112",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7392",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_660",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6706",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7959",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8518",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9430",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8415",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8520",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11832",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11864",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5392",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9184",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9230",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_177",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_180",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1658",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3384",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3592",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6711",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2197",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2207",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2798",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7785",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9016",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11330",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_305",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4563",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_305",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4429",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_305",
-        "relation": "subClassOf"
-      },
-      {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_6413",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_6",
         "relation": "subClassOf"
@@ -60011,36 +56011,6 @@ window.appData = {
       {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_697",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/t_6",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_300",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_305",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
-        "relation": "subClassOf"
-      },
-      {
-        "child": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
         "relation": "subClassOf"
       },
       {
@@ -62527,6 +58497,4801 @@ window.appData = {
         "child": "https://kozaki-lab.jp/REFV-KG/class/c_8029",
         "parent": "https://kozaki-lab.jp/REFV-KG/class/m_382",
         "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_114",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_609",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4815",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_470",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1267",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1502",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4681",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4822",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5070",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1471",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7959",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1004",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2198",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6723",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8551",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1412",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1807",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2765",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3153",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3235",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3288",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_136",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2052",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6467",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6568",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7335",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1505",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5882",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7750",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_974",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_388",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2535",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_388",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2430",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_388",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4680",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_388",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_389",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2540",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_389",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1461",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8177",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_479",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1006",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4445",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_478",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6497",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6500",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8518",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1007",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3241",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_480",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_660",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6706",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8415",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9430",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7392",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_125",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1472",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1952",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3243",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4610",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5069",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5112",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8520",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_393",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_180",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_393",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6711",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_393",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1658",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_393",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_395",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_177",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_395",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3384",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_395",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3592",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_395",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_396",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4828",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_396",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_397",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3425",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_397",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3232",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11832",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11864",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5392",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9184",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9370",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9422",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9230",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_400",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_590",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_400",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9307",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_400",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9228",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_400",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_401",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_589",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_401",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9428",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_401",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_402",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4836",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_402",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7751",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_402",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7752",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_402",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_403",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_404",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_403",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3350",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_404",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_405",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_403",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4563",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_405",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_406",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_407",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_406",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4429",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_407",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11330",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_407",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_408",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_409",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_408",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5741",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_409",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_410",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_411",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_410",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10133",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_411",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10952",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_411",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3238",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_411",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_412",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_410",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4823",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_412",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3423",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_412",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7195",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_413",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_403",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11670",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_413",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_414",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_414",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2197",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2207",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2798",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7785",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8617",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9016",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_416",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_414",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8618",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_416",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_417",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_408",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4564",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_417",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11160",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_417",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8016",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_417",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_418",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_408",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2319",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_418",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8014",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_418",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3780",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_409",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_419",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_9",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_420",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_419",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_421",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_419",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7971",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_421",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_422",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_419",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_477",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_422",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_468",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7814",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7816",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8375",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8593",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8381",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8383",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_105",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1779",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_212",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1126",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2905",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_106",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2400",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10223",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10307",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10422",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10788",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10794",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11529",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10121",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_285",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2618",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_49",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7423",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_49",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8407",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_49",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3055",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_191",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3949",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_116",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4486",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_111",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5013",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11061",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11064",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_63",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5053",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_78",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11292",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_78",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6312",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_295",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6684",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_104",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6732",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_160",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7658",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5858",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_115",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7781",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_256",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8087",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_47",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9315",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_273",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11678",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_273",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10086",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_273",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1129",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_273",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9083",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_273",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10239",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_274",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10123",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_274",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3453",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_274",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6262",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_274",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8404",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_274",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10282",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_137",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5315",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_137",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10922",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_74",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10314",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3608",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3637",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11329",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4517",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_108",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10697",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_123",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10781",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_149",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_386",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_149",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11525",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_147",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11739",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_144",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2181",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_284",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2277",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_213",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6260",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_213",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2526",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_283",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4930",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_166",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5000",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_125",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1297",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_72",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5038",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_72",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6669",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_39",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6672",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_40",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7546",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_296",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2709",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_296",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2720",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_17",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7555",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_17",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1220",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_418",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3668",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_170",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3671",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_170",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6989",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_170",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5308",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9241",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9328",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11916",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_112",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7777",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_270",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9293",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_297",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3394",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_272",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9435",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_272",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_450",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_36",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4802",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_216",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2215",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_361",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3046",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_249",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3509",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_158",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4662",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_215",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4664",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_215",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7349",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_372",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7702",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_55",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7705",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_154",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1795",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_57",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8304",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_10",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2031",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_145",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7015",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_143",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10021",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10758",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10825",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10091",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10151",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_130",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_18",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_197",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_252",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6606",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7311",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8301",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9792",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9933",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10676",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_134",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2988",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_594",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9216",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9758",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10063",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10326",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11577",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2990",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3196",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_305",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_353",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_348",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3996",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3195",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_577",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_593",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9381",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9654",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9334",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_113",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10064",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10061",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10349",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10335",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10537",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11906",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_12",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_372",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9164",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_70",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8776",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8924",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9371",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9780",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9476",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9628",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9645",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9961",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9953",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10072",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10286",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10331",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10145",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10148",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10776",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_262",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_610",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_591",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_571",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9271",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9160",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9520",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9535",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9714",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9490",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9748",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9887",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10066",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10152",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_34",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_352",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_595",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_57",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6177",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9174",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9176",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9661",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9591",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9629",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9694",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9994",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10071",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10078",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10499",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10541",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10801",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10641",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10428",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_132",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2992",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_425",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9182",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9290",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8690",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9310",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9367",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9567",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9593",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9614",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9706",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9924",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10065",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4342",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8498",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9309",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9332",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10272",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10509",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_592",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5238",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5762",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5226",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5502",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9372",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1256",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11629",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11713",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1255",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_232",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_329",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_349",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3998",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4003",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5244",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8098",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9333",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9611",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9615",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11830",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2875",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5222",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5246",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6498",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8216",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9566",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_173",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11628",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11689",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11781",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_370",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5240",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5398",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5339",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5397",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9170",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8208",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10075",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1137",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11616",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11905",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5223",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6584",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5243",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_485",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9713",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_436",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11130",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_436",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9514",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_436",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9926",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_436",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_437",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_437",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11880",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3945",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3947",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6195",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5934",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9861",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10344",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11747",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11632",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11910",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_231",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2987",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_327",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3653",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_395",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_236",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_397",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9291",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9755",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10067",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10508",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10553",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11746",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3999",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3430",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_58",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5241",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6322",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9331",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9630",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9772",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9858",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9995",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_131",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11891",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_402",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_401",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3255",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6538",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_810",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9531",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9555",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9553",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9664",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9702",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9730",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9700",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9716",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9821",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9850",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9474",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9986",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_156",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9384",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9382",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9386",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9885",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9982",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9522",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9681",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9828",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9523",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_445",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_47",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_445",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9670",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_445",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9862",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_445",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10011",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10172",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11428",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_138",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_158",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8212",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8352",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9940",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_108",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_229",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_297",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9345",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9880",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9977",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10848",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1005",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1190",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_147",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2462",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_331",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_67",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_658",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6096",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7671",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8613",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9558",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9696",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9729",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1090",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10410",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10441",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10442",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10444",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11642",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11881",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2570",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_253",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6095",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8835",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9358",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9493",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9363",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9979",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11647",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9454",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9676",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9677",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9848",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9849",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_111",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_106",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_13",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8688",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9948",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2024",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8580",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8259",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10543",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1592",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11903",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4229",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6437",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_454",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1082",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_454",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_890",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_454",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_760",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_454",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_80",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9665",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9666",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9473",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_456",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4670",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_456",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9667",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_456",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1905",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3530",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6516",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6996",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7307",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7388",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9274",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11656",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4090",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6607",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9151",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6785",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9786",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10889",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2672",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5160",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5897",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11177",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1844",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11569",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2697",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2716",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5353",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5606",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5687",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5776",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8377",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8400",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8402",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10862",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11627",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4358",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5682",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1091",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11047",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1600",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11644",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11765",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11753",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2155",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2903",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4235",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6067",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6741",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_910",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6816",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7377",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10211",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11541",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_631",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7549",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7840",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8727",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9263",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7803",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10474",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10475",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1717",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2554",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5135",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8728",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11090",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1279",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1283",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1284",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1326",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1900",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1901",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2044",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_463",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_464",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5321",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5324",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5685",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5688",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5787",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6043",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6452",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6453",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7201",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10216",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10449",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11751",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11766",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2206",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2266",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2858",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3084",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3563",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1434",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2382",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3609",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2532",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3935",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10934",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11478",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11481",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1902",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1452",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3031",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3066",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4944",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_862",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7385",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8871",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8975",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7317",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7678",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1317",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1747",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3105",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4595",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1674",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1781",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3787",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3479",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6068",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_684",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6967",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7216",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7897",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1188",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3907",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5158",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8582",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10837",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11297",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2537",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2533",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2545",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2660",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3205",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_443",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4545",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5185",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6192",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6210",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6407",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6865",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10473",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10395",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11278",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1707",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1873",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2965",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4980",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6167",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6679",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6688",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5649",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6187",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6191",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8194",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8638",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9266",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7296",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1484",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1525",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1666",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1745",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1983",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2544",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3789",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4221",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4132",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4257",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1046",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1045",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1699",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3047",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2954",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_632",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5790",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4801",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7153",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7980",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8109",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1526",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11791",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11915",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11649",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4130",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_478",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9144",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_478",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_479",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_478",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3684",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_479",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9732",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_479",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_480",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_478",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1324",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_480",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1470",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_480",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9096",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_480",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_481",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11505",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_481",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_482",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_481",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10253",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_482",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10107",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_482",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11506",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_482",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_481",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11507",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5807",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6011",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_679",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7376",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9154",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9856",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_485",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_223",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_485",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10911",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_213",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9733",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9818",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9794",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9879",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9892",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9984",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9919",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_487",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_483",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_487",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7507",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_487",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_488",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10914",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_488",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10460",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11221",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10961",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11032",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11731",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7252",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_491",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4063",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_491",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8610",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_491",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_7845",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_491",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_104",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10647",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1293",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1294",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1486",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1805",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5454",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8101",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8103",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8556",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9440",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10369",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11558",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_227",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_226",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9245",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9860",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9765",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2002",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3778",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6227",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9510",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9864",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9811",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_781",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8447",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8450",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8867",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_496",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1494",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_496",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5395",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_496",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_929",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_496",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_497",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11672",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_497",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3227",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_497",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9554",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9744",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10233",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10777",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4520",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_500",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9731",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_500",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10719",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10720",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10910",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11867",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2565",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2749",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4118",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_566",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_570",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_5700",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6403",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6404",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_515",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8626",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9262",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9627",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10127",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10208",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10434",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9541",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9814",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9925",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9927",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_504",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9529",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_504",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/m_505",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_263",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_505",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9298",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_505",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_107",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2265",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_2268",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_254",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3840",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_4051",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8224",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9900",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9935",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9956",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/t_7",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9939",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_10446",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8176",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8211",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11680",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9517",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11776",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_6009",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9969",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9921",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_115",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9707",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9775",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9920",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_3531",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11757",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_487",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9668",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_488",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_11322",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_1322",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9990",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_500",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_9965",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_500",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8627",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
+      },
+      {
+        "child": "https://kozaki-lab.jp/REFV-KG/class/c_8777",
+        "parent": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "relation": "subClassOf"
       }
     ]
   },
@@ -62535,10 +63300,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_2",
         "label": "運転維持管理"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_3",
-        "label": "気候累積影響"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_4",
@@ -62631,14 +63392,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_27",
         "label": "生態系"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_29",
-        "label": "環境への影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_31",
-        "label": "住民への影響"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_33",
@@ -62883,10 +63636,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_100",
         "label": "廃棄物処理"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_101",
-        "label": "経済への影響"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_103",
@@ -63245,70 +63994,6 @@ window.appData = {
         "label": "公共インフラ"
       },
       {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_193",
-        "label": "生態系影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_194",
-        "label": "水環境影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_195",
-        "label": "土地改変影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_196",
-        "label": "騒音影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_197",
-        "label": "振動影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_198",
-        "label": "景観影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_199",
-        "label": "大気環境影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_200",
-        "label": "気候影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_201",
-        "label": "健康影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_202",
-        "label": "生活環境影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_203",
-        "label": "地域社会影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_204",
-        "label": "事業進行影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_205",
-        "label": "事業費影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_206",
-        "label": "交通影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_207",
-        "label": "施設影響"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_208",
-        "label": "電力供給影響"
-      },
-      {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_209",
         "label": "エネルギー自給"
       },
@@ -63351,54 +64036,6 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_219",
         "label": "物流"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_222",
-        "label": "災害リスク・傾向"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_223",
-        "label": "気象傾向"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_224",
-        "label": "降雪・積雪傾向"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_225",
-        "label": "水害リスク"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_226",
-        "label": "災害事象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_227",
-        "label": "気象災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_228",
-        "label": "雪害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_229",
-        "label": "風水害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_230",
-        "label": "気温災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_231",
-        "label": "落雷災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_232",
-        "label": "土砂災害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_233",
-        "label": "火災"
       },
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_234",
@@ -63661,30 +64298,6 @@ window.appData = {
         "label": "情報管理・プライバシー対策"
       },
       {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_300",
-        "label": "災害現象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_301",
-        "label": "水害"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_302",
-        "label": "土砂災害現象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_303",
-        "label": "地震・津波"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_304",
-        "label": "火災現象"
-      },
-      {
-        "id": "https://kozaki-lab.jp/REFV-KG/class/m_305",
-        "label": "その他の災害"
-      },
-      {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_342",
         "label": "消防・火災対策"
       },
@@ -63823,6 +64436,498 @@ window.appData = {
       {
         "id": "https://kozaki-lab.jp/REFV-KG/class/m_382",
         "label": "地域復興"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_383",
+        "label": "自然災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_384",
+        "label": "気象災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_385",
+        "label": "降雨災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_386",
+        "label": "風害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_387",
+        "label": "雪氷災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_388",
+        "label": "気温・渇水災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_389",
+        "label": "落雷災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_390",
+        "label": "水害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_391",
+        "label": "河川洪水災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_392",
+        "label": "内水氾濫・浸水災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_393",
+        "label": "津波災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_394",
+        "label": "地質・地盤災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_395",
+        "label": "地震災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_396",
+        "label": "火山災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_397",
+        "label": "液状化災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_398",
+        "label": "土砂災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_399",
+        "label": "斜面崩壊"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_400",
+        "label": "地すべり"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_401",
+        "label": "土石流"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_402",
+        "label": "倒木災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_403",
+        "label": "災害の総称・複合類型"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_404",
+        "label": "災害総称"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_405",
+        "label": "複合災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_406",
+        "label": "インフラ障害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_407",
+        "label": "停電"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_408",
+        "label": "災害による被害・影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_409",
+        "label": "被災状況"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_410",
+        "label": "災害リスク・危険区域"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_411",
+        "label": "災害危険区域"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_412",
+        "label": "浸水危険区域"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_413",
+        "label": "事業災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_414",
+        "label": "火災災害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_415",
+        "label": "火災の発生・拡大"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_416",
+        "label": "火災による焼損"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_417",
+        "label": "人的被害・危険"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_418",
+        "label": "財産・建物被害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_419",
+        "label": "災害対応・復旧"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_420",
+        "label": "災害警戒情報"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_421",
+        "label": "災害予防・危険低減"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_422",
+        "label": "災害復旧要望"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_423",
+        "label": "環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_424",
+        "label": "生態系影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_425",
+        "label": "生物影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_426",
+        "label": "鳥類影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_427",
+        "label": "動物影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_428",
+        "label": "植物影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_429",
+        "label": "生息環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_430",
+        "label": "生物多様性影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_431",
+        "label": "水環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_432",
+        "label": "水質影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_433",
+        "label": "水量・水位影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_434",
+        "label": "水流影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_435",
+        "label": "水資源影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_436",
+        "label": "海洋環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_437",
+        "label": "大気環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_438",
+        "label": "大気汚染影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_439",
+        "label": "汚染物質流出影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_440",
+        "label": "地形・地質影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_441",
+        "label": "土地改変影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_442",
+        "label": "騒音影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_443",
+        "label": "低周波音影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_444",
+        "label": "水中音影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_445",
+        "label": "振動影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_446",
+        "label": "景観影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_447",
+        "label": "光環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_448",
+        "label": "気候・気象影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_449",
+        "label": "環境改変・損失影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_450",
+        "label": "複合環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_451",
+        "label": "累積環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_452",
+        "label": "健康影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_453",
+        "label": "疾病・健康被害"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_454",
+        "label": "感染症影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_455",
+        "label": "心理影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_456",
+        "label": "感覚影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_457",
+        "label": "生活環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_458",
+        "label": "居住環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_459",
+        "label": "生活利便影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_460",
+        "label": "教育環境影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_461",
+        "label": "地域社会影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_462",
+        "label": "人口動態影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_463",
+        "label": "地域関係影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_464",
+        "label": "地域活動影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_465",
+        "label": "行事影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_466",
+        "label": "文化資源影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_467",
+        "label": "行政運営影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_468",
+        "label": "経済影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_469",
+        "label": "地域経済影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_470",
+        "label": "産業影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_471",
+        "label": "雇用影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_472",
+        "label": "所得影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_473",
+        "label": "価格影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_474",
+        "label": "費用影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_475",
+        "label": "財政影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_476",
+        "label": "観光影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_477",
+        "label": "資産価値影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_478",
+        "label": "交通影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_479",
+        "label": "交通機能影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_480",
+        "label": "交通需要影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_481",
+        "label": "エネルギー供給影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_482",
+        "label": "電力供給影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_483",
+        "label": "燃料影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_484",
+        "label": "施設影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_485",
+        "label": "施設設置影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_486",
+        "label": "施設存在影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_487",
+        "label": "施設運用影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_488",
+        "label": "施設損傷影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_489",
+        "label": "事業影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_490",
+        "label": "事業計画影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_491",
+        "label": "合意形成影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_492",
+        "label": "事業進行影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_493",
+        "label": "工事影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_494",
+        "label": "事業運営影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_495",
+        "label": "災害・被害影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_496",
+        "label": "水害影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_497",
+        "label": "事故損害影響"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_498",
+        "label": "影響評価・認識"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_499",
+        "label": "影響の程度"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_500",
+        "label": "影響不確実性"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_501",
+        "label": "影響懸念"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_502",
+        "label": "影響緩和・対応"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_503",
+        "label": "影響低減措置"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_504",
+        "label": "影響対応"
+      },
+      {
+        "id": "https://kozaki-lab.jp/REFV-KG/class/m_505",
+        "label": "影響情報提供"
       }
     ]
   },
