@@ -11,16 +11,17 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261215-reorg-flow-v14';
-import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261215-reorg-fixed-root-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261218-class-audit-v1';
+import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261216-auto-output-partition-v3';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261216-ai-structure-reuse-v2';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261216-ai-structure-reuse-v2';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261216-ai-structure-reuse-v2';
-import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261216-ai-structure-reuse-v2';
+import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261218-class-audit-v1';
 import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261215-response-json-diagnostics-v2';
+import { createClassAuditInventory, updateClassAuditInventory, verifyClassAuditInventory } from '../proposals/class-audit.js?v=20261218-class-audit-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261216-ai-structure-reuse-v2';
 
@@ -1195,6 +1196,22 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       let structureApproval = structurePlanState === 'ready' ? 'approved' : 'pending';
       let preservedPreviousStructureCount = 0;
       let structureRevisionWasEmpty = false;
+      const savedClassAudit = savedPages?.classAudit;
+      const savedClassAuditCheck = verifyClassAuditInventory(savedClassAudit, orderedTargetIds, fullSnapshot.fingerprint);
+      let classAuditInventory = savedClassAuditCheck.valid
+        ? updateClassAuditInventory(savedClassAudit, [...pageResultMap.values()].flatMap((result) => result.targetReviews || []))
+        : createClassAuditInventory(fullSnapshot, orderedTargetIds, reorganizationStructureSummary(fullSnapshot));
+      if (!savedClassAuditCheck.valid) {
+        const auditCheckpoint = buildPagedReorganizationCheckpoint({
+          stage: 'reorganization_audit_inventory_created', pageResultMap, orderedTargetIds,
+          dataVersion: work.scope?.dataVersion || '', scopeSignature,
+          sourceFingerprint: fullSnapshot.fingerprint,
+          sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount: 0,
+          structurePlan: savedStructure || null, structurePlanState: 'planning', structureApproval: 'pending',
+          pages, classAudit: classAuditInventory
+        });
+        await onCheckpoint?.(auditCheckpoint);
+      }
       if (!fixedStructurePlan) {
         recordReorganizationPerformanceValues({
           phase: 'reorganization_flow', flowStage: 'structure_generation_started'
@@ -1457,7 +1474,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             dataVersion: work.scope?.dataVersion || '', scopeSignature,
             sourceFingerprint: fullSnapshot.fingerprint,
             sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount,
-            structurePlan: failedStructurePlan, structurePlanState: 'planning', pages
+            structurePlan: failedStructurePlan, structurePlanState: 'planning', pages, classAudit: classAuditInventory
           });
           await onCheckpoint?.(checkpoint);
           return { status: 'failed', message: failureMessage, metrics: totalMetrics, checkpoint };
@@ -1598,7 +1615,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           dataVersion: work.scope?.dataVersion || '', scopeSignature,
           sourceFingerprint: fullSnapshot.fingerprint,
           sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount,
-          structurePlan: fixedStructurePlan, structurePlanState, pages
+          structurePlan: fixedStructurePlan, structurePlanState, pages, classAudit: classAuditInventory
         });
         await onCheckpoint?.(checkpoint);
         return { status: 'failed', message: failureMessage, metrics: totalMetrics, checkpoint };
@@ -1634,7 +1651,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           stage, pageResultMap, orderedTargetIds, dataVersion: work.scope?.dataVersion || '',
           scopeSignature, sourceFingerprint: fullSnapshot?.fingerprint || '',
           sourceStateSignature: fullSnapshot?.scope?.stateSignature || '', pageSize, revisionCount,
-          structurePlan: fixedStructurePlan, structurePlanState, structureApproval, pages
+          structurePlan: fixedStructurePlan, structurePlanState, structureApproval, pages, classAudit: classAuditInventory
         }, work.conversationId);
         if (lastFailure) checkpoint.lastFailure = {
           code: String(lastFailure.code || 'REORGANIZATION_PROPOSAL_ASSEMBLY_FAILED').slice(0, 100),
@@ -1828,7 +1845,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             errorCode: typeof failedPage.details?.kind === 'string' ? failedPage.details.kind.toUpperCase() : 'REORGANIZATION_PAGE_FAILED',
             ...(failedPage.details ? { details: failedPage.details } : {}),
             targetReviews: partialReviews,
-            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v9', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, pages } },
+            checkpoint: { stage: 'reorganization_page_failed', cursor: partialReviews.length, completedIds: [...seen], remainingIds: orderedTargetIds.filter((id) => !seen.has(id)), dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v9', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, classAudit: updateClassAuditInventory(classAuditInventory, partialReviews), pages } },
             metrics: totalMetrics
           };
         }
@@ -1937,7 +1954,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             dataVersion: work.scope?.dataVersion || '', scopeSignature,
             sourceFingerprint: fullSnapshot.fingerprint,
             sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount,
-            structurePlan: fixedStructurePlan, structurePlanState, pages
+            structurePlan: fixedStructurePlan, structurePlanState, pages, classAudit: classAuditInventory
           });
           await onCheckpoint?.(checkpoint);
           return {
@@ -1961,7 +1978,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             dataVersion: work.scope?.dataVersion || '', scopeSignature,
             sourceFingerprint: fullSnapshot.fingerprint,
             sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount,
-            structurePlan: fixedStructurePlan, structurePlanState, pages
+            structurePlan: fixedStructurePlan, structurePlanState, pages, classAudit: classAuditInventory
           });
           await onCheckpoint?.(checkpoint);
           return {
@@ -2007,7 +2024,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         if (pageFailure) return {
           status: 'failed', message: `構造見直し中に影響ページの評価が失敗しました。${pageFailure.error?.message || ''}`,
           targetReviews: [...pageResultMap.values()].flatMap((result) => result.targetReviews || []),
-          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v9', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, pages } }, metrics: totalMetrics
+          checkpoint: { stage: 'reorganization_revision_failed', cursor: 0, completedIds: [], remainingIds: [...affectedIds], dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v9', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, classAudit: updateClassAuditInventory(classAuditInventory, combined.targetReviews), pages } }, metrics: totalMetrics
         };
         revisionCount += 1;
         pageResults = pages.map((page) => pageResultMap.get(page.id) || page.result).filter(Boolean);
@@ -2372,7 +2389,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           cursor: orderedTargetIds.length - unprocessedCount,
           completedIds: orderedTargetIds.filter((targetId) => !remainingTargetIds.has(targetId)),
           remainingIds: orderedTargetIds.filter((targetId) => remainingTargetIds.has(targetId)),
-          dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v9', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, pages } },
+          dataVersion: work.scope?.dataVersion || '', pagedReorganization: { version: 'fixed-structure-paged-reorganization-v9', scopeSignature, sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '', pageSize, revisionCount, structurePlan: fixedStructurePlan, structurePlanState, classAudit: updateClassAuditInventory(classAuditInventory, combined.targetReviews), pages } },
         metrics: { ...totalMetrics, elapsedMs: Date.now() - proposalStartedAt, batchFailureCount: 0 }
       };
     }

@@ -45,7 +45,7 @@ function clusterLabels(targets, groupKey, maxLabelLength = Infinity) {
       clusters.push({ index: clusters.length, representativeTokens: tokens, members: [] });
       best = clusters.at(-1);
     }
-    best.members.push({ type: target.type, label: String(target.label || '') });
+    best.members.push({ id: target.id, type: target.type, label: String(target.label || '') });
     for (const token of best.representativeTokens) {
       if (!clustersByToken.has(token)) clustersByToken.set(token, new Set());
       clustersByToken.get(token).add(best.index);
@@ -55,6 +55,7 @@ function clusterLabels(targets, groupKey, maxLabelLength = Infinity) {
     key: `${groupKey}-C${index + 1}`,
     targetCount: cluster.members.length,
     members: cluster.members.map((member) => ({
+      id: member.id,
       ...member,
       label: String(member.label || '').slice(0, maxLabelLength)
     }))
@@ -88,7 +89,7 @@ export function reorganizationStructureSummary(snapshot, {
     if (!groups.has(key)) groups.set(key, { key, targetCount: 0, members: [] });
     const group = groups.get(key);
     group.targetCount += 1;
-    group.members.push({ type: target.type, label: String(target.label || '') });
+    group.members.push({ id: target.id, type: target.type, label: String(target.label || '') });
   }
   const targetGroups = [...groups.values()].map((group) => ({
     key: group.key,

@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261216-bold-section-labels-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261218-class-audit-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261214-structure-before-moves-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -12,7 +12,7 @@ import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-contro
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { createErrorReporter } from './diagnostics/error-reporter.js?v=20261216-auto-output-partition-v1';
 import { CHAT_RUNTIME_FEATURE_FLAGS, DEFAULT_CHAT_FEATURE_FLAGS } from './app/feature-flags.js?v=20261207-tool-rollout-stages-v2';
-import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261216-kge-version-v28';
+import { CHAT_DISPLAY_VERSION, CHAT_RELEASE_KEY } from './diagnostics/build-info.js?v=20261218-class-audit-v1';
 import { formatProposalResponse } from './ui/proposal-review/proposal-response-text.js?v=20261204-mixed-conversation-v1';
 import { restoreConfirmedReorganizationScope } from './work/reorganization-scope-restoration.js?v=20261211-replan-scope-rebuild-v1';
 import { recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from './work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
@@ -341,6 +341,46 @@ async function appendAssistantMessage(text, elapsed = '') {
   return article;
 }
 
+function createClassAuditDetails(audit) {
+  if (!audit || !Array.isArray(audit.items)) return null;
+  const details = document.createElement('details');
+  details.className = 'ai-structure-audit';
+  const summary = document.createElement('summary');
+  const counts = audit.counts || {};
+  summary.textContent = `調査対象 ${audit.items.length}件（候補 ${counts.suggested || 0}・保留 ${counts.hold || 0}・未判定 ${counts.pending || 0}）を確認`;
+  const list = document.createElement('ul');
+  list.className = 'ai-structure-audit-list';
+  let renderedCount = 0;
+  const moreButton = document.createElement('button');
+  moreButton.type = 'button';
+  moreButton.className = 'ai-structure-audit-more';
+  moreButton.textContent = '次の100件を表示';
+  const appendBatch = () => {
+    const batch = audit.items.slice(renderedCount, renderedCount + 100);
+    for (const record of batch) {
+      const row = document.createElement('li');
+      const path = document.createElement('span');
+      path.textContent = (record.currentPath || []).map((part) => part.label).filter(Boolean).join(' › ');
+      const label = document.createElement('strong');
+      label.textContent = record.label || '名称未設定';
+      const state = document.createElement('small');
+      state.textContent = record.status === 'hold' ? `保留：${record.reason || '理由未記録'}`
+        : record.status === 'suggested' ? `候補：${record.destinationLabel || '移動先未設定'}`
+          : record.status === 'confirmed' ? '方針確認済み' : '未判定';
+      row.append(path, document.createTextNode(' '), label, document.createTextNode(' '), state);
+      list.append(row);
+    }
+    renderedCount += batch.length;
+    moreButton.hidden = renderedCount >= audit.items.length;
+  };
+  details.addEventListener('toggle', () => {
+    if (details.open && renderedCount === 0) appendBatch();
+  });
+  moreButton.addEventListener('click', appendBatch);
+  details.append(summary, list, moreButton);
+  return details;
+}
+
 function appendReorganizationStructureCard(result) {
   const items = result?.pendingInteraction?.structureItems || [];
   clearPendingStructureSelection();
@@ -361,7 +401,7 @@ function appendReorganizationStructureCard(result) {
   }
   const article = document.createElement('article');
   article.className = 'ai-message ai-structure-plan-message';
-  article.setAttribute('aria-label', '再編後の中間クラス案');
+  article.setAttribute('aria-label', '再編後のクラス構造案');
   const header = document.createElement('header');
   header.className = 'ai-structure-plan-header';
   const headingWrap = document.createElement('div');
@@ -379,6 +419,7 @@ function appendReorganizationStructureCard(result) {
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
   intro.textContent = '名称は直接編集するか、対象にチェックを付けてチャット欄から修正を依頼できます。';
+  const auditDetails = createClassAuditDetails(result?.checkpoint?.pagedReorganization?.classAudit);
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
   list.setAttribute('aria-label', '上位クラスと中間クラスの構造');
@@ -527,7 +568,9 @@ function appendReorganizationStructureCard(result) {
     return card;
   };
   roots.forEach((root) => list.append(buildTreeNode(root)));
-  article.append(header, intro, list);
+  article.append(header, intro);
+  if (auditDetails) article.append(auditDetails);
+  article.append(list);
   composer.setPlaceholder('例：「この構造案で続ける」／「編集したラベルで再計画」');
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
@@ -610,6 +653,8 @@ async function appendProposalMessage(result, elapsed = '') {
     const isPagedReorganization = Boolean(result?.checkpoint?.pagedReorganization);
     const renderMeasurement = isPagedReorganization ? startReorganizationMeasurement(conversation?.id) : null;
     await proposalResponseView.render(result, body, appendParagraphsSequentially);
+    const auditDetails = createClassAuditDetails(result?.checkpoint?.pagedReorganization?.classAudit);
+    if (auditDetails) body.append(auditDetails);
     if (renderMeasurement) {
       const nextFrame = () => new Promise((resolve) => {
         if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(() => resolve());

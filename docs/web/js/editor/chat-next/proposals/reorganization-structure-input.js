@@ -17,6 +17,21 @@ export function createReorganizationStructureInputCandidates({
   profiles = REORGANIZATION_STRUCTURE_INPUT_PROFILES
 }) {
   return profiles.map((profile, index) => {
+    const targetSummary = summarizeTargets({ maxLabelLength: profile.labelLength });
+    const selectedTargets = {
+      ...targetSummary,
+      targetGroups: (targetSummary?.targetGroups || []).map((group) => ({
+        ...group,
+        clusters: (group.clusters || []).map((cluster) => ({
+          ...cluster,
+          members: (cluster.members || []).map((member) => {
+            const copy = { ...member };
+            delete copy.id;
+            return copy;
+          })
+        }))
+      }))
+    };
     const existingContext = existingStructureContext ? {
       fixedRoots: (existingStructureContext.fixedRoots || []).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength)
@@ -39,7 +54,7 @@ export function createReorganizationStructureInputCandidates({
     const userPayload = {
       objective, latestInstruction, conversationMemo, targetTypes, revisionScope, fixedRoots,
       selectedStructureNodes: Array.isArray(selectedStructureNodes) ? selectedStructureNodes : [],
-      selectedTargets: summarizeTargets({ maxLabelLength: profile.labelLength }),
+      selectedTargets,
       ...(existingContext ? { existingStructureContext: existingContext } : {}),
       ...(Array.isArray(previousStructure) ? { previousStructure: previousStructure.map((item) => ({
         k: item.kind, c: item.classId || null, i: item.key || null, selectionKey: item.selectionKey || null,

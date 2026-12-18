@@ -1,3 +1,5 @@
+import { updateClassAuditInventory } from '../proposals/class-audit.js?v=20261218-class-audit-v1';
+
 export function buildPagedReorganizationCheckpoint({
   stage,
   pageResultMap,
@@ -11,7 +13,8 @@ export function buildPagedReorganizationCheckpoint({
   structurePlan,
   structurePlanState,
   structureApproval,
-  pages
+  pages,
+  classAudit = null
 }) {
   const pageResults = [...pageResultMap.values()];
   const completedIds = [];
@@ -25,6 +28,9 @@ export function buildPagedReorganizationCheckpoint({
       reviewedIds.add(review.targetId);
     }
   }
+  const updatedClassAudit = classAudit
+    ? updateClassAuditInventory(classAudit, pageResults.flatMap((result) => result.targetReviews || []))
+    : null;
   return {
     stage,
     cursor,
@@ -36,6 +42,7 @@ export function buildPagedReorganizationCheckpoint({
       sourceFingerprint: sourceFingerprint || '', sourceStateSignature: sourceStateSignature || '',
       pageSize, revisionCount, structureApproval,
       structurePlan, structurePlanState: structurePlanState === 'ready' || structureApproval === 'approved' ? 'ready' : 'planning',
+      ...(updatedClassAudit ? { classAudit: updatedClassAudit } : {}),
       pages: pages.map((page) => ({ ...page, result: pageResultMap.get(page.id) || page.result || null }))
     }
   };

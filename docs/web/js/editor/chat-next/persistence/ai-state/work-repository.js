@@ -151,6 +151,32 @@ function normalizePagedReorganization(value) {
       } : null
     }];
   });
+  const auditSource = value.classAudit && typeof value.classAudit === 'object' ? value.classAudit : null;
+  const classAudit = auditSource?.version === 'class-audit-inventory-v1' && Array.isArray(auditSource.items) ? (() => {
+    const items = auditSource.items.slice(0, 25000).flatMap((item) => {
+      if (!item || typeof item !== 'object' || typeof item.targetId !== 'string') return [];
+      return [{
+        targetId: safeText(item.targetId, 256), label: safeText(item.label, 500),
+        type: ['top', 'middle', 'class'].includes(item.type) ? item.type : 'class',
+        currentParentId: safeText(item.currentParentId, 256),
+        currentPath: Array.isArray(item.currentPath) ? item.currentPath.slice(0, 64).map((part) => ({
+          id: safeText(part?.id, 256), label: safeText(part?.label, 500),
+          type: ['top', 'middle', 'class'].includes(part?.type) ? part.type : 'class'
+        })) : [],
+        similarityHintGroup: safeText(item.similarityHintGroup, 256),
+        status: ['pending', 'suggested', 'confirmed', 'hold'].includes(item.status) ? item.status : 'pending',
+        reason: safeText(item.reason, 1500), destinationId: safeText(item.destinationId, 256),
+        destinationLabel: safeText(item.destinationLabel, 500)
+      }];
+    });
+    const counts = { total: items.length, pending: 0, suggested: 0, confirmed: 0, hold: 0 };
+    for (const item of items) counts[item.status] += 1;
+    return {
+      version: 'class-audit-inventory-v1', sourceFingerprint: safeText(auditSource.sourceFingerprint, 500000),
+      sourceStateSignature: safeText(auditSource.sourceStateSignature, 64), dataVersion: safeText(auditSource.dataVersion, 256),
+      targetIds: safeIds(auditSource.targetIds).slice(0, 25000), items, counts
+    };
+  })() : null;
   return {
     version: safeText(value.version, 80),
     scopeSignature: safeText(value.scopeSignature, 500000),
@@ -212,7 +238,8 @@ function normalizePagedReorganization(value) {
           return [{ label, criteria, reason: safeText(item.reason, 200) || '新設分類先の親クラスが許可範囲外' }];
         }) : []
     } : null,
-    pages
+    pages,
+    ...(classAudit ? { classAudit } : {})
   };
 }
 
@@ -446,7 +473,7 @@ function normalizeWork(record) {
                   ? item.structureAlternativeGroups.slice(0, 1000).map(safeIds).filter((ids) => ids.length > 1) : []
               }] : []) : []
       } : null,
-      targetReviews: Array.isArray(record.checkpoint.targetReviews) ? record.checkpoint.targetReviews.slice(0, 10000).flatMap((item) => {
+      targetReviews: Array.isArray(record.checkpoint.targetReviews) ? record.checkpoint.targetReviews.slice(0, 25000).flatMap((item) => {
         if (!item || typeof item !== 'object' || !['move', 'unchanged', 'hold', 'unprocessed'].includes(item.disposition)) return [];
         return [{
           targetId: safeText(item.targetId, 256),
