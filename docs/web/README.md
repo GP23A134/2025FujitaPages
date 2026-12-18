@@ -1,6 +1,6 @@
 # Web画面
 
-`index.html`と`edit.html`が使うブラウザー用のファイルを置いています。画面の処理は[JavaScript README](js/)、スタイルは[CSS README](css/)、ブラウザー用データは[Web用データREADME](data/)を参照してください。
+`index.html`（入力）、`browse.html`（閲覧）、`edit.html`（編集）が使うブラウザー用のファイルを置いています。画面の処理は[JavaScript README](js/)、スタイルは[CSS README](css/)、ブラウザー用データは[Web用データREADME](data/)を参照してください。
 
 ## フォルダーとファイル
 

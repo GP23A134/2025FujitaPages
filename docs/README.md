@@ -4,8 +4,10 @@
 
 ## 画面
 
-- `index.html`：クラス階層、インスタンス、集計結果を閲覧します。
+- `index.html`：データ入力の入口です。現行SPARQL結果JSONをWeb用データへ変換し、編集画面へ渡します。
+- `browse.html`：クラス階層、インスタンス、集計結果を閲覧します。
 - `edit.html`：クラス階層を編集し、保持中の対象を移動できます。AIチャットは変更案を提示し、利用者がプレビューから適用します。利用時は画面でOpenAI APIキーを入力します。
+
 
 ## データ更新
 
@@ -17,11 +19,12 @@
 
 | パス | 内容 |
 |---|---|
-| `index.html`, `edit.html` | 閲覧画面と編集画面 |
+| `index.html`, `browse.html`, `edit.html` | 入力、閲覧、編集画面 |
 | `web/css/` | 共通・画面別のスタイル |
 | `web/js/shared/` | 閲覧・編集画面で使う共通処理 |
 | `web/js/browse/` | 閲覧画面の処理 |
 | `web/js/editor/` | 編集画面とAIチャットの処理 |
+| `web/js/input/` | 入力データの変換と作業データへの受け渡し |
 | `web/data/config/` | AIモデル設定とシステムプロンプト |
 | `web/data/generated/` | Javaツールが生成するWeb表示データ |
 | `java/` | データ取得、統合、更新、Webデータ生成のJavaソースとSPARQLクエリ |

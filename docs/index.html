@@ -3,320 +3,77 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>クラス階層</title>
+  <title>データ入力・変換</title>
   <link rel="icon" type="image/svg+xml" href="web/favicon.svg">
-  <!-- CSSは元のカスケード順を保って読み込む。順序を変える場合は各モジュールの上書き関係を確認する。 -->
-  <link rel="stylesheet" href="web/css/base.css?v=20261103-held-panel-parent-bound-v1">
-  <link rel="stylesheet" href="web/css/tree-structure.css?v=20261109-tree-filter-disclosure-v1">
-  <link rel="stylesheet" href="web/css/editor-panels.css?v=20261111-held-table-fixed-header-v2">
-  <link rel="stylesheet" href="web/css/tree-appearance.css?v=20261113-target-connectors-v1">
-  <link rel="stylesheet" href="web/css/browse-responsive.css?v=20261104-aggregation-preview-v18">
-  <script data-app-script="web/data/generated/class-data.js"></script>
-  <script data-app-script="web/data/generated/instance-data.js"></script>
-  <script data-app-script="web/js/shared/class-types.js?v=20261113-class-type-normalization-v1"></script>
-  <script data-app-script="web/js/shared/data-workspace.js?v=20261111-tab-session-v2"></script>
-  <!-- defer付きクラシックスクリプトをこの順で実行する。各画面ファイルは共有グローバル状態を使う。 -->
-  <script data-app-script="web/js/shared/tree.js?v=20261113-tree-count-labels-v1"></script>
-  <script data-app-script="web/js/browse/bootstrap.js?v=20261103-open-all-tree-v1"></script>
-  <script data-app-script="web/js/browse/lists.js?v=20261110-upload-class-types-v1"></script>
-  <script data-app-script="web/js/browse/aggregation.js?v=20261110-upload-class-types-v1"></script>
-  <script data-app-script="web/js/browse/tree.js?v=20261103-keyword-enter-chips-v1"></script>
-  <script data-app-script="web/js/browse/main.js?v=20261103-keyword-enter-chips-v1"></script>
-  <script src="web/js/shared/app-startup.js?v=20261111-tab-session-v1"></script>
+  <link rel="stylesheet" href="web/css/input.css?v=20261218-input-handoff-v1">
+  <script src="web/js/shared/hierarchy-validation.js?v=20261112-shared-hierarchy-validation-v2"></script>
+  <script src="web/js/shared/data-workspace.js?v=20261218-input-handoff-v1"></script>
+  <script src="web/js/input/main.js?v=20261218-input-handoff-v1" defer></script>
 </head>
-<body data-mode="browse">
-  <div id="loading-indicator" class="loading-indicator" role="status" aria-live="polite">データを読み込み中…</div>
-  <header class="page-header">
-    <p class="eyebrow">KNOWLEDGE GRAPH VIEWER</p>
-    <h1>クラス階層</h1>
-    <p class="page-description">上位・中間クラスごとにクラスを検索、参照できます。</p>
-    <div class="page-header-actions">
-      <button type="button" id="open-data-import" class="page-link-button">データ追加</button>
-      <a class="page-link-button" href="edit.html">編集画面へ</a>
-    </div>
+<body>
+  <header class="converter-header">
+    <a href="browse.html" class="back-link">閲覧画面へ</a>
+    <p class="eyebrow">DATA INPUT · CURRENT FORMAT</p>
+    <h1>データ入力・変換</h1>
+    <p>現在のSPARQL結果JSONを確認し、編集画面へ渡します。</p>
   </header>
-
-  <main>
-    <div class="tabs" role="tablist" aria-label="表示切替">
-      <button type="button" class="tab is-active" id="tree-tab" role="tab" aria-selected="true"
-        aria-controls="tree-panel">
-        階層 <span class="tab-description">階層から探す</span>
-      </button>
-      <button type="button" class="tab" id="list-tab" role="tab" aria-selected="false"
-        aria-controls="list-panel">
-        一覧 <span class="tab-description">絞り込み・保存</span>
-      </button>
-      <button type="button" class="tab" id="aggregation-tab" role="tab" aria-selected="false"
-        aria-controls="aggregation-panel">
-        集計 <span class="tab-description">件数を見る</span>
-      </button>
-    </div>
-
-    <section id="aggregation-panel" class="tab-panel aggregation-panel" role="tabpanel" aria-labelledby="aggregation-tab" hidden>
-      <div id="aggregation-summary" class="aggregation-summary" aria-live="polite"></div>
-      <section class="aggregation-section" aria-labelledby="aggregation-structure-heading">
-        <h2 id="aggregation-structure-heading">クラス階層の全体像</h2>
-        <p class="aggregation-section-note">クラス数の内訳と、対象クラスの階層分布をまとめています。グラフでは上位クラスごとの件数と深さごとの件数を確認できます。</p>
-        <div id="aggregation-structure" class="aggregation-metrics" aria-live="polite"></div>
-        <div class="aggregation-chart-pair">
-          <figure class="aggregation-chart">
-            <figcaption>上位クラスごとの対象クラス数</figcaption>
-            <p class="aggregation-section-note">配下にある対象クラスを数えます。複数の上位クラスにつながる対象クラスは、それぞれで数えます。</p>
-            <div id="aggregation-hierarchy-coverage-chart" class="aggregation-bar-chart" role="list" aria-label="上位クラスごとの配下の対象クラス数"></div>
-          </figure>
-          <figure class="aggregation-chart">
-            <figcaption>対象クラスの深さ別件数</figcaption>
-            <div id="aggregation-depth-chart" class="aggregation-bar-chart" role="list" aria-label="親クラスを含む深さごとの対象クラス数"></div>
-          </figure>
+  <main class="converter-main">
+    <section class="panel" aria-labelledby="input-title">
+      <div class="panel-heading"><div><p class="step-label">STEP 1</p><h2 id="input-title">SPARQL結果を選択</h2></div><span class="format-tag">JSON · 複数選択可</span></div>
+      <p class="help-text"><code>results.bindings</code>を持つSPARQL結果JSONを選択してください。複数の結果ファイルをまとめて読み込めます。</p>
+      <div id="drop-zone" class="drop-zone" tabindex="0">
+        <strong>SPARQL結果JSONをここにドロップ</strong>
+        <span>または</span>
+        <label class="button primary-button">ファイルを選択<input id="file-input" type="file" accept=".json,application/json" multiple></label>
+      </div>
+      <p id="file-count" class="file-count">ファイルは選択されていません。</p>
+      <ul id="file-list" class="file-list" hidden></ul>
+      <details id="conversion-settings" class="settings-panel" hidden>
+        <summary>ID・変数の対応を調整</summary>
+        <div class="settings-grid">
+          <label>インスタンスID変数<input id="instance-id-var" value="st" autocomplete="off"></label>
+          <label>インスタンス名変数<input id="instance-label-var" value="stLabel" autocomplete="off"></label>
+          <label>クラスID変数<input id="class-id-var" value="stc" autocomplete="off"></label>
+          <label>クラス名変数<input id="class-label-var" value="stcLabel" autocomplete="off"></label>
+          <label>所属関係のインスタンス変数<input id="membership-instance-var" value="st" autocomplete="off"></label>
+          <label>所属関係のクラス変数<input id="membership-class-var" value="stc" autocomplete="off"></label>
+          <label>階層の子クラス変数<input id="hierarchy-child-var" value="stClass" autocomplete="off"></label>
+          <label>階層の親クラス変数<input id="hierarchy-parent-var" value="stType" autocomplete="off"></label>
+          <label>インスタンスIDの接頭辞<input id="instance-id-prefix" placeholder="例: https://example.jp/instance/" autocomplete="off"></label>
+          <label>クラスIDの接頭辞<input id="class-id-prefix" placeholder="例: https://example.jp/class/" autocomplete="off"></label>
+          <label>新しい上位クラスIDの接頭辞<input id="top-class-id-prefix" value="t_" autocomplete="off"></label>
+          <label>新しい中間クラスIDの接頭辞<input id="middle-class-id-prefix" value="m_" autocomplete="off"></label>
         </div>
-        <details class="aggregation-hierarchy-details">
-          <summary>そのほかの階層情報</summary>
-          <div id="aggregation-structure-secondary" class="aggregation-metrics" aria-live="polite"></div>
-        </details>
-      </section>
-      <section class="aggregation-section" aria-labelledby="aggregation-membership-heading">
-        <h2 id="aggregation-membership-heading">インスタンスの所属状況</h2>
-        <p class="aggregation-section-note">ID単位はラベルのないインスタンスも含みます。ラベル単位は同じ所属内の同一ラベルを1件とし、ラベルのないインスタンスは含みません。</p>
-        <div class="aggregation-membership-grid">
-          <section class="aggregation-membership-unit" aria-labelledby="aggregation-membership-id-heading">
-            <h3 id="aggregation-membership-id-heading">ID単位</h3>
-            <div class="aggregation-membership-unit-content">
-            <div class="aggregation-membership-primary" id="aggregation-membership-primary" aria-live="polite"></div>
-            <div class="aggregation-chart-pair">
-              <figure class="aggregation-chart">
-                <figcaption>クラスごとの直接所属ID数</figcaption>
-                <div id="aggregation-class-instance-chart" class="aggregation-bar-chart" role="list" aria-label="クラスあたりの所属インスタンスID数の分布"></div>
-              </figure>
-              <figure class="aggregation-chart">
-                <figcaption>クラスごとの配下込みID数</figcaption>
-                <div id="aggregation-subtree-instance-chart" class="aggregation-bar-chart" role="list" aria-label="クラスあたりの配下込みインスタンスID数の分布"></div>
-              </figure>
-              <figure class="aggregation-chart">
-                <figcaption>インスタンスごとの所属クラス数</figcaption>
-                <div id="aggregation-instance-class-chart" class="aggregation-bar-chart" role="list" aria-label="インスタンスあたりの所属クラス数の分布"></div>
-              </figure>
-            </div>
-            </div>
-          </section>
-          <section class="aggregation-membership-unit" aria-labelledby="aggregation-membership-label-heading">
-            <h3 id="aggregation-membership-label-heading">ラベル単位</h3>
-            <div class="aggregation-membership-unit-content">
-            <div class="aggregation-membership-primary" id="aggregation-label-membership-primary" aria-live="polite"></div>
-            <div class="aggregation-chart-pair">
-              <figure class="aggregation-chart">
-                <figcaption>クラスごとの直接所属ラベル数</figcaption>
-                <div id="aggregation-class-label-chart" class="aggregation-bar-chart" role="list" aria-label="クラスあたりの直接所属ラベル数の分布"></div>
-              </figure>
-              <figure class="aggregation-chart">
-                <figcaption>クラスごとの配下込みラベル数</figcaption>
-                <div id="aggregation-subtree-label-chart" class="aggregation-bar-chart" role="list" aria-label="クラスあたりの配下込みラベル数の分布"></div>
-              </figure>
-              <figure class="aggregation-chart">
-                <figcaption>ラベルごとの所属クラス数</figcaption>
-                <div id="aggregation-label-class-chart" class="aggregation-bar-chart" role="list" aria-label="ラベルあたりの所属クラス数の分布"></div>
-              </figure>
-            </div>
-            </div>
-          </section>
-          <details class="aggregation-membership-details">
-            <summary>補足指標</summary>
-            <div class="aggregation-membership-secondary-grid">
-              <section><h4>ID単位</h4><div id="aggregation-membership-secondary" class="aggregation-metrics" aria-live="polite"></div></section>
-              <section><h4>ラベル単位</h4><div id="aggregation-label-membership-secondary" class="aggregation-metrics" aria-live="polite"></div></section>
-            </div>
-          </details>
-        </div>
-      </section>
-      <section class="aggregation-section" aria-labelledby="aggregation-label-id-heading">
-        <h2 id="aggregation-label-id-heading">ラベルとID</h2>
-        <p class="aggregation-section-note">ラベルやIDの重複、表記揺れ、未設定をまとめています。カードから該当する一覧を確認できます。</p>
-        <div class="aggregation-integrity-toolbar">
-          <button type="button" id="aggregation-toggle-zero-label-id" class="aggregation-export-button" aria-pressed="true">0件も表示</button>
-        </div>
-        <div id="aggregation-label-id" class="aggregation-metrics" aria-live="polite"></div>
-        <p id="aggregation-zero-label-id-note" class="aggregation-section-note" hidden>0件を除くと表示する項目はありません。</p>
-        <div id="aggregation-label-id-details" class="aggregation-detail-lists"></div>
-      </section>
-      <details class="aggregation-diagnostics">
-          <summary id="aggregation-integrity-heading">データの整合性</summary>
-        <p class="aggregation-section-note">問題のある関係をカードから開くと、該当IDを確認できます。</p>
-        <div class="aggregation-integrity-toolbar">
-          <button type="button" id="aggregation-toggle-zero-issues" class="aggregation-export-button" aria-pressed="true">0件も表示</button>
-        </div>
-        <div id="aggregation-integrity" class="aggregation-metrics" aria-live="polite"></div>
-        <p id="aggregation-zero-issues-note" class="aggregation-section-note" hidden>0件を除くと表示する項目はありません。</p>
-        <div id="aggregation-integrity-details" class="aggregation-detail-lists"></div>
+        <label class="setting-check"><input id="normalize-hierarchy-ids" type="checkbox" checked>読み込み済みの上位・中間クラスIDは連番の先頭0を除去</label>
+        <p class="settings-note">既存の接頭辞・IDは保ちます。新しい上位・中間クラスの採番設定は、編集画面にはまだ引き継ぎません。</p>
+        <div class="settings-actions"><button id="reconvert-button" type="button" class="button secondary-button">設定を反映して再変換</button></div>
       </details>
+      <div class="panel-actions"><button id="convert-button" class="button primary-button" type="button" disabled>変換して確認</button></div>
+      <p id="status" class="status" role="status" aria-live="polite">SPARQL結果JSONを選択してください。</p>
     </section>
 
-    <section id="tree-panel" class="tab-panel" role="tabpanel" aria-labelledby="tree-tab">
-      <div class="tree-controls">
-        <div class="tree-toolbar" role="toolbar" aria-label="ツリー表示操作">
-          <button type="button" data-open-all-tree class="tree-toolbar-button">すべて開く</button>
-          <button type="button" class="tree-toolbar-button" data-close-all-tree>すべて閉じる</button>
-          <button type="button" id="toggle-browse-ids" class="tree-toolbar-button" aria-pressed="false">クラスID表示: OFF</button>
-          <button type="button" id="toggle-browse-targets" class="tree-toolbar-button" aria-pressed="true">対象クラス表示: ON</button>
-          <button type="button" id="toggle-browse-tree-filter-open" class="tree-toolbar-button" hidden>検索欄を表示</button>
-        </div>
+    <section id="result-panel" class="panel result-panel" hidden aria-labelledby="result-title">
+      <div class="panel-heading"><div><p class="step-label">STEP 2</p><h2 id="result-title">変換結果</h2></div><span class="success-tag">確認できます</span></div>
+      <div id="source-summary" class="source-summary"></div>
+      <section class="id-suggestion-panel" aria-labelledby="id-suggestion-title">
+        <h3 id="id-suggestion-title">IDの確認・提案</h3>
+        <div id="id-suggestions" class="id-suggestions"></div>
+      </section>
+      <div class="summary-grid" aria-label="変換後の件数">
+        <article><span>クラス</span><strong id="class-count">0</strong></article>
+        <article><span>インスタンス</span><strong id="instance-count">0</strong></article>
+        <article><span>所属関係</span><strong id="membership-count">0</strong></article>
+        <article><span>クラス階層</span><strong id="hierarchy-count">0</strong></article>
       </div>
-      <details class="tree-filter" role="search" aria-label="階層ツリーの絞り込み" open>
-          <summary class="tree-filter-heading"><span>検索</span><span id="tree-filter-count" class="tree-filter-count" aria-live="polite"></span><button type="button" id="close-browse-tree-filter" class="held-panel-icon-button tree-filter-close" aria-label="検索欄を閉じる" title="検索欄を閉じる">×</button></summary>
-          <div class="tree-filter-body">
-            <div class="tree-filter-mode-switch" role="group" aria-label="絞り込み方式">
-              <button type="button" class="is-active" data-tree-filter-method="keyword" aria-pressed="true">キーワード検索</button>
-              <button type="button" data-tree-filter-method="count" aria-pressed="false">件数</button>
-            </div>
-            <div class="tree-filter-search-controls">
-              <label for="tree-filter-type">検索対象
-                <select id="tree-filter-type" aria-label="検索対象">
-                  <option value="class">クラス</option>
-                  <option value="instance">インスタンス</option>
-                </select>
-              </label>
-              <label class="tree-filter-query-label" for="tree-filter-query">検索語
-                <input id="tree-filter-query" type="search" aria-label="検索語" placeholder="名前・IDで検索" autocomplete="off">
-              </label>
-            </div>
-            <fieldset class="tree-filter-count-settings" hidden>
-              <label class="tree-filter-count-mode-label" for="tree-filter-count-mode">インスタンス件数
-                <select id="tree-filter-count-mode" aria-label="件数指定方法">
-                  <option value="range" selected>範囲指定</option>
-                  <option value="exact">指定件数</option>
-                </select>
-              </label>
-              <fieldset id="tree-filter-count-range" class="tree-filter-count-range">
-                <div class="tree-filter-range-values"><span>最小 <output id="tree-filter-count-min-value">0件</output></span><span>最大 <output id="tree-filter-count-max-value">0件</output></span></div>
-                <div class="tree-filter-range-sliders" aria-label="件数の範囲を指定">
-                  <input id="tree-filter-count-min" type="range" min="0" max="0" step="1" value="0" aria-label="最小件数">
-                  <input id="tree-filter-count-max" type="range" min="0" max="0" step="1" value="0" aria-label="最大件数">
-                  <output id="tree-filter-count-min-bubble" class="tree-filter-range-bubble" aria-hidden="true"></output>
-                  <output id="tree-filter-count-max-bubble" class="tree-filter-range-bubble" aria-hidden="true"></output>
-                </div>
-              </fieldset>
-              <label id="tree-filter-count-exact" class="tree-filter-count-exact" hidden><span class="tree-filter-count-exact-title">指定件数：<output id="tree-filter-count-exact-value">0件</output></span>
-                <span class="tree-filter-exact-slider-row"><span id="tree-filter-count-exact-min">0件</span><span class="tree-filter-exact-slider-wrap"><input id="tree-filter-count-exact-input" class="tree-filter-exact-slider" type="range" min="0" max="0" step="1" value="0" aria-label="指定件数"><output id="tree-filter-count-exact-bubble" class="tree-filter-range-bubble tree-filter-exact-bubble" aria-hidden="true"></output></span><span id="tree-filter-count-exact-max">0件</span></span>
-              </label>
-            </fieldset>
-              <button type="button" id="clear-tree-filters" class="search-button secondary-search-button" disabled>条件をクリア</button>
-          </div>
-          <div class="tree-filter-status" aria-live="polite">
-            <span id="tree-filter-active-summary" hidden></span>
-          </div>
-      </details>
-      <div id="tree" class="tree" role="tree"></div>
-    </section>
-
-    <section id="list-panel" class="tab-panel" role="tabpanel" aria-labelledby="list-tab" hidden>
-      <div class="list-tabs" role="tablist" aria-label="一覧の種類">
-        <button type="button" class="list-tab is-active" id="top-class-tab" role="tab" aria-selected="true" aria-controls="top-class-panel">上位クラス</button>
-        <button type="button" class="list-tab" id="middle-class-tab" role="tab" aria-selected="false" aria-controls="middle-class-panel">中間クラス</button>
-        <button type="button" class="list-tab" id="target-class-tab" role="tab" aria-selected="false" aria-controls="target-class-panel">対象クラス</button>
-        <button type="button" class="list-tab" id="instance-tab" role="tab" aria-selected="false" aria-controls="instance-panel">インスタンス</button>
+      <div id="notices" class="notices"></div>
+      <div class="preview-grid">
+        <section class="preview-card"><h3>クラス・インスタンスデータ</h3><p id="base-output-info"></p><pre id="base-preview"></pre><button id="download-base" type="button" class="button secondary-button">JSONを保存</button></section>
+        <section id="hierarchy-output-card" class="preview-card" hidden><h3>クラス階層データ</h3><p id="hierarchy-output-info"></p><pre id="hierarchy-preview"></pre><button id="download-hierarchy" type="button" class="button secondary-button">JSONを保存</button></section>
       </div>
-      <div class="class-search" role="search">
-        <label for="list-search-element-filter">検索対象
-          <select id="list-search-element-filter"><option value="">すべて</option></select>
-        </label>
-        <label for="class-text-filter" class="class-search-text">
-          一覧内検索
-          <input id="class-text-filter" type="search" placeholder="ID・ラベルで部分一致検索">
-        </label>
-        <div class="list-actions">
-          <button type="button" id="clear-list-filters" class="search-button secondary-search-button">条件をクリア</button>
-        </div>
-        <p id="list-active-filter-summary" class="list-active-filter-summary" aria-live="polite" hidden></p>
-      </div>
-      <section id="top-class-panel" class="list-subpanel" role="tabpanel" aria-labelledby="top-class-tab">
-        <div class="list-panel-heading"><h2>上位クラス一覧 <span id="top-class-result-count" class="list-result-count" aria-live="polite"></span></h2><div class="list-page-size-slot" id="top-class-page-size-slot"></div></div>
-        <table>
-          <thead><tr><th><button type="button" class="table-sort-button" data-list-sort-key="label">クラス（ラベル・ID）</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="middle-count">中間クラス数</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="target-count">対象クラス数</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="count">インスタンス数</button></th></tr></thead>
-          <tbody id="top-class-rows"></tbody>
-        </table>
-        <div class="list-pagination" aria-label="上位クラス一覧のページ操作">
-          <span id="top-class-page-info" aria-live="polite"></span>
-          <div><button type="button" id="top-class-page-prev" class="search-button secondary-search-button">前へ</button><button type="button" id="top-class-page-next" class="search-button secondary-search-button">次へ</button></div>
-        </div>
-      </section>
-
-      <section id="middle-class-panel" class="list-subpanel" role="tabpanel" aria-labelledby="middle-class-tab" hidden>
-        <div class="list-panel-heading"><h2>中間クラス一覧 <span id="middle-class-result-count" class="list-result-count" aria-live="polite"></span></h2><div class="list-page-size-slot" id="middle-class-page-size-slot"></div></div>
-        <table>
-          <thead><tr><th><button type="button" class="table-sort-button" data-list-sort-key="label">クラス（ラベル・ID）</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="top-class">上位クラス</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="parent">親クラス</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="child-middle">下位中間クラス数</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="target-count">対象クラス数</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="count">インスタンス数</button></th></tr></thead>
-          <tbody id="middle-class-rows"></tbody>
-        </table>
-        <div class="list-pagination" aria-label="中間クラス一覧のページ操作">
-          <span id="middle-class-page-info" aria-live="polite"></span>
-          <div><button type="button" id="middle-class-page-prev" class="search-button secondary-search-button">前へ</button><button type="button" id="middle-class-page-next" class="search-button secondary-search-button">次へ</button></div>
-        </div>
-      </section>
-
-      <section id="target-class-panel" class="list-subpanel" role="tabpanel" aria-labelledby="target-class-tab" hidden>
-        <div class="list-panel-heading"><h2>対象クラス一覧 <span id="target-class-result-count" class="list-result-count" aria-live="polite"></span></h2><div class="list-page-size-slot" id="target-class-page-size-slot"><div id="list-page-tools" class="list-page-tools"><button type="button" id="download-list-tsv" class="search-button secondary-search-button">TSV保存</button><label id="list-page-size-control" for="list-page-size" class="list-page-size-filter">表示件数<select id="list-page-size"><option value="50">50件</option><option value="100" selected>100件</option><option value="200">200件</option><option value="500">500件</option><option value="all">全件</option></select></label></div></div></div>
-        <table>
-          <thead>
-            <tr>
-              <th><button type="button" class="table-sort-button" data-list-sort-key="label">クラス（ラベル・ID）</button></th>
-              <th><button type="button" class="table-sort-button" data-list-sort-key="top-class">上位クラス</button></th>
-              <th><button type="button" class="table-sort-button" data-list-sort-key="middle-class">中間クラス</button></th>
-              <th><button type="button" class="table-sort-button" data-list-sort-key="parent">親クラス</button></th>
-              <th><button type="button" class="table-sort-button" data-list-sort-key="count">インスタンス数</button></th>
-            </tr>
-          </thead>
-          <tbody id="target-class-rows"></tbody>
-        </table>
-        <div class="list-pagination" aria-label="対象クラス一覧のページ操作">
-          <span id="target-class-page-info" aria-live="polite"></span>
-          <div><button type="button" id="target-class-page-prev" class="search-button secondary-search-button">前へ</button><button type="button" id="target-class-page-next" class="search-button secondary-search-button">次へ</button></div>
-        </div>
-      </section>
-
-      <section id="instance-panel" class="list-subpanel" role="tabpanel" aria-labelledby="instance-tab" hidden>
-        <div class="list-panel-heading"><h2>インスタンス一覧 <span id="instance-result-count" class="list-result-count" aria-live="polite"></span></h2><div class="list-page-size-slot" id="instance-page-size-slot"></div></div>
-        <table>
-          <thead><tr><th><button type="button" class="table-sort-button" data-list-sort-cycle="instance">インスタンス（ラベル・ID）</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="top-class">上位クラス</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="middle-class">中間クラス</button></th><th><button type="button" class="table-sort-button" data-list-sort-key="class-count">所属クラス</button></th></tr></thead>
-          <tbody id="instance-rows"></tbody>
-        </table>
-        <div class="instance-pagination" aria-label="インスタンス一覧のページ操作">
-          <span id="instance-page-info" aria-live="polite"></span>
-          <div>
-            <button type="button" id="instance-page-prev" class="search-button secondary-search-button">前へ</button>
-            <button type="button" id="instance-page-next" class="search-button secondary-search-button">次へ</button>
-          </div>
-        </div>
-      </section>
+      <p class="result-note">内容を編集画面へ渡すと、現在の作業データをこのデータに置き換えます。JSONの保存もできます。</p>
+      <div class="panel-actions"><button id="open-editor" type="button" class="button primary-button" disabled>編集画面で開く</button></div>
+      <p id="handoff-status" class="status" role="status" aria-live="polite"></p>
     </section>
   </main>
-  <dialog id="target-instance-dialog" class="target-instance-dialog" aria-labelledby="target-instance-title">
-    <form method="dialog" class="target-instance-dialog-header"><h2 id="target-instance-title"></h2><button type="submit" class="target-instance-dialog-close" aria-label="閉じる">×</button></form>
-    <p id="target-instance-count" class="target-instance-count"></p><ul id="target-instance-list" class="target-instance-list"></ul>
-  </dialog>
-  <dialog id="aggregation-detail-dialog" class="aggregation-detail-dialog" aria-labelledby="aggregation-detail-dialog-title">
-    <form method="dialog" class="aggregation-detail-dialog-header"><h2 id="aggregation-detail-dialog-title">詳細</h2><button type="submit" class="target-instance-dialog-close" aria-label="閉じる">×</button></form>
-    <div id="aggregation-detail-dialog-toolbar" class="aggregation-detail-dialog-toolbar">
-      <button type="button" id="aggregation-detail-open-all" class="aggregation-export-button">すべて開く</button>
-      <button type="button" id="aggregation-detail-close-all" class="aggregation-export-button">すべて閉じる</button>
-    </div>
-    <div id="aggregation-detail-dialog-content" class="aggregation-detail-dialog-content"></div>
-  </dialog>
-  <dialog id="data-import-dialog" class="data-import-dialog" aria-labelledby="data-import-title">
-    <div class="data-import-header"><h2 id="data-import-title">データの読み込み</h2><button type="button" id="data-import-close" aria-label="閉じる">×</button></div>
-    <p class="data-import-description">クラス・インスタンスのデータを選びます。クラス階層のデータもある場合は、2つを一度に選択してください。作業データは同じタブの間だけ復元され、新しく開いた時に前回分を消去します。残す場合はタブを閉じる前にJSONを書き出してください。</p>
-    <fieldset id="data-import-mode" class="data-import-mode"><legend>作業方法</legend>
-      <div class="data-import-mode-options">
-        <label class="data-import-mode-option"><input type="radio" name="data-import-mode" value="replace" checked><span><strong>新規作成</strong><small>このデータから新しい作業を始めます</small></span></label>
-        <label class="data-import-mode-option"><input type="radio" name="data-import-mode" value="append"><span><strong>現在の作業に追加</strong><small>読み込み済みの作業へデータを加えます</small></span></label>
-      </div>
-    </fieldset>
-    <section class="data-import-file-section" aria-labelledby="data-import-file-heading">
-      <div class="data-import-file-heading"><h3 id="data-import-file-heading">データファイル</h3><span>JSON形式・最大2ファイル、合計50MBまで</span></div>
-      <div class="data-import-file-control"><label class="data-import-file-button">ファイルを選択<input id="data-import-file" type="file" accept="application/json,.json"></label><span id="data-import-file-name">ファイルは選択されていません</span></div>
-      <ul id="data-import-selected-file-list" class="data-import-selected-files" hidden></ul>
-      <div id="data-import-drop" class="data-import-drop" tabindex="0">クラス・インスタンスとクラス階層のJSONをここにドロップ</div>
-    </section>
-    <p id="data-import-status" class="data-import-status" role="status" aria-live="polite">ファイルを選択してください。</p>
-    <section id="data-import-summary" class="data-import-summary" hidden></section>
-    <div class="data-import-actions"><button type="button" id="reset-to-default" class="search-button secondary-search-button">初期状態</button><button type="button" id="data-import-cancel" class="search-button secondary-search-button">キャンセル</button><button type="button" id="data-import-confirm" class="search-button" disabled>このデータで開始</button></div>
-  </dialog>
-  <script data-app-script="web/js/shared/data-upload.js?v=20261111-shared-relations-import-v1"></script>
 </body>
 </html>

@@ -22,6 +22,6 @@
 
 ## 読み込み方
 
-`index.html`と`edit.html`で`class-types.js`と`hierarchy-validation.js`をデータ復元処理より先に読み込みます。共通関数は通常のブラウザースクリプトから使えるよう`window`に公開します。
+`browse.html`と`edit.html`で`class-types.js`と`hierarchy-validation.js`をデータ復元処理より先に読み込みます。共通関数は通常のブラウザースクリプトから使えるよう`window`に公開します。
 
 閲覧・編集のツリーDOMはこのモジュールで共通化し、各画面のモジュールが検索結果、操作ボタン、選択表示を追加します。階層線やカードの見た目は`web/css/tree-structure.css`と`web/css/tree-appearance.css`で調整します。

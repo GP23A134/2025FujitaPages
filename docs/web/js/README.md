@@ -1,6 +1,6 @@
 # ブラウザー側JavaScript
 
-`web/js`には、閲覧画面と編集画面で使うブラウザー側の処理を置きます。画面ごとの処理は`browse/`と`editor/`に分け、両方で使う階層ツリーの処理は`shared/`にまとめています。
+`web/js`には、入力・閲覧・編集画面で使うブラウザー側の処理を置きます。画面ごとの処理は`browse/`と`editor/`に分け、両方で使う階層ツリーの処理は`shared/`にまとめています。
 
 ## フォルダー
 
@@ -15,7 +15,7 @@
 
 ## 読み込み方
 
-- `index.html`は`shared/tree.js`の後に`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
+- `index.html`は`input/main.js`で入力データを変換します。`browse.html`は`shared/tree.js`の後に`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
 - `edit.html`は`shared/tree.js`の後に`editor/`のスクリプトを読み込みます。`state.js`が編集状態と共通操作を準備し、パネル・ツリー・イベントの各モジュールが順に利用します。
 - 閲覧・編集画面の従来スクリプトは通常のスクリプトとしてHTMLに記載した順で動きます。依存関係があるため、読み込み順を変える場合は参照先も確認してください。
 - AI相談は`edit.html`から`editor/chat-next/entry.js`を読み込みます。旧`editor/chat/`は移行元として残していますが、画面からは起動しません。新構成の未接続機能と境界は[chat-next README](editor/chat-next/README.md)を参照してください。
