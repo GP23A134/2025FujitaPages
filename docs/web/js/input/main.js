@@ -14,6 +14,12 @@
   const settingsStorageKey = 'fujita.web-input.sparql-converter.settings.v1';
   const editorButton = document.getElementById('open-editor');
   const handoffStatus = document.getElementById('handoff-status');
+  const historyFileInput = document.getElementById('history-file-input');
+  const historyFileName = document.getElementById('history-file-name');
+  const loadHistoryButton = document.getElementById('load-history-button');
+  const historyStatus = document.getElementById('history-status');
+  const loadCurrentDataButton = document.getElementById('load-current-data-button');
+  const currentDataStatus = document.getElementById('current-data-status');
   let sessionError = null;
   const workspaceSession = window.dataWorkspace.beginSession().catch((error) => {
     sessionError = error;
@@ -23,6 +29,24 @@
   let selectedFiles = [];
   let converted = null;
   let hasSavedSettings = false;
+  let currentWebDataPromise = null;
+
+  const getCurrentWebData = () => {
+    if (!currentWebDataPromise) {
+      currentWebDataPromise = Promise.all([
+        fetch('web/data/generated/class-data.json', { cache: 'no-cache' }),
+        fetch('web/data/generated/instance-data.json', { cache: 'no-cache' })
+      ]).then(async ([classResponse, instanceResponse]) => {
+        if (!classResponse.ok || !instanceResponse.ok) throw new Error('Web出力JSONを読み込めません。');
+        const [classData, instanceData] = await Promise.all([classResponse.json(), instanceResponse.json()]);
+        return { ...classData, ...instanceData };
+      }).catch((error) => {
+        currentWebDataPromise = null;
+        throw error;
+      });
+    }
+    return currentWebDataPromise;
+  };
 
   try {
     const savedSettings = JSON.parse(localStorage.getItem(settingsStorageKey) || '{}');
@@ -165,7 +189,7 @@
     output.sourceFiles.forEach((source) => {
       const row = document.createElement('article');
       const name = document.createElement('strong'); name.textContent = source.name;
-      const detail = document.createElement('span'); detail.textContent = `SPARQL結果 ${source.rowCount.toLocaleString('ja-JP')}行`;
+      const detail = document.createElement('span'); detail.textContent = source.detail || `SPARQL結果 ${source.rowCount.toLocaleString('ja-JP')}行`;
       row.append(name, detail); sourceSummary.append(row);
     });
     idSuggestions.replaceChildren();
@@ -312,11 +336,135 @@
       convertButton.disabled = selectedFiles.length === 0;
     }
   };
+  const loadHistory = async () => {
+    const file = historyFileInput.files?.[0];
+    if (!file) return;
+    loadHistoryButton.disabled = true;
+    historyStatus.textContent = '分類履歴を読み込んでいます。';
+    historyStatus.classList.remove('is-error');
+    try {
+      const snapshot = JSON.parse(await file.text());
+      if (!Array.isArray(snapshot?.classes) || !Array.isArray(snapshot?.relations)) {
+        throw new Error('クラス一覧と親子関係を含む全件JSONを選択してください。差分形式は読み込めません。');
+      }
+      if (!snapshot.classes.every((item) => item && typeof item.id === 'string'
+        && (item.label === undefined || typeof item.label === 'string')
+        && ['top', 'middle', 'class'].includes(item.type))) {
+        throw new Error('クラスに必要なIDとtype（top / middle / class）が揃っていません。');
+      }
+      if (!snapshot.relations.every((item) => item && typeof item.child === 'string' && typeof item.parent === 'string')) {
+        throw new Error('親子関係のchildまたはparentが不正です。');
+      }
+      const current = await getCurrentWebData();
+      const instances = current?.instanceData?.instances;
+      const memberships = current?.instanceClassData?.relations;
+      if (!Array.isArray(instances) || !Array.isArray(memberships)) {
+        throw new Error('現在のWeb出力データからインスタンスと所属関係を読み込めません。');
+      }
+      const currentTargetLabels = new Map((current.targetClassData?.classes || []).map((item) => [item.id, item.label || '']));
+      const classes = snapshot.classes.map((item) => ({
+        id: item.id,
+        label: item.label || currentTargetLabels.get(item.id) || '',
+        type: item.type
+      }));
+      const relations = snapshot.relations.map(({ child, parent }) => ({ child, parent }));
+      const targetClasses = classes.filter((item) => item.type === 'class');
+      converted = {
+        sourceFiles: [{ name: file.name, rowCount: classes.length, detail: `分類履歴 ${classes.length.toLocaleString('ja-JP')}クラス / ${relations.length.toLocaleString('ja-JP')}関係` }],
+        idProposals: {
+          variables: {}, missingInstanceIds: 0, missingClassIds: 0,
+          instancePrefix: '', classPrefix: '',
+          topClassPrefix: document.getElementById('top-class-id-prefix').value.trim(),
+          middleClassPrefix: document.getElementById('middle-class-id-prefix').value.trim()
+        },
+        classInstanceData: {
+          classes: targetClasses,
+          instances: instances.map((item) => ({ ...item })),
+          classRelations: [],
+          instanceClassRelations: memberships.map((item) => ({ ...item }))
+        },
+        hierarchyData: { classes, relations },
+        unlabeledClasses: classes.filter((item) => !item.label.trim()).length,
+        unlabeledInstances: instances.filter((item) => !String(item.label || '').trim()).length,
+        unassignedInstances: instances.length - new Set(memberships.map((item) => item.instance)).size
+      };
+      selectedFiles = [];
+      renderFileList();
+      showPreview(converted);
+      setStatus('分類履歴と現在のWeb出力データを組み合わせました。');
+      historyStatus.textContent = '読み込みました。件数と内容を確認してください。';
+    } catch (error) {
+      converted = null;
+      resultPanel.hidden = true;
+      editorButton.disabled = true;
+      historyStatus.textContent = error.message || '分類履歴を読み込めませんでした。';
+      historyStatus.classList.add('is-error');
+    } finally {
+      loadHistoryButton.disabled = !historyFileInput.files?.length;
+    }
+  };
   const download = (fileName, value) => {
     const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = fileName; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const loadCurrentData = async () => {
+    loadCurrentDataButton.disabled = true;
+    currentDataStatus.textContent = '現在のWeb出力データを読み込んでいます。';
+    currentDataStatus.classList.remove('is-error');
+    try {
+      const current = await getCurrentWebData();
+      const hierarchyClasses = current?.classData?.classes;
+      const targets = current?.targetClassData?.classes;
+      const relations = current?.classData?.relations;
+      const instances = current?.instanceData?.instances;
+      const memberships = current?.instanceClassData?.relations;
+      if (![hierarchyClasses, targets, relations, instances, memberships].every(Array.isArray)) {
+        throw new Error('現在のWeb出力データが揃っていません。');
+      }
+      const classes = [
+        ...hierarchyClasses.map((item) => ({ ...item })),
+        ...targets.map((item) => ({ ...item, type: 'class' }))
+      ];
+      const classInstances = {
+        classes: targets.map((item) => ({ ...item, type: 'class' })),
+        instances: instances.map((item) => ({ ...item })),
+        classRelations: [],
+        instanceClassRelations: memberships.map((item) => ({ ...item }))
+      };
+      converted = {
+        sourceFiles: [{
+          name: 'web/data/generated/', rowCount: classes.length,
+          detail: `現在のWeb出力 ${instances.length.toLocaleString('ja-JP')}インスタンス / ${targets.length.toLocaleString('ja-JP')}クラス / ${memberships.length.toLocaleString('ja-JP')}所属`
+        }],
+        idProposals: {
+          variables: {}, missingInstanceIds: 0, missingClassIds: 0,
+          instancePrefix: '', classPrefix: '',
+          topClassPrefix: document.getElementById('top-class-id-prefix').value.trim(),
+          middleClassPrefix: document.getElementById('middle-class-id-prefix').value.trim()
+        },
+        classInstanceData: classInstances,
+        hierarchyData: { classes, relations: relations.map(({ child, parent }) => ({ child, parent })) },
+        unlabeledClasses: classes.filter((item) => !String(item.label || '').trim()).length,
+        unlabeledInstances: instances.filter((item) => !String(item.label || '').trim()).length,
+        unassignedInstances: instances.length - new Set(memberships.map((item) => item.instance)).size
+      };
+      selectedFiles = [];
+      renderFileList();
+      showPreview(converted);
+      setStatus('現在のWeb出力データをJSON形式にまとめました。');
+      currentDataStatus.textContent = '読み込みました。下の確認欄からインスタンス・クラスJSONと階層JSONを保存できます。';
+    } catch (error) {
+      converted = null;
+      resultPanel.hidden = true;
+      editorButton.disabled = true;
+      currentDataStatus.textContent = error.message || '現在のWeb出力データを読み込めませんでした。';
+      currentDataStatus.classList.add('is-error');
+    } finally {
+      loadCurrentDataButton.disabled = false;
+    }
   };
 
   const buildWorkspace = (output) => {
@@ -374,7 +522,7 @@
       instanceClassData: { relations: memberships.map((item) => ({ ...item })) },
       workspaceMeta: {
         kind: 'uploaded',
-        fileName: selectedFiles.map((file) => file.name).join(' + ')
+        fileName: selectedFiles.map((file) => file.name).join(' + ') || output.sourceFiles.map((file) => file.name).join(' + ')
       }
     };
   };
@@ -399,6 +547,19 @@
   });
 
   fileInput.addEventListener('change', () => addFiles(fileInput.files));
+  loadCurrentDataButton.addEventListener('click', loadCurrentData);
+  historyFileInput.addEventListener('change', () => {
+    const file = historyFileInput.files?.[0];
+    historyFileName.textContent = file ? file.name : 'ファイルは選択されていません。';
+    loadHistoryButton.disabled = !file;
+    converted = null;
+    resultPanel.hidden = true;
+    editorButton.disabled = true;
+    handoffStatus.textContent = '';
+    historyStatus.textContent = file ? '「保存データを読み込む」を押してください。' : '全件JSONを選択してください。';
+    historyStatus.classList.remove('is-error');
+  });
+  loadHistoryButton.addEventListener('click', loadHistory);
   settingIds.forEach((id) => document.getElementById(id).addEventListener('change', () => {
     const values = currentSettings();
     try { localStorage.setItem(settingsStorageKey, JSON.stringify(values)); } catch {}

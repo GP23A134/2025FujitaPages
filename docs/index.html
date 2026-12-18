@@ -15,9 +15,25 @@
     <a href="browse.html" class="back-link">閲覧画面へ</a>
     <p class="eyebrow">DATA INPUT · CURRENT FORMAT</p>
     <h1>データ入力・変換</h1>
-    <p>現在のSPARQL結果JSONを確認し、編集画面へ渡します。</p>
+    <p>SPARQL結果JSONまたは保存済みの分類データを確認し、編集画面へ渡します。</p>
   </header>
   <main class="converter-main">
+    <section class="panel" aria-labelledby="current-data-title">
+      <div class="panel-heading"><div><p class="step-label">現在の保存データ</p><h2 id="current-data-title">Web出力JSONを変換</h2></div><span class="format-tag">インスタンス・クラス</span></div>
+      <p class="help-text"><code>web/data/generated/class-data.json</code> と <code>web/data/generated/instance-data.json</code> を読み込み、入力アプリの編集用データに変換します。内容を確認してから編集画面へ渡せます。</p>
+      <div class="panel-actions"><button id="load-current-data-button" class="button primary-button" type="button">2つのWeb出力JSONを変換</button></div>
+      <p id="current-data-status" class="status" role="status" aria-live="polite">2つのJSONはまだ変換されていません。</p>
+    </section>
+
+    <section class="panel" aria-labelledby="history-title">
+      <div class="panel-heading"><div><p class="step-label">保存データ</p><h2 id="history-title">分類履歴から入力</h2></div><span class="format-tag">クラス・親子関係</span></div>
+      <p class="help-text">「クラス分類更新履歴」の全件JSONを選ぶと、その分類を現在のWeb出力データにあるインスタンスと所属関係に組み合わせます。差分JSONではなく、クラス一覧と親子関係を含むJSONを選択してください。</p>
+      <label class="button secondary-button file-picker">分類履歴JSONを選択<input id="history-file-input" type="file" accept=".json,application/json"></label>
+      <p id="history-file-name" class="file-count">ファイルは選択されていません。</p>
+      <div class="panel-actions"><button id="load-history-button" class="button primary-button" type="button" disabled>保存データを読み込む</button></div>
+      <p id="history-status" class="status" role="status" aria-live="polite">`class-data-before-update-...json`形式のファイルを選択してください。</p>
+    </section>
+
     <section class="panel" aria-labelledby="input-title">
       <div class="panel-heading"><div><p class="step-label">STEP 1</p><h2 id="input-title">SPARQL結果を選択</h2></div><span class="format-tag">JSON · 複数選択可</span></div>
       <p class="help-text"><code>results.bindings</code>を持つSPARQL結果JSONを選択してください。複数の結果ファイルをまとめて読み込めます。</p>

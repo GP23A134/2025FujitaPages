@@ -13,11 +13,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-/** 統合JSONを、クラスデータとインスタンスデータの2つのJavaScriptへ変換します。 */
+/** 統合JSONから、クラスデータとインスタンスデータのJavaScriptおよびJSONを生成します。 */
 public final class WebDataBuild {
     private static final Path INPUT_DIRECTORY = Paths.get("data/integrated");
     private static final Path CLASS_OUTPUT_FILE = Paths.get("web/data/generated/class-data.js");
     private static final Path INSTANCE_OUTPUT_FILE = Paths.get("web/data/generated/instance-data.js");
+    private static final Path CLASS_JSON_OUTPUT_FILE = Paths.get("web/data/generated/class-data.json");
+    private static final Path INSTANCE_JSON_OUTPUT_FILE = Paths.get("web/data/generated/instance-data.json");
     private static final String CLASS_URI_PREFIX = "https://kozaki-lab.jp/REFV-KG/class/";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -31,14 +33,18 @@ public final class WebDataBuild {
         classData.add("middleClassList", buildClassList(integratedClassData, "m_"));
         classData.add("topClassList", buildClassList(integratedClassData, "t_"));
         writeScript(CLASS_OUTPUT_FILE, "window.appData = ", classData);
+        writeJson(CLASS_JSON_OUTPUT_FILE, classData);
 
         JsonObject instanceData = new JsonObject();
         instanceData.add("instanceData", readJson("instance-data.json"));
         instanceData.add("instanceClassData", readJson("instance-class-data.json"));
         instanceData.add("targetClassData", readJson("target-class-data.json"));
         writeScript(INSTANCE_OUTPUT_FILE, "Object.assign(window.appData, ", instanceData);
+        writeJson(INSTANCE_JSON_OUTPUT_FILE, instanceData);
         System.out.println("Web用クラスデータを生成しました: " + CLASS_OUTPUT_FILE);
         System.out.println("Web用インスタンスデータを生成しました: " + INSTANCE_OUTPUT_FILE);
+        System.out.println("Web用クラスJSONを生成しました: " + CLASS_JSON_OUTPUT_FILE);
+        System.out.println("Web用インスタンスJSONを生成しました: " + INSTANCE_JSON_OUTPUT_FILE);
     }
 
     private static JsonObject buildClassList(JsonObject classData, String idPrefix) {
@@ -63,6 +69,20 @@ public final class WebDataBuild {
             GSON.toJson(data, writer);
             writer.write(prefix.startsWith("Object.assign") ? ");\n" : ";\n");
         }
+        moveIntoPlace(temporary, output);
+    }
+
+    private static void writeJson(Path output, JsonObject data) throws IOException {
+        Files.createDirectories(output.getParent());
+        Path temporary = output.resolveSibling(output.getFileName() + ".tmp");
+        try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+            GSON.toJson(data, writer);
+            writer.write('\n');
+        }
+        moveIntoPlace(temporary, output);
+    }
+
+    private static void moveIntoPlace(Path temporary, Path output) throws IOException {
         try {
             Files.move(temporary, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (java.nio.file.AtomicMoveNotSupportedException e) {
