@@ -420,6 +420,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const moveOperationTypes = ['move_target_class', 'move_middle_class', 'move_top_class'];
     const moveOnlyRequest = plan.effectiveOperations.length > 0
       && plan.effectiveOperations.every((operation) => moveOperationTypes.includes(operation));
+    const moveWithClassAddition = plan.effectiveOperations.some((operation) => moveOperationTypes.includes(operation))
+      && plan.effectiveOperations.some((operation) => ['add_top_class', 'add_middle_class'].includes(operation));
     const conversationMemoForProposal = work.conversationMemo ? {
       summary: String(work.conversationMemo.summary || '').slice(0, 240),
       confirmedPoints: (work.conversationMemo.confirmedPoints || []).slice(0, 4).map((item) => String(item).slice(0, 120)),
@@ -437,11 +439,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ? `再編の二回目の判定です。初回で移動先を決められなかった対象だけを、確定済み構造案と参照先をまとめたdestinationsから再判定してください。移動先にはdestinations内のIDだけを使い、構造案の新設クラスを使う場合は指定されたdestinationIdを使います。対象はmoveまたはholdに判定し、現状維持は使いません。holdsには規定の短い理由コードを付けます。`
         : `再編の移動判定段階です。destinationsには構造案の分類先と参照範囲にある読み取り専用の移動先候補をまとめています。移動先はこの一覧だけから選びます。kind=new_middleなら同じtempId・label・parentIdの追加操作を移動操作と同じ提案に含めます。新設移動先に新設親がある場合は親から子の順に、移動先までの新設カテゴリをすべて追加します。kind=reference_destinationのクラスは移動先としてだけ使い、構造案に含めたり変更したりしません。既存中間クラスの追加・改名・削除・親変更や、一覧にない移動先は提案しません。現状維持と保留はAIの分類判断として返し、移動操作を作りません。再編アプリが後段でそれらの対象を先祖の上位クラスへ整理移動します。holdsにだけ短い理由を付けます。`
       : null;
+    const normalMoveDestinationGuidance = moveWithClassAddition
+      ? '通常移動でクラス追加が許可されています。まず既存候補を名称だけでなく親子階層と概念の適合性で照合し、意味が合う既存先があれば優先します。既存先に合わない対象に共通概念があれば、その概念を表す一つの新設先を共有し、該当する移動元を同じ提案にまとめます。移動元ごとに新設先を作らず、共通語があるだけの異なる概念もまとめません。新設先には内容が分かる概念名と、許可された適切な親を指定します。既存先で受けられる対象に重複した新設先を作らず、対象が複数の新設先へ重複しないようにします。'
+      : '';
     const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。構造案の確認後は構造変更だけを適用し、適用後のクラス階層を読み直してから移動先を判定します。移動案をこの段階で作らず、構造操作と移動操作を同じ変更案に含めないでください。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加してください。' : '新しいクラスの追加は許可されていません。既存クラスだけを構造案に使ってください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
-        : `標準編集モードです。再編全体の構造案は作らず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。移動先として必要な上位クラスや中間クラスを追加する場合は、必要なクラスだけを追加し、そのクラスへの移動と同じ変更案に含めてください。`);
+        : `標準編集モードです。再編全体の構造案は作らず、許可された操作（${plan.effectiveOperations.join('、')}）だけを提案してください。移動が許可操作に含まれていない場合はクラスを移動せず、追加が含まれている場合は依頼された階層への追加だけを提案してください。移動先として必要な上位クラスや中間クラスを追加する場合は、必要なクラスだけを追加し、そのクラスへの移動と同じ変更案に含めてください。${normalMoveDestinationGuidance}`);
     const isFixedReorganizationPage = structureMode === 'design'
       && reorganizationStyle === 'rebuild_subclasses'
       && Boolean(workContext.reorganizationStructurePlan);
@@ -501,7 +506,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         policy: work.policy,
         structureMode,
         reorganizationStyle,
-        proposalGrouping: moveOnlyRequest ? 'destination_parent_threshold_5' : structureMode === 'design' ? 'destination_parent' : 'none',
+        proposalGrouping: moveOnlyRequest || moveWithClassAddition ? 'destination_parent_threshold_5' : structureMode === 'design' ? 'destination_parent' : 'none',
         targetTypes: plan.targetTypes,
         structureInstructions,
         ...(workContext.reorganizationFeedback ? { reorganizationFeedback: workContext.reorganizationFeedback } : {}),
