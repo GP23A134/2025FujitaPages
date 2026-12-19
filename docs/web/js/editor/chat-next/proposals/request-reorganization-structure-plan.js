@@ -1,6 +1,6 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v7';
 import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-reorganization-v1';
+import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-reorganization-v2';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -211,7 +211,7 @@ async function requestSingleReorganizationStructurePlan({
           const isInstanceStructureInput = selectedInput.input.some((entry) => entry.role === 'system'
             && entry.content.includes('[INSTANCE_STRUCTURE_PLAN]'));
           const repairInstruction = isInstanceStructureInput
-            ? `${createInstanceStructureRepairInstruction({ reason: invalidDetails.join('；') })}未分類ルートの新設トップnew_topは対応するgroup.keyをpに、新設末端クラスnew_middleは親トップのiをqに指定します。existing_middleはselected=trueのeligibleDestinationsにある候補IDだけをcに指定し、i=nullにします。参照されていないIDを作らず、固定ルートをcategoriesに含めません。`
+            ? `${createInstanceStructureRepairInstruction({ reason: invalidDetails.join('；') })}未分類ルートの新設トップnew_topはgに対応するgroup.keyを指定し、p=null、q=nullにします。新設末端クラスnew_middleは親トップのiをqに指定し、g=nullにします。existing_middleはselected=trueのeligibleDestinationsにある候補IDだけをcに指定し、i=null、g=nullにします。参照されていないIDを作らず、固定ルートをcategoriesに含めません。`
             : `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
           const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
           let sourcePayload = {};

@@ -15,7 +15,7 @@ import { createReorganizationStructureInputCandidates } from '../proposals/reorg
 import { buildInstanceUpperClassParents, isInstanceReorganizationPlan, isInstanceTerminalParent, isUnclassifiedInstanceTop } from '../proposals/instance-reorganization/structure-plan.js?v=20261221-instance-reorganization-v2';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-reorganization-v5';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-reorganization-v6';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v6';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v6';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -42,11 +42,12 @@ const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
       type: 'object', additionalProperties: false,
       properties: {
         k: { type: 'string', enum: ['existing_middle', 'new_middle', 'new_top'] },
+        g: { type: ['string', 'null'] },
         c: { type: ['string', 'null'] }, i: { type: ['string', 'null'], maxLength: 40 },
         n: { type: 'string', maxLength: 80 }, p: { type: ['string', 'null'] },
         q: { type: ['string', 'null'], maxLength: 40 }, r: { type: 'string', maxLength: 80 }
       },
-      required: ['k', 'c', 'i', 'n', 'p', 'q', 'r']
+      required: ['k', 'c', 'i', 'n', 'p', 'q', 'r', 'g']
     } }
   },
   required: ['categories']
@@ -1648,6 +1649,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             label: rawItem?.n,
             parentId: rawItem?.p,
             parentKey: rawItem?.q,
+            groupKey: rawItem?.g,
             criteria: rawItem?.r
           };
           if (!item || categoryIds.has(item.id) || !['existing_middle', 'new_middle', 'new_top'].includes(item.kind)
@@ -1657,11 +1659,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           categoryIds.add(item.id);
           let category;
           if (item.kind === 'new_top') {
-            const rootLocalId = rootParentLocalIdByGroupKey.get(item.parentId);
+            const rootGroupKey = isInstanceStructurePlan ? item.groupKey : item.parentId;
+            const rootLocalId = rootParentLocalIdByGroupKey.get(rootGroupKey);
             const rootIsUnclassified = isInstanceStructurePlan
               ? isUnclassifiedInstanceTop(classById.get(rootLocalId), rootLocalId)
               : rootLocalId === 't_0';
-            if (item.tempId === null || item.key === null || !rootIsUnclassified || item.parentKey !== null
+            if (item.tempId === null || item.key === null || !rootGroupKey || !rootIsUnclassified || item.parentKey !== null
+              || (isInstanceStructurePlan && item.parentId !== null)
+              || (isInstanceStructurePlan && item.groupKey !== rootGroupKey)
               || item.classId !== null) {
               rejectedCategories.push({
                 label: item.label.trim(), criteria: item.criteria.trim(),
@@ -1675,7 +1680,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             }
             temporaryClassIds.set(item.key, item.tempId);
             category = { id: item.id, kind: item.kind, classId: null, key: item.key, tempId: item.tempId,
-              label: item.label.trim(), parentId: null, parentKey: null, rootKey: item.parentId,
+              label: item.label.trim(), parentId: null, parentKey: null, rootKey: rootGroupKey,
               criteria: item.criteria.trim() };
           }
           else if (item.kind === 'new_middle') {
@@ -1690,7 +1695,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 candidate.k === 'new_top' && candidate.i === item.parentKey));
             const invalidParent = !parentClassId || (!validExistingParent && !validNestedParent)
               || (item.parentKey && item.parentId !== null);
-            if (invalidParent) {
+            if (invalidParent || (isInstanceStructurePlan && item.groupKey !== null)) {
               rejectedCategories.push({
                 label: item.label.trim(), criteria: item.criteria.trim(),
                 reason: '新設分類先の親クラスが許可範囲外'
@@ -1708,7 +1713,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const existing = destinationByOpaqueId.get(item.classId);
             const classId = fullSnapshot.localIdByOpaqueId.get(item.classId);
             const destinationParentId = existing?.parentId ? fullSnapshot.localIdByOpaqueId.get(existing.parentId) : null;
-            if (item.tempId !== null || item.key !== null || !classId || !destinationParentId
+            if (item.tempId !== null || item.key !== null || (isInstanceStructurePlan && item.groupKey !== null)
+              || !classId || !destinationParentId
               || !existing || existing.type !== 'middle' || !eligibleDestinations.some((candidate) =>
                 fullSnapshot.localIdByOpaqueId.get(candidate.id) === classId)) {
               let reason = '既存分類先が許可された参照候補に含まれていません';
