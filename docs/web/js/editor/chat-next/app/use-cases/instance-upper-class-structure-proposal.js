@@ -51,6 +51,16 @@ const CONSOLIDATION_SYSTEM_PROMPT = [
   '返答は指定JSONスキーマに一致するJSONだけにしてください。'
 ].join('\n');
 
+const REVISION_SYSTEM_PROMPT = [
+  'previousStructureは直前に提示した上位クラス構造案です。latestInstructionに書かれた修正をこの案へ反映します。',
+  '利用者が指定した追加、削除、分割、統合、名称変更を反映し、指定されていない部分は維持して、修正後の案全体を返します。',
+  'excludedStructureは利用者が構造案から除外した項目です。latestInstructionで復元を明示しない限り、修正案にも含めません。',
+  'previousStructureが空の場合は、instanceLabelsをもとにlatestInstructionを反映した新しい構造案を設計します。',
+  '修正後も上位クラス→末端クラスの二段構造を守り、末端クラスの入れ子や空の上位クラスを作りません。既存インスタンスの移動やデータ変更は提案しません。',
+  '上位クラス名と末端クラス名は自然な日本語にし、英語ラベルは意味を読み取って日本語にまとめます。',
+  '返答は指定JSONスキーマに一致するJSONだけにしてください。'
+].join('\n');
+
 function outputText(response) {
   const text = response?.output?.flatMap((item) => item.content || [])
     .find((item) => item.type === 'output_text')?.text;
@@ -169,35 +179,62 @@ async function consolidateStructures({ client, config, structures, instanceLabel
 }
 
 export async function createInstanceUpperClassStructureProposal({
-  client, getApiRequestConfig, scopeSnapshot, signal, onProgress = () => {}
+  client, getApiRequestConfig, scopeSnapshot, previousProposal = null,
+  revisionInstruction = '', signal, onProgress = () => {}
 } = {}) {
   if (!client || typeof client.request !== 'function') throw new TypeError('構造設計AIクライアントが接続されていません。');
   if (typeof getApiRequestConfig !== 'function') throw new TypeError('AI設定取得処理が接続されていません。');
+  const isRevision = Boolean(previousProposal && Array.isArray(previousProposal.upperClasses));
   const selected = (scopeSnapshot?.selectedClasses || []).filter((item) => item?.type === 'class');
-  if (!selected.length) return { status: 'responded', message: '選択中のインスタンスがありません。インスタンスを選択してから依頼してください。' };
-  if (selected.length !== (scopeSnapshot?.selectedClasses || []).length) {
+  if (!isRevision && !selected.length) return { status: 'responded', message: '選択中のインスタンスがありません。インスタンスを選択してから依頼してください。' };
+  if (!isRevision && selected.length !== (scopeSnapshot?.selectedClasses || []).length) {
     return { status: 'responded', message: '選択範囲にインスタンス以外が含まれています。インスタンスだけを選択して依頼してください。' };
   }
-  const instanceLabels = selected.map((item) => String(item.label || '').trim());
-  if (instanceLabels.some((label) => !label)) {
+  const instanceLabels = isRevision
+    ? (Array.isArray(previousProposal.instanceLabels) ? previousProposal.instanceLabels : [])
+    : selected.map((item) => String(item.label || '').trim());
+  if (!isRevision && instanceLabels.some((label) => !label)) {
     return { status: 'responded', message: 'ラベルのないインスタンスが選択されています。ラベルを設定してから依頼してください。' };
   }
-  if (instanceLabels.some((label) => label.length > MAX_LABEL_LENGTH)) {
+  if (!isRevision && instanceLabels.some((label) => label.length > MAX_LABEL_LENGTH)) {
     return { status: 'responded', message: `インスタンスラベルが${MAX_LABEL_LENGTH}文字を超えています。対象ラベルを短くしてから依頼してください。` };
   }
-  const existingHierarchy = collectReferenceHierarchy(scopeSnapshot);
-  const partitions = partitionLabels(instanceLabels, existingHierarchy);
+  const existingHierarchy = isRevision && Array.isArray(previousProposal.existingHierarchy)
+    ? previousProposal.existingHierarchy : collectReferenceHierarchy(scopeSnapshot);
   const config = getApiRequestConfig();
   const partialStructures = [];
-  for (let index = 0; index < partitions.length; index += 1) {
-    onProgress({ stage: 'instance_upper_structure', index: index + 1, total: partitions.length });
+  if (isRevision) {
+    const payload = {
+      latestInstruction: String(revisionInstruction || '').trim(),
+      instanceCount: previousProposal.instanceCount || instanceLabels.length,
+      instanceLabels,
+      existingHierarchy,
+      previousStructure: previousProposal.upperClasses,
+      excludedStructure: Array.isArray(previousProposal.excludedStructure) ? previousProposal.excludedStructure : []
+    };
+    if (utf8Bytes(payload) > MAX_INPUT_BYTES) {
+      throw new Error('修正対象の上位クラス構造案がAI入力上限を超えています。対象範囲を小さくしてから再実行してください。');
+    }
+    onProgress({ stage: 'instance_upper_structure_revision', index: 1, total: 1 });
     const response = await requestFor(client, config, {
-      systemPrompt: STRUCTURE_SYSTEM_PROMPT,
-      payload: { instanceLabels: partitions[index], existingHierarchy },
+      systemPrompt: REVISION_SYSTEM_PROMPT,
+      payload,
       signal,
-      diagnosticTaskLabel: '上位クラスの構造案'
+      diagnosticTaskLabel: '上位クラス構造案の修正'
     });
     partialStructures.push(parseStructure(response));
+  } else {
+    const partitions = partitionLabels(instanceLabels, existingHierarchy);
+    for (let index = 0; index < partitions.length; index += 1) {
+      onProgress({ stage: 'instance_upper_structure', index: index + 1, total: partitions.length });
+      const response = await requestFor(client, config, {
+        systemPrompt: STRUCTURE_SYSTEM_PROMPT,
+        payload: { instanceLabels: partitions[index], existingHierarchy },
+        signal,
+        diagnosticTaskLabel: '上位クラスの構造案'
+      });
+      partialStructures.push(parseStructure(response));
+    }
   }
   const upperClasses = partialStructures.length === 1 ? partialStructures[0]
     : await consolidateStructures({
@@ -206,10 +243,14 @@ export async function createInstanceUpperClassStructureProposal({
     });
   return {
     status: 'completed',
-    message: `選択中のインスタンス${instanceLabels.length}件から上位クラスの構造案を作成しました。移動や所属変更は行っていません。`,
+    message: isRevision
+      ? `直前の上位クラス構造案を修正しました。対象インスタンス${previousProposal.instanceCount || instanceLabels.length}件の移動や所属変更は行っていません。`
+      : `選択中のインスタンス${instanceLabels.length}件から上位クラスの構造案を作成しました。移動や所属変更は行っていません。`,
     instanceUpperClassStructureProposal: {
-      instanceCount: instanceLabels.length,
+      instanceCount: isRevision ? previousProposal.instanceCount || instanceLabels.length : instanceLabels.length,
+      instanceLabels,
       existingHierarchy,
+      excludedStructure: [],
       upperClasses
     }
   };

@@ -2,7 +2,7 @@ import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261215-con
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
 import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261221-instance-structure-only-v1';
-import { createInstanceUpperClassStructureProposal } from './instance-upper-class-structure-proposal.js?v=20261221-upper-class-structure-proposal-v1';
+import { createInstanceUpperClassStructureProposal } from './instance-upper-class-structure-proposal.js?v=20261221-instance-structure-revision-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -104,6 +104,21 @@ function isInstanceUpperStructureRequest(message) {
   const explicitUpperProposal = /(?:上位クラス|トップ).{0,24}(?:提案(?:して|をして|してほしい)|案を(?:作って|出して|作成して)|構造案)/u.test(text)
     && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
   return upperStructureIntent && (isExplicitChangeRequest(text) || explicitUpperProposal);
+}
+
+function isInstanceUpperStructureRevisionRequest(message, previousProposal) {
+  if (!Array.isArray(previousProposal?.upperClasses)) return false;
+  const text = String(message || '').normalize('NFKC');
+  const refersToProposal = /(?:この|その|前の|上記の)?(?:上位クラス(?:の)?構造案|クラス構造案|構造案|案|上位クラス|末端クラス|トップ|クラス)/u.test(text);
+  const requestsRevision = /(?:修正|直し|変更|変え|見直し|分け|まとめ|統合|追加|削除|除外|調整|作り直|再提案)/u.test(text);
+  return refersToProposal && requestsRevision
+    && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
+}
+
+function isInstanceUpperStructureDecisionRequest(message, previousProposal) {
+  if (!previousProposal?.upperClasses?.length) return false;
+  const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return /^(?:(?:この|その)?(?:上位クラス)?(?:構造)?案?を?)(?:で)?(?:決定|確定)(?:する|します|しました)?[。.!！]*$/u.test(text);
 }
 
 function inferStructureContextMode(message, conversationState) {
@@ -261,8 +276,19 @@ export function createHandleTurn({
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     let conversationState = await getConversationState({ conversationId });
+    const previousInstanceStructureProposal = uiSnapshot?.previousInstanceUpperClassStructure || null;
+    if (globalThis.window?.appMode === 'instance'
+      && isInstanceUpperStructureDecisionRequest(message, previousInstanceStructureProposal)) {
+      return {
+        status: 'responded',
+        message: '上位クラス構造案を決定しました。決定した案はチャット内に残し、インスタンスの移動やデータ変更は行っていません。',
+        instanceUpperClassStructureDecision: true
+      };
+    }
+    const instanceStructureRevision = globalThis.window?.appMode === 'instance'
+      && isInstanceUpperStructureRevisionRequest(message, previousInstanceStructureProposal);
     const instanceStructureRequest = globalThis.window?.appMode === 'instance'
-      && isInstanceUpperStructureRequest(message);
+      && (instanceStructureRevision || isInstanceUpperStructureRequest(message));
     if (instanceStructureRequest) {
       if (conversationState.activeWork || conversationState.pendingInteraction) return {
         status: 'responded',
@@ -270,7 +296,9 @@ export function createHandleTurn({
         ...(conversationState.activeWorkId ? { workId: conversationState.activeWorkId, pendingWorkPreserved: true } : {})
       };
       return createInstanceUpperClassStructureProposal({
-        client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot, signal
+        client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot,
+        previousProposal: instanceStructureRevision ? previousInstanceStructureProposal : null,
+        revisionInstruction: instanceStructureRevision ? message : '', signal
       });
     }
     const pendingInteraction = conversationState.pendingInteraction || null;

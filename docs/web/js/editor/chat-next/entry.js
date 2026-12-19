@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-no-g-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-revision-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-terms-v2';
@@ -52,6 +52,8 @@ let conversation;
 let pendingStructureNodeSelection = new Map();
 let pendingStructureNodeSelectionWorkId = null;
 let pendingStructureSelectionSourceIds = [];
+let latestInstanceUpperClassStructure = null;
+let latestInstanceUpperClassStructureArticle = null;
 let pendingExcludedStructureNodeIds = new Set();
 let configuredPromptExamples = DEFAULT_PROMPT_EXAMPLES;
 let busy = false;
@@ -395,7 +397,15 @@ function createClassAuditDetails(audit) {
 function appendInstanceUpperClassStructureProposal(result) {
   const proposal = result?.instanceUpperClassStructureProposal;
   if (!proposal || !Array.isArray(proposal.upperClasses)) return;
+  latestInstanceUpperClassStructure = {
+    instanceCount: proposal.instanceCount,
+    instanceLabels: Array.isArray(proposal.instanceLabels) ? [...proposal.instanceLabels] : [],
+    existingHierarchy: Array.isArray(proposal.existingHierarchy) ? proposal.existingHierarchy : [],
+    excludedStructure: Array.isArray(proposal.excludedStructure) ? proposal.excludedStructure : [],
+    upperClasses: proposal.upperClasses
+  };
   const article = document.createElement('article');
+  latestInstanceUpperClassStructureArticle = article;
   article.className = 'ai-message ai-structure-plan-message';
   article.setAttribute('aria-label', '上位クラスの構造案');
   const header = document.createElement('header');
@@ -410,12 +420,66 @@ function appendInstanceUpperClassStructureProposal(result) {
   headingWrap.append(eyebrow, heading);
   const count = document.createElement('span');
   count.className = 'ai-structure-plan-count';
-  const terminalCount = proposal.upperClasses.reduce((sum, upper) => sum + upper.terminalClasses.length, 0);
-  count.textContent = `上位 ${proposal.upperClasses.length}件 / 末端 ${terminalCount}件`;
+  const totalUpperCount = proposal.upperClasses.length;
+  const totalTerminalCount = proposal.upperClasses.reduce((sum, upper) => sum + upper.terminalClasses.length, 0);
+  const excludedUpperClasses = new Set();
+  const excludedTerminalClasses = new Set();
+  const exclusionControls = [];
+  const updateExclusionState = () => {
+    let includedUpperCount = 0;
+    let includedTerminalCount = 0;
+    for (const upper of proposal.upperClasses) {
+      const upperExcluded = excludedUpperClasses.has(upper);
+      if (!upperExcluded) includedUpperCount += 1;
+      for (const terminal of upper.terminalClasses) {
+        const terminalExcluded = upperExcluded || excludedTerminalClasses.has(terminal);
+        if (!terminalExcluded) includedTerminalCount += 1;
+      }
+    }
+    count.textContent = `上位 ${includedUpperCount}/${totalUpperCount}件 / 末端 ${includedTerminalCount}/${totalTerminalCount}件`;
+    for (const control of exclusionControls) {
+      const excluded = control.isEffectivelyExcluded();
+      const blockedByParent = control.isBlockedByParent?.() === true;
+      control.node.classList.toggle('is-excluded', excluded);
+      control.button.disabled = blockedByParent;
+      control.button.textContent = blockedByParent ? '親を先に復元' : excluded ? '構造案に戻す' : '構造案から削除';
+      control.button.setAttribute('aria-pressed', String(excluded));
+      control.button.setAttribute('aria-label', blockedByParent
+        ? `上位クラス「${control.parentLabel}」を先に復元してください`
+        : `「${control.label}」を構造案${excluded ? 'に戻す' : 'から除外'}`);
+    }
+    latestInstanceUpperClassStructure = {
+      ...latestInstanceUpperClassStructure,
+      excludedStructure: [
+        ...proposal.upperClasses.filter((upper) => excludedUpperClasses.has(upper))
+          .map((upper) => ({ type: 'upper', name: upper.name, criteria: upper.criteria })),
+        ...proposal.upperClasses.filter((upper) => !excludedUpperClasses.has(upper)).flatMap((upper) =>
+          upper.terminalClasses.filter((terminal) => excludedTerminalClasses.has(terminal))
+            .map((terminal) => ({ type: 'terminal', upperClass: upper.name, name: terminal.name, criteria: terminal.criteria })))
+      ],
+      upperClasses: proposal.upperClasses.filter((upper) => !excludedUpperClasses.has(upper)).map((upper) => ({
+        ...upper,
+        terminalClasses: upper.terminalClasses.filter((terminal) => !excludedTerminalClasses.has(terminal))
+      })).filter((upper) => upper.terminalClasses.length > 0)
+    };
+  };
+  const attachExclusionButton = (node, label, isEffectivelyExcluded, toggleExclusion, parentUpper = null) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ai-structure-plan-exclude';
+    button.setAttribute('aria-label', `「${label}」を構造案から除外`);
+    button.addEventListener('click', () => {
+      toggleExclusion();
+      updateExclusionState();
+    });
+    exclusionControls.push({ node, button, label, isEffectivelyExcluded,
+      ...(parentUpper ? { parentLabel: parentUpper.name, isBlockedByParent: () => excludedUpperClasses.has(parentUpper) } : {}) });
+    return button;
+  };
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = `選択中インスタンス${proposal.instanceCount}件のラベルから作成した構造案です。データの追加や移動は行っていません。`;
+  intro.textContent = `選択中インスタンス${proposal.instanceCount}件のラベルから作成した構造案です。「構造案から削除」で項目を除外し、「構造案に戻す」で復元できます。修正内容を入力すると、修正版を同じ形式で確認できます。決定する場合は「この案で決定」と送信してください。データの追加や移動は行っていません。`;
   article.append(header, intro);
 
   if (proposal.existingHierarchy?.length) {
@@ -460,7 +524,11 @@ function appendInstanceUpperClassStructureProposal(result) {
     const upperKind = document.createElement('span');
     upperKind.className = 'ai-structure-plan-kind';
     upperKind.textContent = '上位クラス';
-    upperHeader.append(upperName, upperKind);
+    const upperExcludeButton = attachExclusionButton(upperNode, upper.name, () => excludedUpperClasses.has(upper), () => {
+      if (excludedUpperClasses.has(upper)) excludedUpperClasses.delete(upper);
+      else excludedUpperClasses.add(upper);
+    });
+    upperHeader.append(upperExcludeButton, upperName, upperKind);
     const upperCriteria = document.createElement('p');
     upperCriteria.className = 'ai-structure-plan-criteria-text';
     upperCriteria.textContent = upper.criteria;
@@ -482,7 +550,12 @@ function appendInstanceUpperClassStructureProposal(result) {
       const terminalKind = document.createElement('span');
       terminalKind.className = 'ai-structure-plan-kind';
       terminalKind.textContent = '末端クラス';
-      terminalHeader.append(terminalName, terminalKind);
+      const terminalExcludeButton = attachExclusionButton(terminalNode, terminal.name,
+        () => excludedUpperClasses.has(upper) || excludedTerminalClasses.has(terminal), () => {
+          if (excludedTerminalClasses.has(terminal)) excludedTerminalClasses.delete(terminal);
+          else excludedTerminalClasses.add(terminal);
+        }, upper);
+      terminalHeader.append(terminalExcludeButton, terminalName, terminalKind);
       const terminalCriteria = document.createElement('p');
       terminalCriteria.className = 'ai-structure-plan-criteria-text';
       terminalCriteria.textContent = terminal.criteria;
@@ -493,9 +566,23 @@ function appendInstanceUpperClassStructureProposal(result) {
     upperNode.append(terminalList);
     tree.append(upperNode);
   });
+  updateExclusionState();
   article.append(tree);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
+}
+
+function markInstanceUpperClassStructureDecided() {
+  const article = latestInstanceUpperClassStructureArticle;
+  if (article) {
+    article.classList.add('is-decided');
+    const count = article.querySelector('.ai-structure-plan-count');
+    if (count) count.textContent = `${count.textContent}・決定済み`;
+    const intro = article.querySelector('.ai-structure-plan-intro');
+    if (intro) intro.textContent = 'この上位クラス構造案を決定しました。インスタンスの移動やデータ変更は行っていません。';
+    article.querySelectorAll('.ai-structure-plan-exclude').forEach((button) => { button.hidden = true; });
+  }
+  latestInstanceUpperClassStructure = null;
 }
 
 function appendReorganizationStructureCard(result) {
@@ -856,11 +943,21 @@ async function sendMessage(message, {
   showUserMessage = true
 } = {}) {
   errorReporter.setToolSummary(null);
+  const requestsInstanceUpperStructureRevision = window.appMode === 'instance'
+    && Array.isArray(latestInstanceUpperClassStructure?.upperClasses)
+    && /(?:構造案|上位クラス|末端クラス|トップ|クラス)/u.test(message)
+    && /(?:修正|直し|変更|変え|見直し|分け|まとめ|統合|追加|削除|除外|調整|作り直|再提案)/u.test(message)
+    && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(message);
+  const requestsInstanceUpperStructureDecision = window.appMode === 'instance'
+    && Array.isArray(latestInstanceUpperClassStructure?.upperClasses)
+    && latestInstanceUpperClassStructure.upperClasses.length > 0
+    && /^(?:(?:この|その)?(?:上位クラス)?(?:構造)?案?を?)(?:で)?(?:決定|確定)(?:する|します|しました)?[。.!！]*$/u.test(message.normalize('NFKC').trim());
   const requestsInstanceUpperStructure = window.appMode === 'instance'
     && /上位クラス/u.test(message)
     && /(?:提案|案|作成|構造|まとめ|整理|移動先)/u.test(message);
   const selectedInstanceIds = window.classEditorAI?.selectionSnapshot?.instances || [];
-  if (showUserMessage && requestsInstanceUpperStructure && selectedInstanceIds.length === 0) {
+  if (showUserMessage && requestsInstanceUpperStructure && selectedInstanceIds.length === 0
+    && !requestsInstanceUpperStructureRevision) {
     appendMessage('user', message);
     appendMessage('assistant', '上位クラス構造案の対象となるインスタンスが選択されていません。階層ツリーで対象のインスタンス行をクリックし、選択件数が表示されたことを確認してから、もう一度依頼してください。');
     messages.scrollTop = messages.scrollHeight;
@@ -954,6 +1051,8 @@ async function sendMessage(message, {
           scopeSnapshot,
           expandedScopeSnapshot,
           selectedStructureNodes,
+          previousInstanceUpperClassStructure: requestsInstanceUpperStructureRevision || requestsInstanceUpperStructureDecision
+            ? latestInstanceUpperClassStructure : null,
           excludedStructureNodeIds: structureDecision ? [...pendingExcludedStructureNodeIds] : [],
           directStructureLabelReplan,
           directStructureLabelAction
@@ -1000,6 +1099,9 @@ async function sendMessage(message, {
     }
     else if (result?.instanceUpperClassStructureProposal) {
       appendInstanceUpperClassStructureProposal(result);
+    } else if (result?.instanceUpperClassStructureDecision) {
+      markInstanceUpperClassStructureDecided();
+      await appendAssistantMessage(answer, elapsed);
     } else if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
       appendReorganizationStructureCard(result);
@@ -1038,6 +1140,10 @@ async function sendMessage(message, {
     if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
       composer.setPlaceholder('例：選択したクラスを分けて。続ける場合は「この構造案で続ける」と入力');
+    } else if (result?.instanceUpperClassStructureProposal) {
+      composer.setPlaceholder('例：「この構造案の○○を二つに分けて」「この案で決定」');
+    } else if (result?.instanceUpperClassStructureDecision) {
+      composer.setPlaceholder('決定した案を別の構造案として作り直す場合は、対象インスタンスを選択して依頼してください');
     }
     status.textContent = '';
   } catch (error) {
