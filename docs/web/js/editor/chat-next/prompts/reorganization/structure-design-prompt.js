@@ -68,6 +68,13 @@ export function createReorganizationStructureSystemPrompt({
     : directTopInstanceDestinations
       ? 'categoriesを空配列で返してはいけません。未分類インスタンスを分類できる上位クラスを含めてください。'
       : 'categoriesを空配列で返してはいけません。対象を分類できる中間クラスを含め、未分類ルートの場合はその親となる上位クラスも含めてください。');
+  if (directTopInstanceDestinations) {
+    const instancePrompt = instructions.join('\n')
+      .replaceAll('上位クラス', 'トップ')
+      .replaceAll('末端クラス', 'クラス')
+      .replaceAll('中間クラス', 'クラス');
+    return `${instancePrompt}\nインスタンス編集モードの階層はトップ→クラス→インスタンスの3種類だけです。共有形式のnew_topはトップ、new_middleとexisting_middleはクラスを表す内部名です。第4の階層として中間クラスを追加してはいけません。クラスの親はトップ、クラスの子はインスタンスだけにしてください。`;
+  }
   return instructions.join('\n');
 }
 

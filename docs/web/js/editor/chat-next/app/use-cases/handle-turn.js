@@ -97,10 +97,11 @@ function createToolSelectedPlan(message, selection) {
 function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot) {
   const selectedClasses = uiSnapshot?.scopeSnapshot?.selectedClasses || [];
   const text = String(message || '').normalize('NFKC');
-  const upperStructureIntent = /上位クラス/u.test(text)
+  const topTerm = globalThis.window?.appMode === 'instance' ? /(?:上位クラス|トップ)/u : /上位クラス/u;
+  const upperStructureIntent = topTerm.test(text)
     && (/(?:構造案|共通(?:する)?(?:分類|概念)|分類のまとまり)/u.test(text)
-      || /上位クラス.{0,24}(?:提案|案)|(?:提案|作成).{0,24}上位クラス/u.test(text));
-  const explicitUpperProposal = /上位クラス.{0,24}(?:提案(?:して|をして|してほしい)|案を(?:作って|出して|作成して)|構造案)/u.test(text)
+      || /(?:上位クラス|トップ).{0,24}(?:提案|案)|(?:提案|作成).{0,24}(?:上位クラス|トップ)/u.test(text));
+  const explicitUpperProposal = /(?:上位クラス|トップ).{0,24}(?:提案(?:して|をして|してほしい)|案を(?:作って|出して|作成して)|構造案)/u.test(text)
     && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
   if (globalThis.window?.appMode !== 'instance' || !(isExplicitChangeRequest(text) || explicitUpperProposal)
     || !upperStructureIntent || !selectedClasses.length
@@ -110,9 +111,9 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
   const strings = (value, limit) => Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').slice(0, limit) : [];
   const previousDesign = existingMemo.structureDesign || {};
-  const groupingRule = '選択中のインスタンスを比較し、共通する分類概念は上位クラスにまとめ、必要な末端クラスをその直下に配置する。';
+  const groupingRule = '選択中のインスタンスを比較し、共通する分類概念はトップにまとめ、必要なクラスをその直下に配置する。';
   const conversationMemo = {
-    summary: typeof existingMemo.summary === 'string' ? existingMemo.summary : '選択中のインスタンスから上位クラス構造案を作成する。',
+    summary: typeof existingMemo.summary === 'string' ? existingMemo.summary : '選択中のインスタンスからトップとクラスの構造案を作成する。',
     confirmedPoints: strings(existingMemo.confirmedPoints, 12),
     preferences: strings(existingMemo.preferences, 8),
     labelRules: strings(existingMemo.labelRules, 8),
@@ -134,9 +135,9 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
   });
   return {
     ...plan,
-    summary: '選択中のインスタンスを分類する上位クラス構造案を作成する。',
-    reply: '選択中のインスタンスから上位クラスと必要な末端クラスの構造案を作成し、対象の移動先とあわせてプレビューします。',
-    structureContextMode: /(?:既存|適合する既存).{0,16}上位クラス.{0,16}(?:再利用|使う|使って)/u.test(text)
+    summary: '選択中のインスタンスを分類するトップとクラスの構造案を作成する。',
+    reply: '選択中のインスタンスからトップと必要なクラスの構造案を作成し、対象の移動先とあわせてプレビューします。',
+    structureContextMode: /(?:既存|適合する既存).{0,16}(?:上位クラス|トップ).{0,16}(?:再利用|使う|使って)/u.test(text)
       ? 'use_existing_structure' : 'selected_targets_only'
   };
 }

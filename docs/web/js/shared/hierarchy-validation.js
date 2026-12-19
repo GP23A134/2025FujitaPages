@@ -58,16 +58,18 @@
         && childClass.type === 'middle'
         && String(childClass.id).split('/').pop() === 'm_0';
       if (parentClass.type === 'top' && parentClass.label === '未分類' && childClass.type === 'middle' && !isInstanceUnclassifiedMiddle) {
-        addIssue('unclassified-middle', [child, parent], '', '中間クラスを「未分類」の下に置くことはできません。');
+        addIssue('unclassified-middle', [child, parent], '', window.appMode === 'instance'
+          ? 'クラスを「未分類」の下に置くことはできません。'
+          : '中間クラスを「未分類」の下に置くことはできません。');
       }
       if (window.appMode === 'instance') {
         const childIsUnclassifiedMiddle = childClass.type === 'middle' && String(child).split('/').pop() === 'm_0';
         const parentIsUnclassifiedMiddle = parentClass.type === 'middle' && String(parent).split('/').pop() === 'm_0';
         if (childClass.type === 'middle' && parentClass.type === 'middle' && !childIsUnclassifiedMiddle && !parentIsUnclassifiedMiddle) {
-          addIssue('instance-terminal-nesting', [child, parent], '', '末端クラスを別の末端クラスの下に置くことはできません。');
+          addIssue('instance-terminal-nesting', [child, parent], '', 'クラスを別のクラスの下に置くことはできません。');
         }
         if (parentIsUnclassifiedMiddle && childClass.type !== 'class') {
-          addIssue('invalid-unclassified-middle-child', [child, parent], '', '未分類中間クラス m_0 の下に置けるのはインスタンスだけです。');
+          addIssue('invalid-unclassified-middle-child', [child, parent], '', '未分類クラス m_0 の下に置けるのはインスタンスだけです。');
         }
       }
     });

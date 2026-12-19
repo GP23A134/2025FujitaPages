@@ -264,10 +264,10 @@ function renderTree() {
   const addMiddleClass = (parentId) => {
     const parent = classById.get(parentId);
     if (window.appMode === 'instance' && parent?.type === 'middle') {
-      logEditAction('末端クラスの下に末端クラスは追加できません。', 'warn');
+      logEditAction('クラスの下にクラスは追加できません。', 'warn');
       return;
     }
-    const label = window.prompt(window.appMode === 'instance' ? '末端クラス名を入力してください' : '中間クラス名を入力してください');
+    const label = window.prompt(window.appMode === 'instance' ? 'クラス名を入力してください' : '中間クラス名を入力してください');
     if (!label || !label.trim()) return;
     const isMovingHeldTargets = heldInstances.size > 0;
     const undoBefore = snapshotEditState();
@@ -282,10 +282,12 @@ function renderTree() {
       heldInstances.clear();
       logEditAction(`${item.label}を追加し、保持中のクラスを移動しました。`);
     } else {
-      logEditAction(`${window.appMode === 'instance' ? '末端' : '中間'}クラス「${item.label}」を追加しました。`);
+      logEditAction(`${window.appMode === 'instance' ? 'クラス' : '中間クラス'}「${item.label}」を追加しました。`);
     }
     hasUnsavedChanges = true;
-    recordEditHistory(undoBefore, '', isMovingHeldTargets ? '中間クラス作成と移動' : '中間クラス作成');
+    recordEditHistory(undoBefore, '', window.appMode === 'instance'
+      ? isMovingHeldTargets ? 'クラス作成と移動' : 'クラス作成'
+      : isMovingHeldTargets ? '中間クラス作成と移動' : '中間クラス作成');
     render();
   };
   const addTopClass = () => {
@@ -295,13 +297,15 @@ function renderTree() {
       const conflicts = selected.filter((item) => classes.some((candidate) =>
         classKind(candidate) === 'top' && candidate.label.trim() === item.label.trim()));
       if (conflicts.length) {
-        logEditAction(`同じ名前の上位クラスがあるため上位化できません: ${conflicts.map((item) => item.label).join('、')}`, 'warn');
+        logEditAction(`${window.appMode === 'instance' ? '同じ名前のトップがあるためトップ化できません' : '同じ名前の上位クラスがあるため上位化できません'}: ${conflicts.map((item) => item.label).join('、')}`, 'warn');
         return;
       }
       const children = buildChildrenMap();
       const countTargets = createTargetCounter(children);
       const summary = selected.map((item) => `・${item.label}（配下 ${countTargets(item.id)}件）`).join('\n');
-      if (!window.confirm(`選択した中間クラスを、それぞれ独立した上位クラスに変更します。\n名前と配下のクラスは引き継ぎます。\n\n${summary}\n\n実行しますか？`)) return;
+      if (!window.confirm(window.appMode === 'instance'
+        ? `選択したクラスを、それぞれ独立したトップに変更します。\n名前と配下のインスタンスは引き継ぎます。\n\n${summary}\n\n実行しますか？`
+        : `選択した中間クラスを、それぞれ独立した上位クラスに変更します。\n名前と配下のクラスは引き継ぎます。\n\n${summary}\n\n実行しますか？`)) return;
 
       const undoBefore = snapshotEditState();
       const promotedIds = new Map();
@@ -322,12 +326,14 @@ function renderTree() {
       heldMiddleClasses.clear();
       heldDestinationId = '';
       hasUnsavedChanges = true;
-      recordEditHistory(undoBefore, '', '中間クラスの上位化');
-      logEditAction(`${selected.length}件の中間クラスを、それぞれ上位クラスに変更しました。`);
+      recordEditHistory(undoBefore, '', window.appMode === 'instance' ? 'クラスのトップ化' : '中間クラスの上位化');
+      logEditAction(window.appMode === 'instance'
+        ? `${selected.length}件のクラスを、それぞれトップに変更しました。`
+        : `${selected.length}件の中間クラスを、それぞれ上位クラスに変更しました。`);
       render();
       return;
     }
-    const label = window.prompt('上位クラス名を入力してください');
+    const label = window.prompt(window.appMode === 'instance' ? 'トップ名を入力してください' : '上位クラス名を入力してください');
     if (!label || !label.trim()) return;
     const isMovingHeldTargets = heldInstances.size > 0;
     const undoBefore = snapshotEditState();
@@ -341,10 +347,12 @@ function renderTree() {
       heldInstances.clear();
       logEditAction(`${item.label}を追加し、保持中のクラスを移動しました。`);
     } else {
-      logEditAction(`上位クラス「${item.label}」を追加しました。`);
+      logEditAction(`${window.appMode === 'instance' ? 'トップ' : '上位クラス'}「${item.label}」を追加しました。`);
     }
     hasUnsavedChanges = true;
-    recordEditHistory(undoBefore, '', isMovingHeldTargets ? '上位クラス作成と移動' : '上位クラス作成');
+    recordEditHistory(undoBefore, '', window.appMode === 'instance'
+      ? isMovingHeldTargets ? 'トップ作成と移動' : 'トップ作成'
+      : isMovingHeldTargets ? '上位クラス作成と移動' : '上位クラス作成');
     render();
   };
   const renderTarget = (item, _parent, depth) => {
@@ -481,7 +489,7 @@ function renderTree() {
         || (!heldInstances.size && !heldMiddleClasses.size && !heldTopClasses.size);
       moveButton.setAttribute('aria-label', 'ここへ移動');
       moveButton.title = heldTopClasses.size
-        ? '上位クラスを中間クラスに変換し、配下を保ってここへ移動'
+        ? window.appMode === 'instance' ? 'トップをクラスに変換し、配下を保ってここへ移動' : '上位クラスを中間クラスに変換し、配下を保ってここへ移動'
         : '選択中のクラスをここへ移動';
       trailingControls.append(moveButton);
     }
@@ -525,12 +533,14 @@ function renderTree() {
       const item = classById.get(node.id);
       if (item && item.label !== '未分類'
         && !(window.appMode === 'instance' && classKind(item) === 'middle')) {
-        list.append(addTreeRow(window.appMode === 'instance' ? '末端クラスを追加' : '中間クラスを追加', () => addMiddleClass(item.id)));
+        list.append(addTreeRow(window.appMode === 'instance' ? 'クラスを追加' : '中間クラスを追加', () => addMiddleClass(item.id)));
       }
     },
     renderTarget,
     renderRootExtra: () => addTreeRow(
-      heldMiddleClasses.size ? `選択した中間クラスを上位化（${heldMiddleClasses.size}件）` : '上位クラスを追加',
+      heldMiddleClasses.size
+        ? window.appMode === 'instance' ? `選択したクラスをトップ化（${heldMiddleClasses.size}件）` : `選択した中間クラスを上位化（${heldMiddleClasses.size}件）`
+        : window.appMode === 'instance' ? 'トップを追加' : '上位クラスを追加',
       addTopClass,
       'tree-root-add-row'
     ),

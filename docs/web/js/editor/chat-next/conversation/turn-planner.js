@@ -61,14 +61,18 @@ export function createTurnPlanner({ client, getApiRequestConfig }) {
 
   return async function planTurn({ conversationState, message, signal, uiSnapshot }) {
     const config = getApiRequestConfig();
+    const turnInput = buildTurnInput({ message, conversationState, uiSnapshot });
+    const systemPrompt = turnInput.editorMode === 'instance'
+      ? `${TURN_PLAN_SYSTEM_PROMPT}\n\nインスタンス編集モードの用語はトップ・クラス・インスタンスです。内部階層type=topはトップ、type=middleはクラス、type=classはインスタンスを表します。targetTypesもこの対応に従い、個々のインスタンスを対象にするときはclassを指定します。このモードに中間クラスという第4の階層はありません。依頼文で「トップ」と言われたら上位階層の構造案、「クラス」と言われたらトップ配下の分類、「インスタンス」と言われたら個々のデータとして解釈してください。`
+      : TURN_PLAN_SYSTEM_PROMPT;
     const response = await client.request({
       apiKey: config.apiKey,
       model: config.model,
       diagnosticTaskLabel: '依頼内容の整理',
       signal,
       input: [
-        { role: 'system', content: TURN_PLAN_SYSTEM_PROMPT },
-        { role: 'user', content: JSON.stringify(buildTurnInput({ message, conversationState, uiSnapshot })) }
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: JSON.stringify(turnInput) }
       ],
       maxOutputTokens: config.maxOutputTokens,
       textFormat: { type: 'json_schema', name: 'class_editor_turn_plan', strict: true, schema: TURN_PLAN_SCHEMA }

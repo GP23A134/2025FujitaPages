@@ -146,7 +146,7 @@
 
     const terminalById = new Set(terminals.map((item) => item.id));
     const invalidParent = relations.find((relation) => terminalById.has(relation.child) && terminalById.has(relation.parent));
-    if (invalidParent) throw new Error('末端クラスを別の末端クラスの下へ移動できません。上位または中間クラスを移動先にしてください。');
+    if (invalidParent) throw new Error('クラスを別のクラスの下へ移動できません。トップを移動先にしてください。');
 
     const knownClasses = [
       ...(canonical.classData.classes || []),

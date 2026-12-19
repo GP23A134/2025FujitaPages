@@ -1,6 +1,6 @@
 import { createProposalPreview } from './proposal-preview.js?v=20261214-structure-before-moves-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-staged-dismiss-checkpoint-v3';
-import { createProposalFormatters } from './proposal-formatters.js?v=20261220-instance-editor-guidance-v3';
+import { createProposalFormatters } from './proposal-formatters.js?v=20261221-instance-top-class-terms-v1';
 
 const stableState = (editor) => {
   const state = editor.getState();

@@ -1,5 +1,5 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v7';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v7';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v1';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -172,7 +172,8 @@ async function requestSingleReorganizationStructurePlan({
     try {
       const response = await client.request({
         apiKey: config.apiKey, model: config.model, input: selectedInput.input,
-        diagnosticTaskLabel: '中間クラス構造案作成',
+        diagnosticTaskLabel: window.appMode === 'instance' && payload.targetTypes?.includes('class')
+          ? 'トップ・クラス構造案作成' : '中間クラス構造案作成',
         textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
         maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
       });
@@ -188,7 +189,7 @@ async function requestSingleReorganizationStructurePlan({
           input: [
             ...selectedInput.input,
             { role: 'user', content: `前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。対象全体を分類できる構造案を返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_top/new_middleをそのまま引き継がないでください。${allowsDirectTopDestination
-              ? '未分類インスタンスには新設上位クラスnew_topを直接の分類先として提案できます。末端クラスを必須にしません。'
+              ? '未分類インスタンスには新設トップnew_topを直接の分類先として提案できます。クラスを必須にしません。new_middleはクラスであり、第4の階層としての中間クラスは作りません。'
               : '未分類ルートの場合にだけ新設上位クラスnew_topを作り、その下に中間クラスを配置してください。'}revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。` }
           ]
         };
@@ -210,7 +211,7 @@ async function requestSingleReorganizationStructurePlan({
           const allowsDirectTopDestination = selectedInput.input.some((entry) => entry.role === 'system'
             && entry.content.includes('new_topをインスタンスの直接の移動先'));
           const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。${allowsDirectTopDestination
-            ? '未分類ルートではnew_topをインスタンスの直接の分類先にできます。'
+            ? 'インスタンス編集モードではnew_topはトップ、new_middleはクラスです。未分類ルートではnew_topをインスタンスの直接の分類先にできます。中間クラスという別階層は作らず、クラスの親はトップ、クラスの子はインスタンスだけにしてください。'
             : '未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。'}親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
           const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
           let sourcePayload = {};
@@ -240,7 +241,8 @@ async function requestSingleReorganizationStructurePlan({
           ];
           const repairResponse = await client.request({
             apiKey: config.apiKey, model: config.model, input: repairInput,
-            diagnosticTaskLabel: '中間クラス構造案作成',
+            diagnosticTaskLabel: window.appMode === 'instance' && payload.targetTypes?.includes('class')
+              ? 'トップ・クラス構造案作成' : '中間クラス構造案作成',
             textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
             maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
           });
@@ -485,9 +487,10 @@ export async function requestReorganizationStructurePlan(options) {
         const directTopInstanceDestinations = payload.targetTypes?.includes('class')
           && baseSystemPrompt.includes('new_topをインスタンスの直接の移動先');
         const consolidationPrompt = directTopInstanceDestinations
-          ? REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT.replace(
+            ? `${REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT.replace(
             'そのルートを分類先の親にせず、対応するgroup.keyをpにした親なしnew_topを作り、new_middleをそのnew_topの下に置きます。',
             'そのルートを分類先の親にせず、対応するgroup.keyをpにした親なしnew_topを作ります。インスタンス編集モードではnew_topを直接の移動先にできます。')
+            .replaceAll('上位クラス', 'トップ').replaceAll('中間クラス', 'クラス')}\nインスタンス編集モードの階層はトップ→クラス→インスタンスの3種類だけです。new_topはトップ、new_middleとexisting_middleはクラスを表す内部名です。第4の階層として中間クラスを追加せず、クラスの親はトップ、クラスの子はインスタンスだけにしてください。`
           : REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT;
         const consolidationInput = [
           { role: 'system', content: consolidationPrompt },

@@ -237,12 +237,14 @@ function renderInstances() {
   if (destinationMoveHint) {
     destinationMoveHint.hidden = !convertsTopToMiddle;
     destinationMoveHint.textContent = convertsTopToMiddle
-      ? '上位クラスを中間クラスに変換し、配下の階層を保って移動します。'
+      ? window.appMode === 'instance' ? 'トップをクラスに変換し、配下を保って移動します。' : '上位クラスを中間クラスに変換し、配下の階層を保って移動します。'
       : '';
   }
-  applyDestination.textContent = convertsTopToMiddle ? '上位を中間化して移動' : '選択先へ移動';
+  applyDestination.textContent = convertsTopToMiddle
+    ? window.appMode === 'instance' ? 'トップをクラス化して移動' : '上位を中間化して移動'
+    : '選択先へ移動';
   applyDestination.title = convertsTopToMiddle
-    ? '選択した上位クラスを中間化し、配下を保って移動'
+    ? window.appMode === 'instance' ? '選択したトップをクラスに変換し、配下を保って移動' : '選択した上位クラスを中間化し、配下を保って移動'
     : '選択中のクラスを選択先へ移動';
   if (kindLabel) kindLabel.textContent = heldPanelView === 'chat' ? 'AIチャット' : heldPanelView === 'destination' ? '移動先' : '保持中';
   document.querySelectorAll('.held-panel-mode-tab').forEach((tab) => {
@@ -255,9 +257,10 @@ function renderInstances() {
     const total = heldInstances.size + heldMiddleClasses.size + heldTopClasses.size;
     const leafLabel = window.appMode === 'instance' ? 'インスタンス' : '対象';
     const leafAriaLabel = window.appMode === 'instance' ? 'インスタンス' : '対象クラス';
-    const middleLabel = window.appMode === 'instance' ? '末端' : '中間';
-    selectionSummary.textContent = `選択 ${total}件（上位 ${heldTopClasses.size}・${middleLabel} ${heldMiddleClasses.size}・${leafLabel} ${heldInstances.size}）`;
-    selectionSummary.setAttribute('aria-label', `選択中 ${total}件。上位クラス ${heldTopClasses.size}件、${middleLabel}クラス ${heldMiddleClasses.size}件、${leafAriaLabel} ${heldInstances.size}件`);
+    const topLabel = window.appMode === 'instance' ? 'トップ' : '上位';
+    const middleLabel = window.appMode === 'instance' ? 'クラス' : '中間';
+    selectionSummary.textContent = `選択 ${total}件（${topLabel} ${heldTopClasses.size}・${middleLabel} ${heldMiddleClasses.size}・${leafLabel} ${heldInstances.size}）`;
+    selectionSummary.setAttribute('aria-label', `選択中 ${total}件。${topLabel}${window.appMode === 'instance' ? '' : 'クラス'} ${heldTopClasses.size}件、${middleLabel}${window.appMode === 'instance' ? '' : 'クラス'} ${heldMiddleClasses.size}件、${leafAriaLabel} ${heldInstances.size}件`);
   }
   if (historyAnchor) historyAnchor.hidden = heldPanelView !== 'chat';
   document.querySelectorAll('.move-held-button').forEach((button) => {
@@ -272,11 +275,11 @@ function renderInstances() {
   });
   const instanceMode = window.appMode === 'instance';
   const leafKindLabel = instanceMode ? 'インスタンス' : '対象クラス';
-  const middleKindLabel = instanceMode ? '末端クラス' : '中間クラス';
+  const middleKindLabel = instanceMode ? 'クラス' : '中間クラス';
   const heldKindCounts = { top: heldTopClasses.size, middle: heldMiddleClasses.size, target: heldInstances.size };
   document.querySelector('.held-kind-tabs')?.setAttribute('aria-label', `保持中の${instanceMode ? '項目' : 'クラス種類'}`);
   const topTab = document.querySelector('.held-kind-tab[data-held-kind="top"]');
-  if (topTab?.firstChild) topTab.firstChild.textContent = '上位クラス ';
+  if (topTab?.firstChild) topTab.firstChild.textContent = `${instanceMode ? 'トップ' : '上位クラス'} `;
   const middleTab = document.querySelector('.held-kind-tab[data-held-kind="middle"]');
   if (middleTab?.firstChild) middleTab.firstChild.textContent = `${middleKindLabel} `;
   const leafTab = document.querySelector('.held-kind-tab[data-held-kind="target"]');
@@ -284,7 +287,7 @@ function renderInstances() {
   document.querySelectorAll('[data-held-kind-count]').forEach((badge) => {
     badge.textContent = String(heldKindCounts[badge.dataset.heldKindCount] || 0);
   });
-  document.querySelectorAll('.held-destination-tab[data-destination-kind="top"]').forEach((tab) => { tab.textContent = '上位クラス'; });
+  document.querySelectorAll('.held-destination-tab[data-destination-kind="top"]').forEach((tab) => { tab.textContent = instanceMode ? 'トップ' : '上位クラス'; });
   document.querySelectorAll('.held-destination-tab[data-destination-kind="middle"]').forEach((tab) => { tab.textContent = middleKindLabel; });
   const makeHeldTable = (kind, rows) => {
     const lastPage = Math.max(0, Math.ceil(rows.length / HELD_PAGE_SIZE) - 1);
@@ -402,7 +405,7 @@ function renderInstances() {
     const navigation = document.createElement('nav');
     navigation.className = 'held-pagination';
     navigation.hidden = kind !== heldKindView;
-    navigation.setAttribute('aria-label', `${kind === 'top' ? '上位クラス' : kind === 'middle' ? '中間クラス' : leafKindLabel}一覧のページ`);
+    navigation.setAttribute('aria-label', `${kind === 'top' ? (instanceMode ? 'トップ' : '上位クラス') : kind === 'middle' ? middleKindLabel : leafKindLabel}一覧のページ`);
     const previous = document.createElement('button');
     previous.type = 'button';
     previous.textContent = '前へ';
@@ -530,7 +533,9 @@ function moveHeldClassesToTop(topId) {
   const unclassifiedEntries = [...heldTopClasses.entries()].filter(([, item]) => isUnclassified(item));
   const hasUnclassifiedSelection = unclassifiedEntries.length > 0;
   if (isUnclassified(classById.get(topId)) && (heldMiddleClasses.size || movableTopEntries.length)) {
-    logEditAction('未分類の下に中間クラスを置くことはできません。対象クラスだけを選択して移動してください。', 'warn');
+    logEditAction(window.appMode === 'instance'
+      ? '未分類の下にクラスを置くことはできません。インスタンスを選択して移動してください。'
+      : '未分類の下に中間クラスを置くことはできません。対象クラスだけを選択して移動してください。', 'warn');
     return true;
   }
   if (!heldMiddleClasses.size && !movableTopEntries.length && !heldInstances.size) {
@@ -598,7 +603,9 @@ function moveHeldClassesToTop(topId) {
   heldDestinationId = '';
   hasUnsavedChanges = true;
   recordEditHistory(undoBefore, topId, 'クラス移動');
-  logEditAction(`${selectedTopIds.size}件の上位クラスを中間クラス化し、合計${movedCount}件を移動しました。${hasUnclassifiedSelection ? '未分類は移動対象から除外しました。' : ''}`);
+  logEditAction(`${window.appMode === 'instance'
+    ? `${selectedTopIds.size}件のトップをクラス化し、合計${movedCount}件を移動しました。`
+    : `${selectedTopIds.size}件の上位クラスを中間クラス化し、合計${movedCount}件を移動しました。`}${hasUnclassifiedSelection ? '未分類は移動対象から除外しました。' : ''}`);
   render();
   return true;
 }
@@ -606,13 +613,13 @@ function moveHeldClassesToTop(topId) {
 function moveHeldToMiddle(middleId) {
   if (window.appMode === 'instance' && String(middleId).split('/').pop() === 'm_0'
     && (heldMiddleClasses.size || heldTopClasses.size)) {
-    logEditAction('未分類中間クラス m_0 の下へ移動できるのはインスタンスだけです。', 'warn');
+    logEditAction('未分類クラス m_0 の下へ移動できるのはインスタンスだけです。', 'warn');
     return;
   }
   const isInstanceTerminalDestination = window.appMode === 'instance'
     && String(middleId).split('/').pop() !== 'm_0';
   if (isInstanceTerminalDestination && (heldMiddleClasses.size || heldTopClasses.size)) {
-    logEditAction('末端クラスは別の末端クラスの下へ移動できません。インスタンスだけを選択して移動してください。', 'warn');
+    logEditAction('クラスは別のクラスの下へ移動できません。インスタンスだけを選択して移動してください。', 'warn');
     return;
   }
   const movableTopEntries = [...heldTopClasses.entries()].filter(([, item]) => !isUnclassified(item));
@@ -671,7 +678,9 @@ function moveHeldToMiddle(middleId) {
   heldDestinationId = '';
   hasUnsavedChanges = true;
   recordEditHistory(undoBefore, middleId, 'クラス移動');
-  logEditAction(`${movedCount}件を中間クラス「${classById.get(middleId)?.label || ''}」へ移動しました。上位クラスは中間クラスに変更し、配下の階層は維持しました。${hasUnclassifiedSelection ? '未分類は移動対象から除外しました。' : ''}`);
+  logEditAction(`${window.appMode === 'instance'
+    ? `${movedCount}件をクラス「${classById.get(middleId)?.label || ''}」へ移動しました。トップはクラスに変更し、配下のインスタンスは維持しました。`
+    : `${movedCount}件を中間クラス「${classById.get(middleId)?.label || ''}」へ移動しました。上位クラスは中間クラスに変更し、配下の階層は維持しました。`}${hasUnclassifiedSelection ? '未分類は移動対象から除外しました。' : ''}`);
   render();
 }
 
@@ -686,7 +695,7 @@ function moveHeldToTop(topId) {
   heldDestinationId = '';
   hasUnsavedChanges = true;
   recordEditHistory(undoBefore, topId, 'クラス移動');
-  logEditAction(`${movedCount}件を上位クラスへ直接移動しました。`);
+  logEditAction(`${movedCount}件を${window.appMode === 'instance' ? 'トップ' : '上位クラス'}へ直接移動しました。`);
   render();
 }
 // ============================================================

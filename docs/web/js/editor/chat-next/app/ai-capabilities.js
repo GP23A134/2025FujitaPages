@@ -11,10 +11,10 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261220-unclassified-parent-v7';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-top-class-terms-v1';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261220-unclassified-parent-v7';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-top-class-terms-v1';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v6';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v6';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -31,7 +31,7 @@ const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
 ].join('\n');
-const INSTANCE_EDITOR_GUIDANCE = 'この画面は末端クラス編集モードです。データ上の役割を区別してください。上位クラスは末端クラスをまとめる階層、末端クラスはインスタンスをまとめる分類、インスタンスは個々のデータです。内部type=topは上位クラス、type=middleは末端クラス、type=classはインスタンスとして解釈してください。階層は上位クラス→末端クラス→インスタンスまでです。末端クラスの下に別の末端クラスを置く入れ子構造は作成できません。上位クラスの下には末端クラスまたはインスタンスを配置できます。末端クラスの下にはインスタンスだけを配置できます。インスタンス同士も入れ子にしてはいけません。インスタンスは上位クラスまたは末端クラスに所属できます。複数の末端クラスをまとめる一貫した分類があり、既存の上位クラスが適合しない場合は、新しい上位クラスの追加を積極的に検討してください。既存の上位クラスが適合する場合や、まとまりが弱い場合は新設しないでください。クラス追加の内部操作classType=middleは末端クラスの追加を意味します。インスタンスのIDとラベルは変更せず、所属関係の移動だけを提案してください。英語の依頼も受け付け、依頼文の主な言語に合わせて回答・提案文を作成してください。英語で依頼された場合は英語、日本語で依頼された場合は日本語で返答してください。';
+const INSTANCE_EDITOR_GUIDANCE = 'この画面では階層をトップ・クラス・インスタンスの3種類で扱います。トップはクラスをまとめる階層、クラスはインスタンスをまとめる分類、インスタンスは個々のデータです。内部type=topはトップ、type=middleはクラス、type=classはインスタンスとして解釈してください。内部形式に中間クラスという値があっても、このモードに第4の階層としての中間クラスはありません。階層はトップ→クラス→インスタンスまでです。クラスの下に別のクラスを置く入れ子構造は作成できません。トップの下にはクラスまたはインスタンスを配置できます。クラスの下にはインスタンスだけを配置できます。インスタンス同士も入れ子にしてはいけません。インスタンスはトップまたはクラスに所属できます。複数のクラスをまとめる一貫した分類があり、既存のトップが適合しない場合は、新しいトップの追加を積極的に検討してください。既存のトップが適合する場合や、まとまりが弱い場合は新設しないでください。共有形式の内部操作classType=middleは、このモードではクラスの追加を意味します。インスタンスのIDとラベルは変更せず、所属関係の移動だけを提案してください。英語の依頼も受け付け、依頼文の主な言語に合わせて回答・提案文を作成してください。英語で依頼された場合は英語、日本語で依頼された場合は日本語で返答してください。';
 const editorModeGuidance = () => window.appMode === 'instance' ? `\n\n${INSTANCE_EDITOR_GUIDANCE}` : '';
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
@@ -461,7 +461,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           ? REORGANIZATION_PAGE_SYSTEM_PROMPT.replace('kind=new_middleまたはexisting_middleの候補', 'kind=new_top、new_middleまたはexisting_middleの候補')
           : REORGANIZATION_PAGE_SYSTEM_PROMPT },
         { role: 'system', content: window.appMode === 'instance' && snapshot.targetTypes?.includes('class')
-          ? 'インスタンス編集モードです。階層は上位クラス→末端クラス→インスタンスまでで、末端クラスの下に別の末端クラスを置く入れ子構造は作れません。未分類インスタンスの移動先には構造案のnew_top（新設上位クラス）を直接使えます。new_middle（新設末端クラス）は上位クラスの直下に置き、配下にはインスタンスだけを置きます。未分類（t_0）自体は移動先・親に使いません。'
+          ? 'インスタンス編集モードの階層はトップ→クラス→インスタンスの3種類です。共有形式のnew_topはトップ、new_middleとexisting_middleはクラスを表す内部名で、中間クラスという別階層はありません。未分類インスタンスの移動先には構造案のnew_top（トップ）を直接使えます。new_middle（クラス）はトップの直下に置き、配下にはインスタンスだけを置きます。クラスの下にクラスを置いてはいけません。未分類（t_0）自体は移動先・親に使いません。'
           : '構造案にnew_topがある場合、new_topは新設上位クラスとして中間クラスの親に使います。未分類（t_0）は移動先にも親にも使わず、new_topの親としても指定しません。対象を未分類から再編する場合は、承認済み構造案のnew_middleだけを移動先候補にしてください。' },
         { role: 'system', content: 'conversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の判断に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。' },
         { role: 'user', content: JSON.stringify({
@@ -587,7 +587,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       return runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
         diagnosticTaskLabel: workContext.reorganizationTaskLabel
-          || (work.reorganizationStyle === 'rebuild_subclasses' ? '中間クラス構造案作成' : '変更案作成'),
+          || (work.reorganizationStyle === 'rebuild_subclasses'
+            ? window.appMode === 'instance' ? 'トップ・クラス構造案作成' : '中間クラス構造案作成'
+            : '変更案作成'),
         input: repairInput,
         tools: scopedTools.definitions,
         executeTool: scopedTools.execute,
@@ -606,7 +608,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             requestMetrics.requestElapsedMs += elapsedMs;
             const pageNumber = workContext.reorganizationPageNumber;
             const taskLabel = workContext.reorganizationTaskLabel
-              || (work.reorganizationStyle === 'rebuild_subclasses' ? '中間クラス構造案作成' : '変更案作成');
+              || (work.reorganizationStyle === 'rebuild_subclasses'
+                ? window.appMode === 'instance' ? 'トップ・クラス構造案作成' : '中間クラス構造案作成'
+                : '変更案作成');
             const deltas = {};
             for (const key of Object.keys(lastTimedRequestMetrics)) {
               deltas[key] = requestMetrics[key] - lastTimedRequestMetrics[key];
@@ -699,7 +703,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               phase: 'ai_response',
               evaluationPass,
               taskLabel: workContext.reorganizationTaskLabel
-                || (work.reorganizationStyle === 'rebuild_subclasses' ? '中間クラス構造案作成' : '変更案作成'),
+                || (work.reorganizationStyle === 'rebuild_subclasses'
+                  ? window.appMode === 'instance' ? 'トップ・クラス構造案作成' : '中間クラス構造案作成'
+                  : '変更案作成'),
               targetCount: validationSnapshot.editableIds.length,
               proposalCount: rawProposals.length,
               moveOperationCount: rawProposals.reduce((count, proposal) => count
@@ -1791,7 +1797,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const upperStructureItems = [...upperClasses.values()].map((item) => {
             const key = `upper:${fullSnapshot.opaqueIdByLocalId.get(item.id) || item.id}`;
             categoryKeyByParentId.set(item.id, key);
-            return { key, selectionId: null, parentKey: null, label: item.label, kind: '上位クラス', criteria: '', readOnly: true };
+            return { key, selectionId: null, parentKey: null, label: item.label, kind: window.appMode === 'instance' ? 'トップ' : '上位クラス', criteria: '', readOnly: true };
           });
           const fixedMiddleRootItems = [...fixedRootIds]
             .map((id) => classes.find((item) => item.id === id && item.type === 'middle'))
@@ -1801,7 +1807,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               categoryKeyByParentId.set(item.id, key);
               return {
                 key, selectionId: null, parentKey: null, label: item.label,
-                kind: window.appMode === 'instance' ? '選択した末端クラス' : '選択した中間クラス',
+                kind: window.appMode === 'instance' ? '選択したクラス' : '選択した中間クラス',
                 criteria: 'このクラスの配下を再編します。クラス自体は変更しません。', readOnly: true
               };
             });
@@ -1813,9 +1819,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
                 : fullSnapshot.opaqueIdByLocalId.get(category.classId) || category.classId,
               parentKey: categoryKeyByParentId.get(category.parentId) || null,
               label: category.label,
-              kind: category.kind === 'new_top' ? '新設上位クラス'
+              kind: category.kind === 'new_top' ? window.appMode === 'instance' ? '新設トップ' : '新設上位クラス'
                 : category.kind === 'new_middle'
-                  ? window.appMode === 'instance' ? '新設末端クラス' : '新設中間クラス'
+                  ? window.appMode === 'instance' ? '新設クラス' : '新設中間クラス'
                   : '既存',
               criteria: category.criteria
             };
@@ -2072,7 +2078,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         (item.operations || item.proposal?.operations || []).some((operation) => operation.type === 'moveClass'));
       if (fullSnapshot.context?.referenceHierarchy !== true
         && fixedStructurePlan.additions.length && !hasMoveOperations(combined.proposals)) {
-        const unpairedStructureFeedback = '確定済み構造案に新設中間クラスがありますが、前回判定では移動操作が1件もありませんでした。構造案は変更せず、このページの全対象を再判定してください。各対象は移動・現状維持・保留のいずれかにし、現在の親が構造案内の移動先として適切でない対象を現状維持にしてはいけません。新設クラスへ分類する場合は、その新設先への移動操作を必ず返してください。新設先を使う対象がない場合は、現状維持または保留を正しく返してください。';
+        const unpairedStructureFeedback = window.appMode === 'instance'
+          ? '確定済み構造案に新設クラスがありますが、前回判定では移動操作が1件もありませんでした。構造案は変更せず、このページの全インスタンスを再判定してください。各対象は移動・現状維持・保留のいずれかにし、現在の親が構造案内の移動先として適切でない対象を現状維持にしてはいけません。新設クラスへ分類する場合は、その新設先への移動操作を必ず返してください。新設先を使う対象がない場合は、現状維持または保留を正しく返してください。'
+          : '確定済み構造案に新設中間クラスがありますが、前回判定では移動操作が1件もありませんでした。構造案は変更せず、このページの全対象を再判定してください。各対象は移動・現状維持・保留のいずれかにし、現在の親が構造案内の移動先として適切でない対象を現状維持にしてはいけません。新設クラスへ分類する場合は、その新設先への移動操作を必ず返してください。新設先を使う対象がない場合は、現状維持または保留を正しく返してください。';
         let retryFailure = null;
         const retryPages = [...pages];
         for (let offset = 0; offset < retryPages.length; offset += REORGANIZATION_PAGE_CONCURRENCY) {

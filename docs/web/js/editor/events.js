@@ -450,7 +450,9 @@ document.getElementById('clear-held').addEventListener('click', () => {
   syncTargetButtonAvailability();
   renderInstances();
   recordEditHistory(selectionBefore, '', '保持中の選択解除');
-  const kindLabel = heldKindView === 'target' ? '対象クラス' : heldKindView === 'middle' ? '中間クラス' : '上位クラス';
+  const kindLabel = heldKindView === 'target' ? '対象クラス' : heldKindView === 'middle'
+    ? window.appMode === 'instance' ? 'クラス' : '中間クラス'
+    : window.appMode === 'instance' ? 'トップ' : '上位クラス';
   logEditAction(`保持中の${kindLabel}を解除しました。`);
 });
 
@@ -1138,15 +1140,16 @@ window.classEditorAI = {
       const isInstanceUnclassifiedMiddle = window.appMode === 'instance'
         && childType === 'middle'
         && String(child).split('/').pop() === 'm_0';
-      if (byId.get(parent).label === '未分類' && childType === 'middle' && !isInstanceUnclassifiedMiddle) throw new Error('未分類の下に中間クラスは置けません。');
+      if (byId.get(parent).label === '未分類' && childType === 'middle' && !isInstanceUnclassifiedMiddle) throw new Error(window.appMode === 'instance'
+        ? '未分類の下にクラスは置けません。' : '未分類の下に中間クラスは置けません。');
       if (window.appMode === 'instance') {
         const childIsUnclassifiedMiddle = childType === 'middle' && String(child).split('/').pop() === 'm_0';
         const parentIsUnclassifiedMiddle = parentType === 'middle' && String(parent).split('/').pop() === 'm_0';
         if (childType === 'middle' && parentType === 'middle' && !childIsUnclassifiedMiddle && !parentIsUnclassifiedMiddle) {
-          throw new Error('末端クラスを別の末端クラスの下に置くことはできません。');
+          throw new Error('クラスを別のクラスの下に置くことはできません。');
         }
         if (parentIsUnclassifiedMiddle && childType !== 'class') {
-          throw new Error('未分類中間クラス m_0 の下に置けるのはインスタンスだけです。');
+          throw new Error('未分類クラス m_0 の下に置けるのはインスタンスだけです。');
         }
       }
       parentByChild.set(child, parent);

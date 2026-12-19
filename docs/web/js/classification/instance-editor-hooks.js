@@ -13,27 +13,27 @@
   }
   const labelConflict = window.hasClassLabelConflict;
   if (typeof labelConflict === 'function') window.hasClassLabelConflict = () => false;
-  document.title = '末端クラス編集';
+  document.title = 'インスタンス分類';
   const title = document.querySelector('.page-header h1');
-  if (title) title.textContent = '末端クラス編集';
+  if (title) title.textContent = 'インスタンス分類';
   const description = document.querySelector('.page-header .page-description');
-  if (description) description.textContent = 'クラス階層の表示と操作を使って、インスタンスの所属クラスを編集します。';
+  if (description) description.textContent = 'トップ・クラス・インスタンスの階層を使って、インスタンスの所属を編集します。';
   document.querySelectorAll('#select-visible-tree, #clear-visible-tree-selection').forEach((button) => {
-    button.title = button.title.replaceAll('中間クラス', '末端クラス');
+    button.title = button.title.replaceAll('中間クラス', 'クラス').replaceAll('上位クラス', 'トップ');
   });
   document.querySelectorAll('.held-kind-tab[data-held-kind="middle"]').forEach((button) => {
-    button.firstChild.textContent = '末端クラス ';
+    button.firstChild.textContent = 'クラス ';
   });
   document.querySelectorAll('.held-destination-tab[data-destination-kind="middle"]').forEach((button) => {
-    button.textContent = '末端クラス';
+    button.textContent = 'クラス';
   });
   document.querySelector('.held-kind-tabs')?.setAttribute('aria-label', '保持中の項目');
   const scopeSwitch = document.getElementById('ai-full-graph-scope');
   if (scopeSwitch) {
-    scopeSwitch.setAttribute('aria-label', '全上位・末端クラスを参照');
-    scopeSwitch.title = scopeSwitch.title.replaceAll('中間クラス', '末端クラス');
+    scopeSwitch.setAttribute('aria-label', '全トップ・クラスを参照');
+    scopeSwitch.title = scopeSwitch.title.replaceAll('中間クラス', 'クラス').replaceAll('末端クラス', 'クラス').replaceAll('上位クラス', 'トップ');
     const scopeLabel = scopeSwitch.querySelector('span:last-child');
-    if (scopeLabel) scopeLabel.textContent = '全上位・末端クラスを参照';
+    if (scopeLabel) scopeLabel.textContent = '全トップ・クラスを参照';
   }
   document.getElementById('open-data-import')?.setAttribute('hidden', '');
   const jsonExport = document.getElementById('toggle-json-export');
