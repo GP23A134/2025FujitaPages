@@ -107,6 +107,7 @@ function isInstanceUpperStructureRequest(message) {
 
 function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot) {
   if (globalThis.window?.appMode !== 'instance' || !isInstanceUpperStructureRequest(message)) return null;
+  const text = String(message || '').normalize('NFKC');
   const selectedClasses = uiSnapshot?.scopeSnapshot?.selectedClasses || [];
   if (!selectedClasses.length || !selectedClasses.every((item) => item.type === 'class')) return null;
 
