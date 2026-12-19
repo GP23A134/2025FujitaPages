@@ -1,7 +1,7 @@
 import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261215-conversation-memo-v2';
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
-import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261209-move-addition-confirmation-v1';
+import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261221-instance-structure-only-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -128,7 +128,7 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
     }
   };
   const moveExplicitlyRequested = /(?:移動先|移動案|移動(?:して|する|させ)|所属(?:先|を|させ|する)|配置(?:先|して|する)|割り当て|振り分け|分類先)/u.test(text)
-    && !/(?:移動しない|移動案.{0,12}(?:作らない|不要|なし)|移動は不要|所属させない|配置しない|移動を含めない)/u.test(text);
+    && !/(?:移動(?:案|操作)?(?:は|を)?(?:含めず|含めない|作らない|不要|なし|除く|除いて)|移動しない|移動は不要|所属させない|配置しない)/u.test(text);
   const plan = createToolSelectedPlan(message, {
     structureMode: 'design', targetTypes: ['class'],
     changeOperations: [...(moveExplicitlyRequested ? ['move_target_class'] : []), 'add_top_class'],
@@ -297,9 +297,31 @@ export function createHandleTurn({
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
-    const conversationState = await getConversationState({ conversationId });
-    const forcedInstanceUpperStructurePlan = !conversationState.activeWork && !conversationState.pendingInteraction
-      ? createInstanceUpperStructurePlan(message, conversationState, uiSnapshot) : null;
+    let conversationState = await getConversationState({ conversationId });
+    const forcedInstanceUpperStructurePlan = createInstanceUpperStructurePlan(message, conversationState, uiSnapshot);
+    if (forcedInstanceUpperStructurePlan && conversationState.activeWork) {
+      if (typeof cancelWork !== 'function') {
+        return {
+          status: 'work_not_resumable',
+          workId: conversationState.activeWorkId,
+          message: '進行中の案を選択中インスタンスから作り直す処理を開始できませんでした。現在の案は保持しています。'
+        };
+      }
+      const cancelled = await invoke(cancelWork, 'cancel', {
+        conversationId, workId: conversationState.activeWorkId, work: conversationState.activeWork
+      });
+      if (cancelled?.status !== 'cancelled') return {
+        ...cancelled,
+        message: cancelled?.message || '進行中の案を終了できなかったため、新しい構造案は開始していません。'
+      };
+      conversationState = {
+        ...conversationState,
+        activeWork: null,
+        activeWorkId: null,
+        pendingInteraction: null,
+        relevantMessages: []
+      };
+    }
     const pendingInteraction = conversationState.pendingInteraction || null;
     const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
     const structureApprovalPending = hasPendingWork && pendingInteraction.id === 'reorganization-structure-approval';

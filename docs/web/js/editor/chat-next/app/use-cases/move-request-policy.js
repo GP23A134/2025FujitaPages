@@ -46,6 +46,15 @@ function getMoveOperations(plan) {
 }
 
 export function normalizeMoveRequestPlan(message, plan, conversationMessages = []) {
+  const planOperations = Array.isArray(plan?.changeOperations) ? plan.changeOperations : [];
+  const explicitlyDeclinesMove = /(?:移動(?:案|操作)?(?:は|を)?(?:含めず|含めない|作らない|不要|なし|除く|除いて)|移動しない|移動は不要)/u
+    .test(normalizeMessage(message));
+  const instanceStructureOnly = globalThis.window?.appMode === 'instance'
+    && plan?.structureMode === 'design'
+    && plan?.reorganizationStyle === 'rebuild_subclasses'
+    && planOperations.includes('add_top_class')
+    && !planOperations.some((operation) => MOVE_OPERATIONS.has(operation));
+  if (instanceStructureOnly && explicitlyDeclinesMove) return plan;
   const priorUserMessages = (Array.isArray(conversationMessages) ? conversationMessages : [])
     .filter((item) => item?.role === 'user' && typeof item.text === 'string')
     .map((item) => item.text)
