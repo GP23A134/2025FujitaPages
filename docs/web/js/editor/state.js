@@ -420,7 +420,9 @@ function classLabelConflictMessage(type, label) {
 }
 
 function displayClassId(id) {
-  const segment = String(id).split('/').pop();
+  const value = String(id);
+  const prefix = window.appData?.workspaceMeta?.idNamespaces?.instances?.prefix;
+  const segment = prefix && value.startsWith(prefix) ? value.slice(prefix.length) : value.split('/').pop();
   const match = segment.match(/^([cmt])_0*(\d+)$/);
   return match ? `${match[1]}_${Number(match[2])}` : segment;
 }

@@ -158,7 +158,7 @@
       ? classUri.slice(0, classUri.lastIndexOf('/') + 1)
       : 'https://kozaki-lab.jp/REFV-KG/class/';
     const existingIds = new Set(knownClasses.map((item) => item.id));
-    const savedTerminalId = new Map(terminals
+    const savedTerminalId = new Map([...structural, ...terminals]
       .filter((item) => /^t_\d+$/.test(String(item.id)) && !existingIds.has(item.id))
       .map((item) => [item.id, `${classIdPrefix}${item.id}`]));
     const savedId = (id) => savedTerminalId.get(id) || id;

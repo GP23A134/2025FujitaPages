@@ -495,6 +495,22 @@
       if (!instanceIds.has(item.instance)) throw new Error(`所属関係の${index + 1}件目が存在しないインスタンスを参照しています。`);
       if (!classIds.has(item.class)) throw new Error(`所属関係の${index + 1}件目が存在しないクラスを参照しています。`);
     });
+    const instanceIdNamespace = (items) => {
+      const ids = items.map((item) => String(item.id || '')).filter((id) => /^[a-z][a-z\d+.-]*:\/\//i.test(id));
+      const prefixes = new Map();
+      ids.forEach((id) => {
+        const prefix = id.slice(0, id.lastIndexOf('/') + 1);
+        prefixes.set(prefix, (prefixes.get(prefix) || 0) + 1);
+      });
+      const prefix = [...prefixes].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+      return {
+        prefix,
+        suffixes: Object.fromEntries(items.map((item) => {
+          const id = String(item.id || '');
+          return [id, prefix && id.startsWith(prefix) ? id.slice(prefix.length) : id];
+        }))
+      };
+    };
     return {
       classData: { classes, relations },
       targetClassData: { classes: [] },
@@ -502,7 +518,10 @@
       instanceClassData: { relations: memberships.map((item) => ({ ...item })) },
       workspaceMeta: {
         kind: 'converted',
-        fileName: selectedFiles.map((file) => file.name).join(' + ') || output.sourceFiles.map((file) => file.name).join(' + ')
+        fileName: selectedFiles.map((file) => file.name).join(' + ') || output.sourceFiles.map((file) => file.name).join(' + '),
+        idNamespaces: {
+          instances: instanceIdNamespace(base.instances || [])
+        }
       }
     };
   };

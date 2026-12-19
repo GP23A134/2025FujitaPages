@@ -255,8 +255,9 @@ function renderInstances() {
     const total = heldInstances.size + heldMiddleClasses.size + heldTopClasses.size;
     const leafLabel = window.appMode === 'instance' ? 'インスタンス' : '対象';
     const leafAriaLabel = window.appMode === 'instance' ? 'インスタンス' : '対象クラス';
-    selectionSummary.textContent = `選択 ${total}件（上位 ${heldTopClasses.size}・中間 ${heldMiddleClasses.size}・${leafLabel} ${heldInstances.size}）`;
-    selectionSummary.setAttribute('aria-label', `選択中 ${total}件。上位クラス ${heldTopClasses.size}件、中間クラス ${heldMiddleClasses.size}件、${leafAriaLabel} ${heldInstances.size}件`);
+    const middleLabel = window.appMode === 'instance' ? '末端' : '中間';
+    selectionSummary.textContent = `選択 ${total}件（上位 ${heldTopClasses.size}・${middleLabel} ${heldMiddleClasses.size}・${leafLabel} ${heldInstances.size}）`;
+    selectionSummary.setAttribute('aria-label', `選択中 ${total}件。上位クラス ${heldTopClasses.size}件、${middleLabel}クラス ${heldMiddleClasses.size}件、${leafAriaLabel} ${heldInstances.size}件`);
   }
   if (historyAnchor) historyAnchor.hidden = heldPanelView !== 'chat';
   document.querySelectorAll('.move-held-button').forEach((button) => {
@@ -269,15 +270,22 @@ function renderInstances() {
     button.hidden = destinationIsSelected
       || (heldMiddleClasses.size === 0 && heldTopClasses.size === 0 && heldInstances.size === 0);
   });
-  const heldKindCounts = { top: heldTopClasses.size, middle: heldMiddleClasses.size, target: heldInstances.size };
   const instanceMode = window.appMode === 'instance';
   const leafKindLabel = instanceMode ? 'インスタンス' : '対象クラス';
+  const middleKindLabel = instanceMode ? '末端クラス' : '中間クラス';
+  const heldKindCounts = { top: heldTopClasses.size, middle: heldMiddleClasses.size, target: heldInstances.size };
   document.querySelector('.held-kind-tabs')?.setAttribute('aria-label', `保持中の${instanceMode ? '項目' : 'クラス種類'}`);
+  const topTab = document.querySelector('.held-kind-tab[data-held-kind="top"]');
+  if (topTab?.firstChild) topTab.firstChild.textContent = '上位クラス ';
+  const middleTab = document.querySelector('.held-kind-tab[data-held-kind="middle"]');
+  if (middleTab?.firstChild) middleTab.firstChild.textContent = `${middleKindLabel} `;
   const leafTab = document.querySelector('.held-kind-tab[data-held-kind="target"]');
   if (leafTab?.firstChild) leafTab.firstChild.textContent = `${leafKindLabel} `;
   document.querySelectorAll('[data-held-kind-count]').forEach((badge) => {
     badge.textContent = String(heldKindCounts[badge.dataset.heldKindCount] || 0);
   });
+  document.querySelectorAll('.held-destination-tab[data-destination-kind="top"]').forEach((tab) => { tab.textContent = '上位クラス'; });
+  document.querySelectorAll('.held-destination-tab[data-destination-kind="middle"]').forEach((tab) => { tab.textContent = middleKindLabel; });
   const makeHeldTable = (kind, rows) => {
     const lastPage = Math.max(0, Math.ceil(rows.length / HELD_PAGE_SIZE) - 1);
     heldPageByKind[kind] = Math.min(heldPageByKind[kind] || 0, lastPage);
