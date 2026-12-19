@@ -7,6 +7,8 @@ import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instan
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261221-instance-top-class-terms-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
+import { createCombinedReorganizationPreviews } from './proposals/combined-reorganization-preview.js?v=20261221-instance-combined-preview-v1';
+import { stageDesignProposals } from './proposals/staged-reorganization.js?v=20261221-instance-combined-preview-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
 import { formatUnsupportedParts } from './conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
@@ -762,81 +764,45 @@ async function buildInstanceUpperClassMoveReview(result) {
   };
   const baseFingerprint = JSON.stringify(stableState);
   const baseDataHash = await previewHost.getCurrentDataHash();
-  const proposalItems = [];
-  const structureProposalIds = [];
-  const addProposal = (title, summary, operations, stage, dependencies = [], reorganizationPairId = null) => {
-    const id = `${proposalIdPrefix}-${proposalItems.length + 1}`;
-    const proposal = {
-      id,
-      title,
-      summary,
+  const sourceOperations = [
+    ...[...topRefs.values()].filter((item) => item.temporary).map((item) => item.additionOperation),
+    ...[...terminalRefs.values()].filter((item) => item.temporary).map((item) => item.additionOperation),
+    ...moveOperations
+  ];
+  const sourceProposal = {
+    type: 'proposal',
+    proposal: {
+      id: proposalIdPrefix,
+      title: 'インスタンス移動案',
+      summary: `クラス追加${sourceOperations.filter((operation) => operation.type === 'addClass').length}件・インスタンス移動${moveOperations.length}件`,
       reason: '決定済みの上位クラス構造と、インスタンスのラベルに基づく移動案です。',
       uncertainties: [],
       questions: [],
-      operations
-    };
-    const item = {
-      type: 'proposal',
-      proposal,
-      status: dependencies.length ? 'waiting_structure' : 'pending',
-      stage,
-      baseFingerprint,
-      baseDataHash,
-      availableIds: [...classesById.keys()],
-      ...(dependencies.length ? {
-        structureDependencyId: dependencies[dependencies.length - 1],
-        structureGateIds: dependencies
-      } : {}),
-      ...(reorganizationPairId ? { reorganizationPairId } : {})
-    };
-    proposalItems.push(item);
-    return id;
+      operations: sourceOperations
+    },
+    operations: sourceOperations,
+    status: 'pending',
+    baseFingerprint,
+    baseDataHash,
+    editableIds: moveOperations.map((operation) => operation.classId),
+    availableIds: [...classesById.keys()],
+    operationPolicy: {
+      allowedTypes: ['addClass', 'moveClass'],
+      addClassTypes: ['top', 'middle'],
+      moveSourceTypes: ['class']
+    }
   };
-
-  const terminalRefById = new Map([...terminalRefs.values()].map((item) => [item.id, item]));
-  const movesByDestination = new Map();
-  for (const operation of moveOperations) {
-    const destination = terminalRefById.get(operation.destinationId);
-    if (!destination) throw new Error('移動先のクラス名を特定できません。標準プレビューへの変換を中止しました。');
-    if (!movesByDestination.has(operation.destinationId)) movesByDestination.set(operation.destinationId, { destination, operations: [] });
-    movesByDestination.get(operation.destinationId).operations.push(operation);
-  }
-  const orderedMoveGroups = [...movesByDestination.values()].sort((left, right) =>
-    left.destination.upperClass.localeCompare(right.destination.upperClass, 'ja')
-    || left.destination.terminalClass.localeCompare(right.destination.terminalClass, 'ja'));
-  const structureProposalByTemporaryId = new Map();
-  for (const [groupIndex, group] of orderedMoveGroups.entries()) {
-    const topRef = topRefs.get(labelKey(group.destination.upperClass));
-    const structureOperations = [];
-    if (topRef?.temporary && !structureProposalByTemporaryId.has(topRef.id)) {
-      structureOperations.push(topRef.additionOperation);
-    }
-    if (group.destination.temporary && !structureProposalByTemporaryId.has(group.destination.id)) {
-      structureOperations.push(group.destination.additionOperation);
-    }
-    const localTemporaryIds = new Set(structureOperations.map((operation) => operation.temporaryId));
-    const structureDependencies = new Set(structureOperations
-      .map((operation) => structureProposalByTemporaryId.get(operation.parentId))
-      .filter((id) => id && !localTemporaryIds.has(id)));
-    const pairId = structureOperations.length ? `${proposalIdPrefix}-pair-${groupIndex + 1}` : null;
-    let structureProposalId = null;
-    if (structureOperations.length) {
-      const title = `${group.destination.upperClass} › ${group.destination.terminalClass}`;
-      structureProposalId = addProposal(`${title}（構造）`, `移動先のトップ・クラスを追加します（${structureOperations.length}件）。`,
-        structureOperations, 'structure', [...structureDependencies], pairId);
-      structureProposalIds.push(structureProposalId);
-      structureOperations.forEach((operation) => structureProposalByTemporaryId.set(operation.temporaryId, structureProposalId));
-    }
-    const batchCount = Math.ceil(group.operations.length / 100);
-    for (let start = 0; start < group.operations.length; start += 100) {
-      const batch = group.operations.slice(start, start + 100);
-      const batchNumber = Math.floor(start / 100) + 1;
-      const suffix = batchCount > 1 ? ` ${batchNumber}/${batchCount}` : '';
-      const dependencies = structureProposalId ? [structureProposalId] : [];
-      const movementPairId = start === 0 ? pairId : null;
-      addProposal(`${group.destination.upperClass} › ${group.destination.terminalClass}（移動）${suffix}`,
-        `このクラスへインスタンス${batch.length}件を移動します。`, batch, 'movement', dependencies, movementPairId);
-    }
+  const combinedItems = createCombinedReorganizationPreviews(
+    [sourceProposal], [], window.classEditorAI, proposalIdPrefix
+  );
+  if (!combinedItems.length) throw new Error('追加案と移動案を通常プレビューにまとめられませんでした。');
+  const stagedReview = stageDesignProposals(
+    combinedItems, combinedItems.alternativeGroups || [], window.classEditorAI,
+    proposalIdPrefix, [], true
+  );
+  const proposalItems = stagedReview.proposals;
+  if (proposalItems.some((item) => item.stage !== 'combined')) {
+    throw new Error('通常プレビューの統合結果に未対応の段階が含まれています。');
   }
 
   const targetReviews = source.assignments.map((assignment) => ({
@@ -851,7 +817,7 @@ async function buildInstanceUpperClassMoveReview(result) {
     status: 'proposal_review',
     message: result.message || `決定済みの構造に基づき、インスタンス${source.instanceCount}件の移動案を作成しました。データには適用していません。`,
     proposals: proposalItems,
-    alternativeGroups: [],
+    alternativeGroups: stagedReview.alternativeGroups || [],
     targetReviews
   };
 }
