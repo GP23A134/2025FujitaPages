@@ -16,7 +16,7 @@ export const DEFAULT_PROMPT_EXAMPLES = Object.freeze([
 ]);
 
 export const INSTANCE_STRUCTURE_PROMPT_EXAMPLES = Object.freeze([
-  { id: 'instance-upper-structure-plan', category: '', title: 'トップとクラスの構造案を作成', prompt: '選択中のインスタンスについてトップを提案して。共通する分類のまとまりを検討し、必要なクラスはトップの下に置いて。適合する既存トップは再利用し、対象の移動先も含めて構造案をプレビューして。', showWhen: { always: true } },
+  { id: 'instance-upper-structure-plan', category: '', title: 'トップとクラスの構造案を作成', prompt: '選択中のインスタンスのラベルから、上位クラス（トップ）と末端クラス（このモードではクラス）を提案して。各トップの下に末端クラスを置き、英語ラベルも意味を日本語にまとめて。既存の分類が適合する場合は再利用を検討して。今回は構造案のみで、移動先や移動案は含めないで。', showWhen: { always: true } },
   { id: 'instance-common-upper-class', category: '', title: '共通するトップを検討', prompt: '選択中のインスタンスについてトップ案を作って。複数の分類に共通する概念があれば、それをトップにして個別のクラスをその下に配置して。共通概念がないものは無理にまとめず、構造案と移動先をプレビューして。', showWhen: { always: true } },
   { id: 'instance-upper-class-destinations', category: '', title: 'トップへの移動先を提案', prompt: '選択中のインスタンスについてトップを提案して。共通する分類があればトップとクラスに整理し、クラスが不要ならトップを直接の移動先にして。未分類からの移動先を構造案とあわせてプレビューして。', showWhen: { always: true } }
 ]);

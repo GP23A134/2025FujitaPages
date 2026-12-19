@@ -1,4 +1,5 @@
-import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v2';
+import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
+import { createInstanceStructurePlanPrompt } from '../prompts/instance/structure-plan-prompt.js?v=20261221-instance-independent-prompt-v1';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),
@@ -62,12 +63,18 @@ export function createReorganizationStructureInputCandidates({
         p: item.parentId || null, q: item.parentKey || null, r: String(item.criteria || '').slice(0, profile.labelLength)
       })) } : {})
     };
-    const systemPrompt = createReorganizationStructureSystemPrompt({
-      profileIndex: index,
-      hasExistingStructure: Boolean(existingStructureContext),
-      hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0,
-      directTopInstanceDestinations: globalThis.window?.appMode === 'instance' && targetTypes?.includes('class')
-    });
+    const isInstanceStructurePlan = globalThis.window?.appMode === 'instance' && targetTypes?.includes('class');
+    const systemPrompt = isInstanceStructurePlan
+      ? createInstanceStructurePlanPrompt({
+        profileIndex: index,
+        hasExistingStructure: Boolean(existingStructureContext),
+        hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0
+      })
+      : createReorganizationStructureSystemPrompt({
+        profileIndex: index,
+        hasExistingStructure: Boolean(existingStructureContext),
+        hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0
+      });
     return Object.freeze({ profileIndex: index, input: Object.freeze([
       { role: 'system', content: systemPrompt },
       { role: 'user', content: JSON.stringify(userPayload) }

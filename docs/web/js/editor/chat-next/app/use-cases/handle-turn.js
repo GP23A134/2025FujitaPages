@@ -94,24 +94,27 @@ function createToolSelectedPlan(message, selection) {
   };
 }
 
-function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot) {
-  const selectedClasses = uiSnapshot?.scopeSnapshot?.selectedClasses || [];
+function isInstanceUpperStructureRequest(message) {
   const text = String(message || '').normalize('NFKC');
-  const topTerm = globalThis.window?.appMode === 'instance' ? /(?:上位クラス|トップ)/u : /上位クラス/u;
+  const topTerm = /(?:上位クラス|トップ)/u;
   const upperStructureIntent = topTerm.test(text)
     && (/(?:構造案|共通(?:する)?(?:分類|概念)|分類のまとまり)/u.test(text)
       || /(?:上位クラス|トップ).{0,24}(?:提案|案)|(?:提案|作成).{0,24}(?:上位クラス|トップ)/u.test(text));
   const explicitUpperProposal = /(?:上位クラス|トップ).{0,24}(?:提案(?:して|をして|してほしい)|案を(?:作って|出して|作成して)|構造案)/u.test(text)
     && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
-  if (globalThis.window?.appMode !== 'instance' || !(isExplicitChangeRequest(text) || explicitUpperProposal)
-    || !upperStructureIntent || !selectedClasses.length
-    || !selectedClasses.every((item) => item.type === 'class')) return null;
+  return upperStructureIntent && (isExplicitChangeRequest(text) || explicitUpperProposal);
+}
+
+function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot) {
+  if (globalThis.window?.appMode !== 'instance' || !isInstanceUpperStructureRequest(message)) return null;
+  const selectedClasses = uiSnapshot?.scopeSnapshot?.selectedClasses || [];
+  if (!selectedClasses.length || !selectedClasses.every((item) => item.type === 'class')) return null;
 
   const existingMemo = conversationState?.conversationMemo || {};
   const strings = (value, limit) => Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').slice(0, limit) : [];
   const previousDesign = existingMemo.structureDesign || {};
-  const groupingRule = '選択中のインスタンスを比較し、共通する分類概念はトップにまとめ、必要なクラスをその直下に配置する。';
+  const groupingRule = '選択中インスタンスのラベルからトップ（上位クラス）と、その下のクラス（末端クラス）までを提案する。各トップに少なくとも一つのクラスを置き、クラスが不要として省略しない。';
   const conversationMemo = {
     summary: typeof existingMemo.summary === 'string' ? existingMemo.summary : '選択中のインスタンスからトップとクラスの構造案を作成する。',
     confirmedPoints: strings(existingMemo.confirmedPoints, 12),
@@ -136,10 +139,10 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
   });
   return {
     ...plan,
-    summary: '選択中のインスタンスを分類するトップとクラスの構造案を作成する。',
+    summary: '選択中インスタンスのラベルをもとにトップとクラスの構造案を作成する。',
     reply: moveExplicitlyRequested
-      ? '選択中のインスタンスを比較してトップと必要なクラスの構造案を作成し、移動先とあわせてプレビューします。'
-      : '選択中のインスタンスを比較し、AIが共通性を判断してトップと必要なクラスの構造案をプレビューします。',
+      ? '選択中のインスタンスラベルからトップとクラスを設計し、移動先とあわせてプレビューします。'
+      : '選択中のインスタンスラベルから、AIが分類を判断してトップとクラスの構造案をプレビューします。',
     structureContextMode: /(?:既存|適合する既存).{0,16}(?:上位クラス|トップ).{0,16}(?:再利用|使う|使って)/u.test(text)
       ? 'use_existing_structure' : 'selected_targets_only'
   };
@@ -298,7 +301,14 @@ export function createHandleTurn({
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     let conversationState = await getConversationState({ conversationId });
+    const instanceStructureRequest = globalThis.window?.appMode === 'instance'
+      && isInstanceUpperStructureRequest(message);
     const forcedInstanceUpperStructurePlan = createInstanceUpperStructurePlan(message, conversationState, uiSnapshot);
+    if (instanceStructureRequest && !forcedInstanceUpperStructurePlan) return {
+      status: 'responded',
+      message: '選択中の対象をインスタンスとして確認できないため、トップと末端クラスの構造案を作成できません。インスタンスを選択してから、もう一度依頼してください。',
+      ...(conversationState.activeWorkId ? { workId: conversationState.activeWorkId, pendingWorkPreserved: true } : {})
+    };
     if (forcedInstanceUpperStructurePlan && conversationState.activeWork) {
       if (typeof cancelWork !== 'function') {
         return {

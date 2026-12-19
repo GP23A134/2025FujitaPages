@@ -5,7 +5,7 @@ export function createReorganizationStructureSystemPrompt({
   directTopInstanceDestinations = false
 } = {}) {
   const unclassifiedRootInstruction = directTopInstanceDestinations
-    ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってpに対応するgroup.keyを指定します。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできます。下位分類が必要な場合だけnew_middleを追加します。'
+    ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってpに対応するgroup.keyを指定します。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできますが、構造案にはnew_topの下にnew_middle（クラス）も含めます。'
     : 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にしてはいけません。そのルートの対象には、親なしのnew_topを一つ以上作り、new_topのpに対応するgroup.keyを指定します。その配下のnew_middleはqにnew_topのiを指定します。new_topは新しい上位クラスです。';
   const full = [
     '対象クラス全体を分類できる上位クラス・中間クラスの構造を設計し、categoriesだけを返します。上位クラスの新設は未分類ルートを再編するときだけ許可します。',
@@ -13,7 +13,7 @@ export function createReorganizationStructureSystemPrompt({
     unclassifiedRootInstruction,
     '各分類先の名称と分類基準は、指定した親の概念に意味上適合させます。最上位分類先は対応する固定ルートに含まれる概念にし、下位分類先は親の概念に含まれる、より具体的な概念にします。ラベルの語感だけで親を選ばず、分類内容が親に属さない場合はその親へ割り当てません。',
     directTopInstanceDestinations
-      ? '構造は入力のtargetGroupsごとに設計します。未分類ルートではnew_topだけがpにそのgroup.keyを指定できます。インスタンス編集モードではnew_topを直接の移動先にでき、必要な場合だけnew_middleをqでその下に置きます。'
+      ? '構造は入力のtargetGroupsごとに設計します。未分類ルートではnew_topだけがpにそのgroup.keyを指定できます。インスタンス編集モードではトップ（new_top）と末端クラス（new_middle）の両方を設計し、new_middleをqでトップの下に置きます。'
       : '構造は入力のtargetGroupsごとに設計します。未分類ルート以外ではnew_middleの最上位カテゴリのpにそのグループkeyまたは許可された既存親IDを指定します。未分類ルートではnew_topだけがpにそのgroup.keyを指定でき、new_middleは必ずqにnew_topのiを指定します。existing_middleの親はpに許可された親IDを指定し、新設親の下ではqに新設親のiを指定します。',
     'targetGroups内のclustersはクラス名の類似度からローカルで作った参考グループです。各clusterのmembersには全対象名が含まれます。クラスタを正解として固定せず、分割・統合・無視して構造を判断してください。少数のクラスやクラスタに合わないクラスも省略しないでください。',
     'conversationMemoはこの会話で蓄積した要点です。summary、confirmedPoints、preferences、openItemsを今回の依頼に関連する範囲で考慮し、structureDesign内の合意済み条件を構造へ反映します。「現在の構成を参考にする」設定とは独立して適用します。この設定が切り替えるのは既存クラス階層を参考情報として使うかどうかだけです。',
@@ -53,11 +53,11 @@ export function createReorganizationStructureSystemPrompt({
   ];
   const instructions = profileIndex === 0 ? full : compact;
   if (directTopInstanceDestinations) {
-    instructions.push('インスタンス編集モードの未分類インスタンスを分類する構造案です。分類先にはnew_top（トップ）を提案し、new_topをインスタンスの直接の移動先として使えます。トップの下にクラスを必ず作る必要はありません。階層はトップ→クラス→インスタンスまでです。new_middle（クラス）はトップの直下だけに置き、別のクラスの親にしてはいけません。各クラスの子はインスタンスだけです。英語のインスタンスラベルも意味を読み取り、新設するトップ名・クラス名は自然な日本語にしてください。英語ラベルをそのまま新しい分類名にせず、既存のトップ・クラスを再利用する場合は名前を変えないでください。');
-    instructions.push('最終的な構造案を返す前に、提案する末端クラス同士、および上位クラス同士をそれぞれ比較し、意味の共通概念でまとめられるか検討します。複数の末端クラスを一つの上位クラスにまとめると分類基準が明確になる場合は、その上位クラスをnew_topとして追加し、該当する末端クラスをその直下に配置します。複数の上位クラスが同じ概念を共有し、その共通概念の下に置くことで分類が明確になる場合は、共通概念をnew_topとして作り、個別の上位クラスの名称と基準を保ったnew_middleへ置き換えて、その直下に配置します。最終categoriesには、必要なnew_topとnew_middleの親子関係を含めます。対象を分類できる上位クラス案を必ず一つ以上含め、共通概念がないもの、分類軸や具体度が異なるものは無理にまとめず、独立した上位クラスまたはインスタンスの直接の移動先として残します。末端クラス同士を親子にしてはいけません。');
+    instructions.push('インスタンス編集モードでは、選択中インスタンスのラベルからトップ（上位クラス）と末端クラス（内部名new_middle、画面表記はクラス）の両方を提案してください。各トップの下に少なくとも一つの末端クラスを置き、末端クラスを省略してトップだけにしてはいけません。分類軸が異なるものは無理に統合せず、それぞれトップと末端クラスの組を設計してください。階層はトップ→クラス→インスタンスまでです。new_middle（クラス）はトップの直下だけに置き、別のクラスの親にしてはいけません。各クラスの子はインスタンスだけです。英語のインスタンスラベルも意味を読み取り、新設するトップ名・クラス名は自然な日本語にしてください。英語ラベルをそのまま新しい分類名にせず、既存のトップ・クラスを再利用する場合は名前を変えないでください。');
+    instructions.push('最終的な構造案を返す前に、提案する末端クラス同士、および上位クラス同士をそれぞれ比較し、意味の共通概念でまとめられるか検討します。複数の末端クラスを一つの上位クラスにまとめると分類基準が明確になる場合は、その上位クラスをnew_topとして追加し、該当する末端クラスをその直下に配置します。複数の上位クラスが同じ概念を共有し、その共通概念の下に置くことで分類が明確になる場合は、共通概念をnew_topとして作り、個別の上位クラスの名称と基準を保ったnew_middleへ置き換えて、その直下に配置します。最終categoriesには、トップとその下の末端クラスを含めます。共通概念がないもの、分類軸や具体度が異なるものは無理にまとめず、それぞれ独立した上位クラスと末端クラスの組として残します。末端クラス同士を親子にしてはいけません。');
   }
   instructions.push(directTopInstanceDestinations
-    ? '未分類インスタンスの直接の分類先としてnew_topを使えます。new_topの下にnew_middleを必須にしません。new_topを使うのはfixedRootsにisUnclassified=trueのルートがある場合だけです。'
+    ? '未分類インスタンスの移動先としてnew_topを直接使えるのは、依頼がトップへの直接移動を求めた場合だけです。構造案には各new_topの下にnew_middleを含めます。new_topを使うのはfixedRootsにisUnclassified=trueのルートがある場合だけです。'
     : 'new_topを使うのはfixedRootsにisUnclassified=trueのルートがある場合だけです。未分類ルート配下の再編では、new_middleを未分類の親に直接つけず、new_topを新設してその下に分類先を配置します。他の固定ルートでは従来どおり上位クラスを増やしません。');
   instructions.push('conversationMemo.tentativeSuggestionsは確定扱いせず、openItemsは推測で決着させず、必要なら確認に回します。');
   instructions.push(hasExistingStructure
@@ -66,7 +66,7 @@ export function createReorganizationStructureSystemPrompt({
   instructions.push(hasPreviousStructure
     ? '構造案の修正では修正後の構造案全体を返してください。revisionScopeがpartialの場合、selectedStructureNodesにないカテゴリの名称・分類基準・親子関係は維持し、省略しないでください。categoriesを空配列で返してはいけません。'
     : directTopInstanceDestinations
-      ? 'categoriesを空配列で返してはいけません。未分類インスタンスを分類できる上位クラスを含めてください。'
+      ? 'categoriesを空配列で返してはいけません。選択中のインスタンスラベルから提案するトップ（new_top）と、その下の末端クラス（new_middleまたは適合するexisting_middle）を含めてください。'
       : 'categoriesを空配列で返してはいけません。対象を分類できる中間クラスを含め、未分類ルートの場合はその親となる上位クラスも含めてください。');
   if (directTopInstanceDestinations) {
     const instancePrompt = instructions.join('\n')
