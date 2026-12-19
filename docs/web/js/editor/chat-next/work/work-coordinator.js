@@ -76,7 +76,10 @@ export function createWorkCoordinator({ workRepository, buildProposal, authorize
       }
       const authorized = authorization?.valid === true && authorization.scope?.workId === work.id;
       if (!authorized) {
-        const message = 'アプリが確定した実行範囲と計画が一致しないため、変更案の作成を停止しました。';
+        const reason = Array.isArray(authorization?.errors) && authorization.errors.length
+          ? `\n理由: ${authorization.errors.join(' ')}`
+          : '';
+        const message = `アプリが確定した実行範囲と計画が一致しないため、変更案の作成を停止しました。${reason}`;
         const saved = await workRepository.update({ id: work.id, patch: {
           status: 'failed', errorCode: 'AUTHORIZED_SCOPE_REJECTED', updatedAt: now()
         } });

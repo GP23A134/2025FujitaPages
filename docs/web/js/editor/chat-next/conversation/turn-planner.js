@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js?v=20261215-conversation-memo-v2';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261220-instance-upper-structure-v2';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261220-instance-upper-structure-v3';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 
