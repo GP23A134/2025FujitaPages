@@ -31,6 +31,8 @@ const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
 ].join('\n');
+const INSTANCE_EDITOR_GUIDANCE = 'この画面は末端クラス編集モードです。内部type=middleは末端クラス、type=classはインスタンスとして解釈してください。上位クラスの下に末端クラスを置き、末端クラスの下にはインスタンスだけを置けます。末端クラスを別の末端クラスの下へ置かず、インスタンスを別のインスタンスの下へ置かないでください。クラス追加の内部操作classType=middleは末端クラスの追加を意味します。インスタンスのIDとラベルは変更せず、所属関係の移動だけを提案してください。';
+const editorModeGuidance = () => window.appMode === 'instance' ? `\n\n${INSTANCE_EDITOR_GUIDANCE}` : '';
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
@@ -352,7 +354,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const result = await runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal, diagnosticTaskLabel: '相談への回答',
         input: [
-          { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
+          { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}${editorModeGuidance()}` },
           { role: 'system', content: 'currentDraftは作業中の変更案、latestCompletedWorkは直近の完了済み作業です。applicationStateとproposalStatusesを確認し、提案・合意・部分適用・適用済みを混同しないでください。' },
           { role: 'system', content: '見やすさが上がる場合は応答形式ツールを必要に応じて使ってください。比較・分類対応はformat_comparison_table、論点整理はformat_grouped_points、順序のある手順はformat_steps、判断と未決事項の整理はformat_decision_summaryを選べます。単純な質問では使わず、情報量に合わせて形式を選び、同じ内容を繰り返さないでください。見出しは「**良い点**」のように太字の独立行にし、箇条書きの中へ入れないでください。太字は必ず「**見出し**」のように開始・終了を対にしてください。箇条書きには「- 」だけを使ってください。ツール結果を最終回答として使い、決定済み事項と未決事項を混ぜないでください。' },
           { role: 'user', content: JSON.stringify({
@@ -573,6 +575,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             validationErrors: errors
           }) }
         ];
+    if (window.appMode === 'instance' && proposalInput[0]?.role === 'system') {
+      proposalInput[0] = { ...proposalInput[0], content: `${proposalInput[0].content}\n\n${INSTANCE_EDITOR_GUIDANCE}` };
+    }
       }
       return runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,

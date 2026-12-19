@@ -7,19 +7,20 @@ const operationLegendCategories = [
 ];
 
 export function createProposalFormatters({ labelFor, getClassType }) {
+  const middleLabel = () => window.appMode === 'instance' ? '末端' : '中間';
   const operationLabel = (operation) => {
-    if (operation.type === 'addClass') return `${operation.classType === 'top' ? '上位' : '中間'}クラス「${operation.label}」を追加`;
+    if (operation.type === 'addClass') return `${operation.classType === 'top' ? '上位' : middleLabel()}クラス「${operation.label}」を追加`;
     if (operation.type === 'renameClass') return operation.internalReplacementRename
       ? `重複解消のため「${labelFor(operation.classId)}」を一時的に名称変更`
       : `「${labelFor(operation.classId)}」を「${operation.label}」に改名`;
     if (operation.type === 'moveClass') {
       const sourceLabel = labelFor(operation.classId);
       return getClassType(operation.classId) === 'top'
-        ? `上位クラス「${sourceLabel}」を中間クラス化して「${labelFor(operation.destinationId)}」へ移動`
+        ? `上位クラス「${sourceLabel}」を${middleLabel()}クラス化して「${labelFor(operation.destinationId)}」へ移動`
         : `「${sourceLabel}」を「${labelFor(operation.destinationId)}」へ移動`;
     }
     if (operation.type === 'moveChildren') return `「${labelFor(operation.from)}」の配下を「${labelFor(operation.to)}」へ移動`;
-    if (operation.type === 'promoteClass') return `中間クラス「${labelFor(operation.classId)}」を上位クラス化`;
+    if (operation.type === 'promoteClass') return `${middleLabel()}クラス「${labelFor(operation.classId)}」を上位クラス化`;
     if (operation.type === 'deleteClass') return `「${labelFor(operation.classId)}」を削除`;
     return '不明な操作';
   };
