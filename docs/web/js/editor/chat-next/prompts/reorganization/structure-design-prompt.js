@@ -53,7 +53,7 @@ export function createReorganizationStructureSystemPrompt({
   ];
   const instructions = profileIndex === 0 ? full : compact;
   if (directTopInstanceDestinations) {
-    instructions.push('インスタンス編集モードの未分類インスタンスを分類する構造案です。分類先にはnew_top（上位クラス）を提案し、new_topをインスタンスの直接の移動先として使います。上位クラスの下に末端クラスを必ず作る必要はありません。画像や説明上もこれらは上位クラスとして扱います。');
+    instructions.push('インスタンス編集モードの未分類インスタンスを分類する構造案です。分類先にはnew_top（上位クラス）を提案し、new_topをインスタンスの直接の移動先として使います。上位クラスの下に末端クラスを必ず作る必要はありません。階層は上位クラス→末端クラス→インスタンスまでです。new_middle（末端クラス）は上位クラスの直下だけに置き、別の末端クラスの親にしてはいけません。各末端クラスの子はインスタンスだけです。画像や説明上もこれらは上位クラスとして扱います。');
   }
   instructions.push(directTopInstanceDestinations
     ? '未分類インスタンスの直接の分類先としてnew_topを使えます。new_topの下にnew_middleを必須にしません。new_topを使うのはfixedRootsにisUnclassified=trueのルートがある場合だけです。'

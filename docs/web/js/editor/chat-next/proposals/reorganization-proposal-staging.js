@@ -1,4 +1,4 @@
-import { createCombinedReorganizationPreviews } from './combined-reorganization-preview.js?v=20261220-unclassified-parent-v3';
+import { createCombinedReorganizationPreviews } from './combined-reorganization-preview.js?v=20261220-unclassified-parent-v6';
 import { groupValidatedMovesByParent } from './proposal-batching.js?v=20261207-shared-batch-size-v1';
 
 export function stageReorganizationProposals(proposals, alternativeGroups, editor, structurePlanId, structurePlan = null) {
