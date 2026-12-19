@@ -253,8 +253,10 @@ function renderInstances() {
   const selectionSummary = document.getElementById('edit-selection-summary');
   if (selectionSummary) {
     const total = heldInstances.size + heldMiddleClasses.size + heldTopClasses.size;
-    selectionSummary.textContent = `選択 ${total}件（上位 ${heldTopClasses.size}・中間 ${heldMiddleClasses.size}・対象 ${heldInstances.size}）`;
-    selectionSummary.setAttribute('aria-label', `選択中 ${total}件。上位クラス ${heldTopClasses.size}件、中間クラス ${heldMiddleClasses.size}件、対象クラス ${heldInstances.size}件`);
+    const leafLabel = window.appMode === 'instance' ? 'インスタンス' : '対象';
+    const leafAriaLabel = window.appMode === 'instance' ? 'インスタンス' : '対象クラス';
+    selectionSummary.textContent = `選択 ${total}件（上位 ${heldTopClasses.size}・中間 ${heldMiddleClasses.size}・${leafLabel} ${heldInstances.size}）`;
+    selectionSummary.setAttribute('aria-label', `選択中 ${total}件。上位クラス ${heldTopClasses.size}件、中間クラス ${heldMiddleClasses.size}件、${leafAriaLabel} ${heldInstances.size}件`);
   }
   if (historyAnchor) historyAnchor.hidden = heldPanelView !== 'chat';
   document.querySelectorAll('.move-held-button').forEach((button) => {
@@ -268,6 +270,11 @@ function renderInstances() {
       || (heldMiddleClasses.size === 0 && heldTopClasses.size === 0 && heldInstances.size === 0);
   });
   const heldKindCounts = { top: heldTopClasses.size, middle: heldMiddleClasses.size, target: heldInstances.size };
+  const instanceMode = window.appMode === 'instance';
+  const leafKindLabel = instanceMode ? 'インスタンス' : '対象クラス';
+  document.querySelector('.held-kind-tabs')?.setAttribute('aria-label', `保持中の${instanceMode ? '項目' : 'クラス種類'}`);
+  const leafTab = document.querySelector('.held-kind-tab[data-held-kind="target"]');
+  if (leafTab?.firstChild) leafTab.firstChild.textContent = `${leafKindLabel} `;
   document.querySelectorAll('[data-held-kind-count]').forEach((badge) => {
     badge.textContent = String(heldKindCounts[badge.dataset.heldKindCount] || 0);
   });
@@ -294,7 +301,7 @@ function renderInstances() {
     headerTable.append(makeColumns());
     const head = document.createElement('thead');
     const headerRow = document.createElement('tr');
-    ['ID', 'クラス名', '操作'].forEach((text) => {
+    ['ID', kind === 'target' && instanceMode ? 'インスタンス名' : 'クラス名', '操作'].forEach((text) => {
       const cell = document.createElement('th');
       cell.scope = 'col';
       cell.textContent = text;
@@ -324,7 +331,7 @@ function renderInstances() {
       button.type = 'button';
       button.textContent = '解除';
       button.disabled = window.classEditorAI?.isSelectionLocked === true;
-      button.title = remove.title || `${item.label || 'クラス'}を解除`;
+      button.title = remove.title || `${item.label || (instanceMode ? 'インスタンス' : 'クラス')}を解除`;
       button.addEventListener('click', remove.run);
       actionCell.append(button);
       row.append(idCell, labelCell, actionCell);
@@ -387,7 +394,7 @@ function renderInstances() {
     const navigation = document.createElement('nav');
     navigation.className = 'held-pagination';
     navigation.hidden = kind !== heldKindView;
-    navigation.setAttribute('aria-label', `${kind === 'top' ? '上位クラス' : kind === 'middle' ? '中間クラス' : '対象クラス'}一覧のページ`);
+    navigation.setAttribute('aria-label', `${kind === 'top' ? '上位クラス' : kind === 'middle' ? '中間クラス' : leafKindLabel}一覧のページ`);
     const previous = document.createElement('button');
     previous.type = 'button';
     previous.textContent = '前へ';
