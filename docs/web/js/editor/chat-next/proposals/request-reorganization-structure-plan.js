@@ -203,7 +203,7 @@ async function requestSingleReorganizationStructurePlan({
           const parentContext = collectRepairParentContext(repairPlan.categories, affectedIdentities);
           const invalidDetails = remainingInvalidDestinations.map((item) =>
             `「${String(item.n || '名称未指定').slice(0, 80)}」: ${(item.invalidReasons || ['分類先の指定が許可範囲外']).join('、')}`);
-          const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
+          const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
           const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
           let sourcePayload = {};
           try {
