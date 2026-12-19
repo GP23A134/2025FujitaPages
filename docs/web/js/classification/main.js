@@ -17,6 +17,16 @@
   document.title = 'インスタンス分類';
   const PAGE_SIZE = 100;
   const UNCLASSIFIED_URI = 'https://kozaki-lab.jp/REFV-KG/class/t_0';
+  const instanceIdNamespace = workspace.workspaceMeta?.idNamespaces?.instances || {};
+  const displayId = (id) => {
+    const value = String(id ?? '');
+    const recordedSuffix = instanceIdNamespace.suffixes?.[value];
+    if (recordedSuffix) return recordedSuffix;
+    if (instanceIdNamespace.prefix && value.startsWith(instanceIdNamespace.prefix)) {
+      return value.slice(instanceIdNamespace.prefix.length);
+    }
+    return value.split(/[/?#]/u).filter(Boolean).at(-1) || value;
+  };
   const classes = workspace.classData.classes ||= [];
   const hierarchy = workspace.classData.relations ||= [];
   const classesById = new Map(classes.map((item) => [item.id, item]));
@@ -106,7 +116,7 @@
       const isUnclassified = assigned.get(item.id) === rootId;
       if (instanceFilter.value === 'unclassified' && !isUnclassified) return false;
       if (!query) return true;
-      return `${item.label || ''}\n${item.id}`.toLocaleLowerCase('ja-JP').includes(query);
+      return `${item.label || ''}\n${item.id}\n${displayId(item.id)}`.toLocaleLowerCase('ja-JP').includes(query);
     }).sort((a, b) => String(a.label || '').localeCompare(String(b.label || ''), 'ja') || String(a.id).localeCompare(String(b.id)));
   };
   const renderInstances = () => {
@@ -133,7 +143,7 @@
       const labelCell = document.createElement('td');
       labelCell.textContent = instance.label || '(ラベルなし)';
       const idCell = document.createElement('td');
-      idCell.textContent = instance.id;
+      idCell.textContent = displayId(instance.id);
       const membershipCell = document.createElement('td');
       const classItem = classById().get(membershipsByInstance.get(instance.id));
       membershipCell.textContent = classItem ? pathForClass(classItem) : '所属なし';
@@ -159,7 +169,7 @@
     const candidates = classDestinations().filter((item) => {
       if (upperFilter.value && upperIdForClass(item) !== upperFilter.value) return false;
       if (!query) return true;
-      return `${item.label || ''}\n${item.id}\n${pathForClass(item)}`.toLocaleLowerCase('ja-JP').includes(query);
+      return `${item.label || ''}\n${item.id}\n${displayId(item.id)}\n${pathForClass(item)}`.toLocaleLowerCase('ja-JP').includes(query);
     }).sort((a, b) => pathForClass(a).localeCompare(pathForClass(b), 'ja') || String(a.id).localeCompare(String(b.id)));
     classResults.replaceChildren();
     candidates.slice(0, 100).forEach((item) => {
@@ -173,11 +183,11 @@
       const path = document.createElement('span');
       path.textContent = pathForClass(item);
       const id = document.createElement('code');
-      id.textContent = item.id;
+      id.textContent = displayId(item.id);
       button.append(label, path, id);
       button.addEventListener('click', () => {
         selectedDestinationId = item.id;
-        destinationLabel.textContent = `割り当て先: ${pathForClass(item)}（${item.id}）`;
+        destinationLabel.textContent = `割り当て先: ${pathForClass(item)}（${displayId(item.id)}）`;
         renderDestinations();
         renderSelectionState();
       });
@@ -210,7 +220,7 @@
     tops.forEach((item) => {
       const option = document.createElement('option');
       option.value = item.id;
-      option.textContent = item.label || item.id;
+      option.textContent = item.label || displayId(item.id);
       upperFilter.append(option);
     });
   };
