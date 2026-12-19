@@ -609,7 +609,7 @@ function appendInstanceUpperClassMoveProposal(result) {
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = `決定した上位クラス・末端クラスへインスタンス${proposal.instanceCount}件を割り当てた移動案です。内容を確認するためのプレビューで、データには適用していません。`;
+  intro.textContent = `決定済みの構造に基づき、インスタンス${proposal.instanceCount}件の移動案を作成しました（移動候補${proposal.moveCount}件・保留${proposal.holdCount}件）。内容確認用のプレビューで、データには適用していません。`;
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
   const groups = new Map();
@@ -675,6 +675,159 @@ function appendInstanceUpperClassMoveProposal(result) {
   } else article.append(header, intro, list);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
+}
+
+async function buildInstanceUpperClassMoveReview(result) {
+  const source = result?.instanceUpperClassMoveProposal;
+  if (!source || !Array.isArray(source.assignments)) throw new Error('インスタンス移動案の内容を取得できません。');
+  if (source.assignments.length !== source.instanceCount
+    || source.assignments.filter((item) => item.decision === 'move').length !== source.moveCount
+    || source.assignments.filter((item) => item.decision === 'hold').length !== source.holdCount
+    || source.assignments.some((item) => !['move', 'hold'].includes(item.decision))) {
+    throw new Error('インスタンス移動案の判定件数が一致しません。標準プレビューへの変換を中止しました。');
+  }
+  const editorState = window.classEditorAI?.getState?.();
+  if (!editorState || !Array.isArray(editorState.classes) || !Array.isArray(editorState.relations)) {
+    throw new Error('標準プレビュー用の編集データを取得できません。');
+  }
+  const classesById = new Map(editorState.classes.map((item) => [item.id, item]));
+  const parentByChild = new Map(editorState.relations.map(({ child, parent }) => [child, parent]));
+  const labelKey = (value) => String(value || '').normalize('NFKC').trim().toLocaleLowerCase('ja-JP');
+  const proposalIdPrefix = `instance-move-${Date.now().toString(36)}`;
+  const topRefs = new Map();
+  const terminalRefs = new Map();
+  const additions = [];
+  const moveOperations = [];
+  const additionTargets = new Set();
+  let temporaryIndex = 0;
+
+  const findUniqueClass = (type, label, parentId = null) => {
+    const key = labelKey(label);
+    const matches = editorState.classes.filter((item) => item.type === type
+      && labelKey(item.label) === key
+      && (type === 'top' ? !parentByChild.has(item.id) : parentByChild.get(item.id) === parentId));
+    if (matches.length > 1) throw new Error(`同名の${type === 'top' ? 'トップ' : 'クラス'}が複数あるため、移動先を安全に特定できません: ${label}`);
+    return matches[0] || null;
+  };
+
+  for (const assignment of source.assignments) {
+    if (assignment.decision !== 'move') continue;
+    const instance = classesById.get(assignment.instanceId);
+    if (!instance || instance.type !== 'class'
+      || labelKey(instance.label) !== labelKey(assignment.instanceLabel)) {
+      throw new Error(`編集データ内でインスタンスを照合できません: ${assignment.instanceLabel || assignment.instanceId || 'ID不明'}`);
+    }
+    if (!String(assignment.upperClass || '').trim() || !String(assignment.terminalClass || '').trim()) {
+      throw new Error(`移動先クラス名が不足しています: ${assignment.instanceLabel}`);
+    }
+    const topKey = labelKey(assignment.upperClass);
+    let topRef = topRefs.get(topKey);
+    if (!topRef) {
+      const existingTop = assignment.upperClass === '未分類' ? null : findUniqueClass('top', assignment.upperClass);
+      if (existingTop) topRef = { id: existingTop.id, temporary: false };
+      else {
+        const temporaryId = `${proposalIdPrefix}/top-${++temporaryIndex}`;
+        topRef = { id: temporaryId, temporary: true };
+        additions.push({ type: 'addClass', classType: 'top', temporaryId, label: assignment.upperClass, parentId: null });
+      }
+      topRefs.set(topKey, topRef);
+    }
+    const terminalKey = JSON.stringify([topKey, labelKey(assignment.terminalClass)]);
+    let terminalRef = terminalRefs.get(terminalKey);
+    if (!terminalRef) {
+      const existingTerminal = topRef.temporary ? null
+        : findUniqueClass('middle', assignment.terminalClass, topRef.id);
+      if (existingTerminal) terminalRef = { id: existingTerminal.id, temporary: false };
+      else {
+        const temporaryId = `${proposalIdPrefix}/class-${++temporaryIndex}`;
+        terminalRef = { id: temporaryId, temporary: true };
+        additions.push({ type: 'addClass', classType: 'middle', temporaryId, label: assignment.terminalClass, parentId: topRef.id });
+      }
+      terminalRefs.set(terminalKey, terminalRef);
+    }
+    if (additionTargets.has(instance.id)) throw new Error(`同じインスタンスに複数の移動先があります: ${assignment.instanceLabel}`);
+    additionTargets.add(instance.id);
+    moveOperations.push({ type: 'moveClass', classId: instance.id, destinationId: terminalRef.id });
+  }
+
+  if (moveOperations.length !== source.moveCount) {
+    throw new Error(`移動候補の件数が一致しません（案${source.moveCount}件・編集データ照合${moveOperations.length}件）。`);
+  }
+
+  const stableState = {
+    classes: editorState.classes.map(({ id, type, label }) => ({ id, type, label })),
+    relations: editorState.relations.map(({ child, parent }) => ({ child, parent }))
+  };
+  const baseFingerprint = JSON.stringify(stableState);
+  const baseDataHash = await previewHost.getCurrentDataHash();
+  const proposalItems = [];
+  const structureProposalIds = [];
+  const addProposal = (title, summary, operations, stage, dependencies = []) => {
+    const id = `${proposalIdPrefix}-${proposalItems.length + 1}`;
+    const proposal = {
+      id,
+      title,
+      summary,
+      reason: '決定済みの上位クラス構造と、インスタンスのラベルに基づく移動案です。',
+      uncertainties: [],
+      questions: [],
+      operations
+    };
+    const item = {
+      type: 'proposal',
+      proposal,
+      status: dependencies.length ? 'waiting_structure' : 'pending',
+      stage,
+      baseFingerprint,
+      baseDataHash,
+      availableIds: [...classesById.keys()],
+      ...(dependencies.length ? {
+        structureDependencyId: dependencies[dependencies.length - 1],
+        structureGateIds: dependencies
+      } : {})
+    };
+    proposalItems.push(item);
+    return id;
+  };
+
+  for (let start = 0; start < additions.length; start += 100) {
+    const batch = additions.slice(start, start + 100);
+    const dependencies = new Set();
+    const batchIds = new Set(batch.map((item) => item.temporaryId));
+    for (const operation of batch) {
+      if (operation.parentId && !batchIds.has(operation.parentId)) {
+        const prerequisite = proposalItems.find((item) => item.proposal.operations.some((candidate) =>
+          candidate.type === 'addClass' && candidate.temporaryId === operation.parentId));
+        if (prerequisite) dependencies.add(prerequisite.proposal.id);
+      }
+    }
+    const id = addProposal(`移動先の構造を追加 ${Math.floor(start / 100) + 1}`, '決定済み構造に含まれるトップとクラスを追加します。',
+      batch, 'structure', [...dependencies]);
+    structureProposalIds.push(id);
+  }
+
+  for (let start = 0; start < moveOperations.length; start += 100) {
+    const batch = moveOperations.slice(start, start + 100);
+    const dependencies = structureProposalIds;
+    addProposal(`インスタンス移動案 ${Math.floor(start / 100) + 1}`,
+      `インスタンス${batch.length}件を決定済みのクラスへ移動します。`, batch, 'movement', dependencies);
+  }
+
+  const targetReviews = source.assignments.map((assignment) => ({
+    targetId: assignment.instanceId,
+    targetLabel: assignment.instanceLabel,
+    disposition: assignment.decision === 'move' ? 'move' : 'hold',
+    ...(assignment.decision === 'move'
+      ? { destinationLabel: `${assignment.upperClass} › ${assignment.terminalClass}` }
+      : { reason: assignment.reason || '移動先を特定できませんでした。' })
+  }));
+  return {
+    status: 'proposal_review',
+    message: result.message || `決定済みの構造に基づき、インスタンス${source.instanceCount}件の移動案を作成しました。データには適用していません。`,
+    proposals: proposalItems,
+    alternativeGroups: [],
+    targetReviews
+  };
 }
 
 function markInstanceUpperClassStructureDecided() {
@@ -1214,10 +1367,10 @@ async function sendMessage(message, {
     }
     else if (result?.instanceUpperClassStructureProposal) {
       appendInstanceUpperClassStructureProposal(result);
-    } else if (result?.instanceUpperClassStructureDecision) {
-      markInstanceUpperClassStructureDecided();
-      appendInstanceUpperClassMoveProposal(result);
-      await appendAssistantMessage(answer, elapsed);
+    } else if (result?.instanceUpperClassMoveProposal) {
+      const proposalReview = await buildInstanceUpperClassMoveReview(result);
+      if (result?.instanceUpperClassStructureDecision) markInstanceUpperClassStructureDecided();
+      await appendProposalMessage(proposalReview, elapsed);
     } else if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
       appendReorganizationStructureCard(result);
