@@ -837,6 +837,7 @@ function markInstanceUpperClassStructureDecided() {
     });
   }
   latestInstanceUpperClassStructure = null;
+  latestInstanceUpperClassStructureArticle = null;
   composer?.setExamples(INSTANCE_MOVE_PROMPT_EXAMPLES);
 }
 
