@@ -1,6 +1,6 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261221-instance-previous-group-key-v1';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261221-instance-prompt-contract-v1';
 import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-reorganization-v2';
+import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-prompt-contract-v3';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
