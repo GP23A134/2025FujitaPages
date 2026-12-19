@@ -61,7 +61,8 @@ export function createReorganizationStructureInputCandidates({
       selectedTargets,
       ...(existingContext ? { existingStructureContext: existingContext } : {}),
       ...(Array.isArray(previousStructure) ? { previousStructure: previousStructure.map((item) => ({
-        k: item.kind, c: item.classId || null, i: item.key || null, selectionKey: item.selectionKey || null,
+        k: item.kind, c: item.classId || null, i: item.key || null, g: item.groupKey || null,
+        selectionKey: item.selectionKey || null,
         n: String(item.label || '').slice(0, profile.labelLength),
         p: item.parentId || null, q: item.parentKey || null, r: String(item.criteria || '').slice(0, profile.labelLength)
       })) } : {})

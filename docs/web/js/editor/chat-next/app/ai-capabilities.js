@@ -11,12 +11,12 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-reorganization-v6';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-previous-group-key-v1';
 import { buildInstanceUpperClassParents, isInstanceReorganizationPlan, isInstanceTerminalParent, isUnclassifiedInstanceTop } from '../proposals/instance-reorganization/structure-plan.js?v=20261221-instance-reorganization-v2';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-reorganization-v6';
-import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v6';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-previous-group-key-v1';
+import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261221-instance-previous-group-key-v1';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v6';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
 import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261220-unclassified-parent-v6';
@@ -1364,11 +1364,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               ? `new:${savedTemporaryKeysById.get(item.tempId) || item.tempId}`
               : `existing:${fullSnapshot.opaqueIdByLocalId.get(item.classId) || item.classId}`,
             label: item.label,
-            parentId: item.kind === 'new_top' ? item.rootKey || null : item.parentKey ? null
+            parentId: item.kind === 'new_top' ? (isInstanceStructurePlan ? null : item.rootKey || null) : item.parentKey ? null
               : item.parentId && !savedTemporaryKeysById.has(item.parentId)
                 ? rootGroupKeyByRootLocalId.get(item.parentId)
                   || fullSnapshot.opaqueIdByLocalId.get(item.parentId) || null : null,
             parentKey: item.parentKey || savedTemporaryKeysById.get(item.parentId) || null,
+            groupKey: item.kind === 'new_top' && isInstanceStructurePlan ? item.rootKey || null : null,
             criteria: item.criteria
           }))
           : null;

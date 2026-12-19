@@ -1,4 +1,4 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v7';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261221-instance-previous-group-key-v1';
 import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
 import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-reorganization-v2';
 
