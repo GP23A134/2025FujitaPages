@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261216-conversation-draft-bridge-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261220-structure-exclusion-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-instance-editor-guidance-v4';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-structure-exclusion-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261220-uploaded-data-version-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -52,6 +52,7 @@ let conversation;
 let pendingStructureNodeSelection = new Map();
 let pendingStructureNodeSelectionWorkId = null;
 let pendingStructureSelectionSourceIds = [];
+let pendingExcludedStructureNodeIds = new Set();
 let configuredPromptExamples = DEFAULT_PROMPT_EXAMPLES;
 let busy = false;
 let activeController = null;
@@ -107,6 +108,7 @@ function setStructureReviewPromptExamples(enabled) {
 
 function clearPendingStructureSelection() {
   pendingStructureNodeSelection.clear();
+  pendingExcludedStructureNodeIds.clear();
   pendingStructureNodeSelectionWorkId = null;
   pendingStructureSelectionSourceIds = [];
 }
@@ -389,6 +391,7 @@ function appendReorganizationStructureCard(result) {
   setStructureReviewPromptExamples(true);
   const itemByKey = new Map(items.filter((item) => item?.key).map((item) => [item.key, item]));
   const childrenByKey = new Map();
+  const childListByKey = new Map();
   const roots = [];
   for (const item of items) {
     const parent = item?.parentKey && itemByKey.has(item.parentKey) ? item.parentKey : null;
@@ -418,7 +421,7 @@ function appendReorganizationStructureCard(result) {
   header.append(headingWrap, count);
   const intro = document.createElement('p');
   intro.className = 'ai-structure-plan-intro';
-  intro.textContent = '名称は直接編集するか、対象にチェックを付けてチャット欄から修正を依頼できます。';
+  intro.textContent = '青い構造項目の「一つ上へ移動」を押すと、構造案内で一つ上の階層へ移動します。名称の編集や構造案の修正はチャットから依頼できます。';
   const auditDetails = createClassAuditDetails(result?.checkpoint?.pagedReorganization?.classAudit);
   const list = document.createElement('ul');
   list.className = 'ai-structure-plan-tree';
@@ -500,28 +503,32 @@ function appendReorganizationStructureCard(result) {
       toggle.setAttribute('aria-label', `${item.label || '名称未設定'}の下位クラスを折りたたむ`);
       toggle.setAttribute('aria-expanded', 'true');
     }
-    let select = null;
+    let excludeButton = null;
     if (!item.readOnly) {
-      select = document.createElement('input');
-      select.type = 'checkbox';
-      select.className = 'ai-structure-plan-select';
-      select.setAttribute('aria-label', `${item.label || '名称未設定'}を修正対象にする`);
-      select.addEventListener('change', () => {
-        card.classList.toggle('is-selected', select.checked);
-        if (select.checked) pendingStructureNodeSelection.set(item.key, {
-          key: item.key, id: item.selectionId, label: labelInput?.value || item.label || '', kind: item.kind || '', criteria: item.criteria || '',
-          ...(labelInput && labelInput.value.trim() !== originalLabel ? { directLabelOverride: true } : {})
-        });
-        else {
-          pendingStructureNodeSelection.delete(item.key);
-        }
+      excludeButton = document.createElement('button');
+      excludeButton.type = 'button';
+      excludeButton.className = 'ai-structure-plan-exclude';
+      const updateExcludedState = () => {
+        const excluded = pendingExcludedStructureNodeIds.has(item.selectionId);
+        card.classList.toggle('is-excluded', excluded);
+        excludeButton.textContent = excluded ? '一つ上へ戻す' : '一つ上へ移動';
+        excludeButton.setAttribute('aria-pressed', String(excluded));
+      };
+      excludeButton.addEventListener('click', () => {
+        const excluded = pendingExcludedStructureNodeIds.has(item.selectionId);
+        if (excluded) pendingExcludedStructureNodeIds.delete(item.selectionId);
+        else pendingExcludedStructureNodeIds.add(item.selectionId);
+        updateExcludedState();
+        const originalParentKey = item.parentKey && itemByKey.has(item.parentKey) ? item.parentKey : null;
+        const promotedParentKey = originalParentKey ? itemByKey.get(originalParentKey)?.parentKey || null : null;
+        const destination = excluded
+          ? (originalParentKey ? childListByKey.get(originalParentKey) : list)
+          : (promotedParentKey ? childListByKey.get(promotedParentKey) : list);
+        destination?.append(card);
       });
+      updateExcludedState();
     }
     labelInput?.addEventListener('input', () => {
-      if (!select.checked) {
-        select.checked = true;
-        card.classList.add('is-selected');
-      }
       const label = labelInput.value.trim();
       const edited = label !== originalLabel;
       name.textContent = label || '名称未設定';
@@ -534,7 +541,7 @@ function appendReorganizationStructureCard(result) {
     childCount.className = 'ai-structure-plan-child-count';
     childCount.textContent = children.length ? `下位 ${children.length}件` : '';
     if (toggle) itemHeader.append(toggle);
-    if (select) itemHeader.append(select);
+    if (excludeButton) itemHeader.append(excludeButton);
     itemHeader.append(name);
     if (editLabelButton) itemHeader.append(editLabelButton);
     itemHeader.append(kind, childCount);
@@ -554,6 +561,7 @@ function appendReorganizationStructureCard(result) {
       childList = document.createElement('ul');
       childList.className = 'ai-structure-plan-children';
       childList.id = `structure-children-${encodeURIComponent(item.key)}`;
+      childListByKey.set(item.key, childList);
       toggle.setAttribute('aria-controls', childList.id);
       toggle.addEventListener('click', () => {
         const expanded = toggle.getAttribute('aria-expanded') === 'true';
@@ -826,6 +834,7 @@ async function sendMessage(message, {
           scopeSnapshot,
           expandedScopeSnapshot,
           selectedStructureNodes,
+          excludedStructureNodeIds: structureDecision ? [...pendingExcludedStructureNodeIds] : [],
           directStructureLabelReplan,
           directStructureLabelAction
         },
@@ -960,7 +969,15 @@ async function start() {
       if (Array.isArray(configuredExamples)) examples = configuredExamples;
     }
   } catch { /* Use the built-in examples when configuration cannot be loaded. */ }
-  configuredPromptExamples = examples;
+  configuredPromptExamples = window.appMode === 'instance'
+    ? [...examples.filter((example) => example.id !== 'instance-upper-structure-only'), {
+      id: 'instance-upper-structure-only',
+      category: '',
+      title: '上位クラス構造案を作成',
+      prompt: '上位クラス構造案を作成する',
+      showWhen: { always: true }
+    }]
+    : examples;
   let savedPreferences = {};
   try { savedPreferences = JSON.parse(localStorage.getItem('classEditorChatNextApiPreferences-v1') || '{}'); } catch { /* Use the configured model when browser storage is unavailable. */ }
   modelSelect.replaceChildren(...modelConfig.models.map((model) => {
@@ -1312,6 +1329,7 @@ async function start() {
           } : recreatedScopeSnapshot;
           return {
             conversationId: conversationState.id,
+            excludedStructureNodeIds: uiSnapshot?.excludedStructureNodeIds || [],
             scope: scopeSnapshot.scope,
             scopeSnapshot,
             expandedScopeSnapshot: scopeSnapshot.context.referenceHierarchy ? scopeSnapshot : null,
@@ -1328,6 +1346,7 @@ async function start() {
         }
         return {
           conversationId: conversationState.id,
+          excludedStructureNodeIds: uiSnapshot?.excludedStructureNodeIds || [],
           scope: uiSnapshot?.expandedScopeSnapshot?.scope || uiSnapshot?.scopeSnapshot?.scope || null,
           scopeSnapshot: uiSnapshot?.scopeSnapshot || null,
           expandedScopeSnapshot: uiSnapshot?.expandedScopeSnapshot || null,
@@ -1553,7 +1572,7 @@ async function start() {
     scopeToggle: fullGraphScope,
     keyInput,
     keyVisibilityButton: $('#ai-toggle-key-visibility'),
-    examples,
+    examples: configuredPromptExamples,
     onSubmit: sendMessage,
     onCancel: cancelRequest
   });

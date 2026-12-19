@@ -395,6 +395,15 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
   }
 
   async function buildProposalInUnit({ work, plan, message, signal, workContext, onProgress, includeTargetReviewSummary = true, deferDesignStaging = false, structureInstructionsOverride = null }) {
+    const upperStructureOnly = window.appMode === 'instance' && message.trim() === '上位クラス構造案を作成する';
+    if (upperStructureOnly) {
+      plan = {
+        ...plan,
+        effectiveOperations: ['add_top_class'],
+        changeOperations: ['add_top_class'],
+        structureMode: 'existing'
+      };
+    }
     const unitStartedAt = Date.now();
     const requestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0, requestElapsedMs: 0 };
     const lastTimedRequestMetrics = { apiCalls: 0, retries: 0, requestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
@@ -444,7 +453,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const normalMoveDestinationGuidance = moveWithClassAddition
       ? '通常移動でクラス追加が許可されています。まず既存候補を名称だけでなく親子階層と概念の適合性で照合し、意味が合う既存先があれば優先します。既存先に合わない対象に共通概念があれば、その概念を表す一つの新設先を共有し、該当する移動元を同じ提案にまとめます。移動元ごとに新設先を作らず、共通語があるだけの異なる概念もまとめません。新設先には内容が分かる概念名と、許可された適切な親を指定します。既存先で受けられる対象に重複した新設先を作らず、対象が複数の新設先へ重複しないようにします。'
       : '';
-    const structureInstructions = structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
+    const structureInstructions = upperStructureOnly
+      ? 'これは上位クラスだけの構造案です。選択範囲の末端クラス・インスタンスをまとめるために必要な上位クラスの追加操作だけを提案してください。既存クラスやインスタンスの移動、既存クラスの改名・削除、末端クラスの追加は提案しません。既存の上位クラスが十分に適合する場合は重複案を追加せず、追加案なしとしてください。分類基準は提案理由に明記してください。'
+      : structureInstructionsOverride || fixedStructureInstructions || (structureMode === 'design'
       ? `再編の構成案を設計してください。依頼で許可された操作だけを提案し、移動先の親クラスごとにまとめてください。構造案の確認後は構造変更だけを適用し、適用後のクラス階層を読み直してから移動先を判定します。移動案をこの段階で作らず、構造操作と移動操作を同じ変更案に含めないでください。1提案の操作は最大100件です。${plan.effectiveOperations.includes('add_middle_class') ? '新しい中間クラスの追加が許可されています。分類の不足を解消できる場合に限って追加してください。' : '新しいクラスの追加は許可されていません。既存クラスだけを構造案に使ってください。'}${plan.effectiveOperations.some((operation) => ['rename_top_class', 'rename_middle_class', 'rename_target_class'].includes(operation)) ? '名前変更は依頼で許可された対象だけ提案できます。' : '名前変更は提案できません。'}`
       : moveOnlyRequest
         ? '通常移動モードです。既存構成を維持し、取得済みの既存クラスだけを移動先にしてください。新しいクラスの追加、既存クラスの改名、対象外クラスの再編は提案しないでください。'
@@ -1785,6 +1796,28 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       } else {
         structurePlanState = 'ready';
         await persistPageState('reorganization_plan_ready');
+      }
+      if (structureApproval === 'approved' && Array.isArray(workContext.excludedStructureNodeIds)
+        && workContext.excludedStructureNodeIds.length && !fixedStructurePlan.structureApplied) {
+        const excludedIds = new Set(workContext.excludedStructureNodeIds);
+        const getCategoryIds = (category) => [
+          category.tempId,
+          category.classId,
+          category.classId ? fullSnapshot.opaqueIdByLocalId.get(category.classId) : null,
+          category.id
+        ].filter(Boolean);
+        const categories = [...(fixedStructurePlan.categories || [])];
+        for (const category of categories) {
+          if (!getCategoryIds(category).some((id) => excludedIds.has(id))) continue;
+          const parentCategory = categories.find((candidate) => getCategoryIds(candidate).includes(category.parentId));
+          category.parentId = parentCategory?.parentId ?? null;
+          category.parentKey = parentCategory?.parentKey ?? null;
+        }
+        fixedStructurePlan.categories = categories;
+        fixedStructurePlan.additions = categories.filter((item) => item.kind === 'new_middle').map((item) => ({
+          temporaryId: item.tempId, label: item.label, parentId: item.parentId,
+          classType: 'middle', description: item.criteria
+        }));
       }
       const pendingStructureOperations = !fixedStructurePlan.structureApplied
         ? [...(fixedStructurePlan.additions || []), ...(fixedStructurePlan.moves || [])]
