@@ -10,6 +10,15 @@ html[data-app-mode="hierarchy"] #classification-root {
   display: none;
 }
 
+html[data-app-mode="instance"] #classification-root {
+  display: none;
+}
+
+body[data-app-mode="instance"] .target-instance-count-badge,
+body[data-app-mode="instance"] .tree-leaf-info-button {
+  display: none;
+}
+
 .classification-root {
   --classification-border: #d6dee8;
   --classification-muted: #5b6878;

@@ -19,8 +19,11 @@ body { margin: 0; }
 .dataset-table td:first-child { min-width: 160px; font-weight: 700; }
 .dataset-table td:nth-child(3) { min-width: 260px; color: #58677a; white-space: nowrap; }
 .dataset-actions { display: flex; flex-wrap: wrap; gap: .35rem; min-width: 360px; }
-.dataset-actions a { min-height: 2.2rem; padding: .4rem .6rem; font-size: .78rem; white-space: nowrap; }
+.dataset-actions a, .dataset-actions button { min-height: 2.2rem; padding: .4rem .6rem; font: inherit; font-size: .78rem; white-space: nowrap; cursor: pointer; }
 .dataset-actions a.secondary { border-color: #cbd5e1; background: white; color: #1e3a5f; }
+.dataset-actions button.danger { border: 1px solid #fecaca; border-radius: .45rem; background: #fff; color: #b91c1c; }
+.dataset-actions button.danger:hover:not(:disabled) { background: #fef2f2; }
+.dataset-actions button:disabled { cursor: wait; opacity: .55; }
 .dataset-status, .empty-message { color: #58677a; }
 .dataset-status.is-error { color: #b91c1c; }
 @media (max-width: 640px) { .dataset-page { width: min(100% - 1rem, 1120px); margin: 1rem auto; } .dataset-header { align-items: flex-start; flex-direction: column; } }

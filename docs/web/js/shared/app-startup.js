@@ -1,8 +1,9 @@
 // Run page scripts in document order only after converter output has been restored.
 document.addEventListener('DOMContentLoaded', async () => {
+  const requestedMode = new URLSearchParams(window.location.search).get('mode');
   const pageMode = document.body.dataset.mode === 'browse'
     ? 'browse'
-    : new URLSearchParams(window.location.search).get('mode') === 'hierarchy' ? 'hierarchy' : 'classification';
+    : requestedMode === 'hierarchy' ? 'hierarchy' : requestedMode === 'instance' ? 'instance' : 'classification';
   window.appMode = pageMode;
   document.body.dataset.appMode = pageMode;
   const scripts = [...document.querySelectorAll('script[data-app-script]')]

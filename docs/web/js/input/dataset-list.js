@@ -50,7 +50,27 @@
       const actions = document.createElement('td');
       const links = document.createElement('div');
       links.className = 'dataset-actions';
-      row.actions.forEach(({ href, label, secondary }) => {
+      row.actions.forEach(({ href, label, secondary, deleteId }) => {
+        if (deleteId) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'danger';
+          button.textContent = label;
+          button.addEventListener('click', async () => {
+            if (!window.confirm(`「${row.name}」をIndexedDBから削除しますか？`)) return;
+            button.disabled = true;
+            try {
+              await window.dataWorkspace.deleteDataset(deleteId);
+              await render();
+            } catch (error) {
+              status.textContent = error.message || 'データを削除できませんでした。';
+              status.classList.add('is-error');
+              button.disabled = false;
+            }
+          });
+          links.append(button);
+          return;
+        }
         const link = document.createElement('a');
         link.href = href;
         link.textContent = label;
@@ -85,7 +105,7 @@
           counts: `${instances.length.toLocaleString('ja-JP')} インスタンス / ${classes.length.toLocaleString('ja-JP')} クラス / ${memberships.length.toLocaleString('ja-JP')} 所属`,
           updated: 'プログラム内データ',
           actions: [
-            { href: 'edit.html?source=program', label: '分類モード' },
+            { href: 'edit.html?mode=instance&source=program', label: 'インスタンス編集' },
             { href: 'edit.html?mode=hierarchy&source=program', label: 'クラス階層編集', secondary: true },
             { href: 'browse.html?source=program', label: '閲覧', secondary: true }
           ]
@@ -97,7 +117,7 @@
       const savedRows = datasets.map((dataset) => {
         const when = dataset.updatedAt ? new Date(dataset.updatedAt).toLocaleString('ja-JP') : new Date(dataset.createdAt).toLocaleString('ja-JP');
         const hierarchyHref = `edit.html?datasetId=${encodeURIComponent(dataset.id)}&mode=hierarchy`;
-        const classificationHref = `edit.html?datasetId=${encodeURIComponent(dataset.id)}`;
+        const instanceHref = `edit.html?mode=instance&datasetId=${encodeURIComponent(dataset.id)}`;
         const preferredHierarchy = dataset.preferredMode === 'hierarchy';
         return {
           name: dataset.name,
@@ -105,9 +125,10 @@
           counts: `${Number(dataset.instanceCount || 0).toLocaleString('ja-JP')} インスタンス / ${Number(dataset.classCount || 0).toLocaleString('ja-JP')} クラス`,
           updated: when,
           actions: [
-            { href: preferredHierarchy ? hierarchyHref : classificationHref, label: preferredHierarchy ? 'クラス階層編集' : '分類モード' },
-            { href: preferredHierarchy ? classificationHref : hierarchyHref, label: preferredHierarchy ? '分類モード' : 'クラス階層編集', secondary: true },
-            { href: `browse.html?datasetId=${encodeURIComponent(dataset.id)}`, label: '閲覧', secondary: true }
+            { href: preferredHierarchy ? hierarchyHref : instanceHref, label: preferredHierarchy ? 'クラス階層編集' : 'インスタンス編集' },
+            { href: preferredHierarchy ? instanceHref : hierarchyHref, label: preferredHierarchy ? 'インスタンス編集' : 'クラス階層編集', secondary: true },
+            { href: `browse.html?datasetId=${encodeURIComponent(dataset.id)}`, label: '閲覧', secondary: true },
+            { deleteId: dataset.id, label: '削除' }
           ]
         };
       });

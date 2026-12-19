@@ -246,13 +246,34 @@
     },
     listDatasets: async () => (await withStore('readonly', (store) => store.get(DATASET_LIST_KEY))) || [],
     getDataset: async (id) => id ? await withStore('readonly', (store) => store.get(`${DATASET_KEY_PREFIX}${id}`)) : null,
+    deleteDataset: async (id) => {
+      if (!id) return false;
+      const database = await openDatabase();
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction(STORE, 'readwrite');
+        const store = transaction.objectStore(STORE);
+        const request = store.get(DATASET_LIST_KEY);
+        let deleted = false;
+        request.onsuccess = () => {
+          const datasets = request.result || [];
+          deleted = datasets.some((item) => item.id === id);
+          if (!deleted) return;
+          store.delete(`${DATASET_KEY_PREFIX}${id}`);
+          store.put(datasets.filter((item) => item.id !== id), DATASET_LIST_KEY);
+        };
+        request.onerror = () => transaction.abort();
+        transaction.oncomplete = () => { database.close(); resolve(deleted); };
+        transaction.onerror = () => { database.close(); reject(transaction.error); };
+        transaction.onabort = () => { database.close(); reject(transaction.error || new Error('IndexedDB transaction aborted')); };
+      });
+    },
     createDataset: async (workspace, name, preferredMode = 'classification') => {
       const id = makeId();
       const now = new Date().toISOString();
       const entry = {
         id,
         name: String(name || '').trim() || '名称未設定',
-        preferredMode: preferredMode === 'hierarchy' ? 'hierarchy' : 'classification',
+        preferredMode: preferredMode === 'hierarchy' ? 'hierarchy' : 'instance',
         fileName: workspace.workspaceMeta?.fileName || '',
         instanceCount: workspace.instanceData?.instances?.length || 0,
         classCount: workspace.classData?.classes?.length || 0,

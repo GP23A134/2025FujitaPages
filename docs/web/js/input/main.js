@@ -499,7 +499,7 @@
       const workspace = buildWorkspace(converted);
       const name = datasetNameInput.value.trim();
       if (!name) throw new Error('最初にデータ名を入力してください。');
-      const preferredMode = document.querySelector('input[name="dataset-open-mode"]:checked')?.value || 'classification';
+      const preferredMode = document.querySelector('input[name="dataset-open-mode"]:checked')?.value || 'instance';
       const entry = await window.dataWorkspace.createDataset(workspace, name, preferredMode);
       handoffStatus.textContent = `「${entry.name}」をIndexedDBに保存しました。一覧へ戻ります…`;
       datasetNameInput.value = '';

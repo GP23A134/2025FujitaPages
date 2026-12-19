@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script>document.documentElement.dataset.appMode = new URLSearchParams(location.search).get('mode') === 'hierarchy' ? 'hierarchy' : 'classification';</script>
+    <script>const requestedEditorMode = new URLSearchParams(location.search).get('mode'); document.documentElement.dataset.appMode = requestedEditorMode === 'hierarchy' || requestedEditorMode === 'instance' ? requestedEditorMode : 'classification';</script>
     <title>クラス編集</title>
     <link rel="icon" type="image/svg+xml" href="web/favicon.svg" />
 
@@ -15,12 +15,13 @@
     <link rel="stylesheet" href="web/css/tree-appearance.css?v=20261113-target-connectors-v1" />
     <link rel="stylesheet" href="web/css/browse-responsive.css?v=20261127-preview-fixed-navigation-v1" />
     <link rel="stylesheet" href="web/js/editor/chat-next/ui/proposal-review/proposal-preview.css?v=20261214-reorganization-paired-card-v1" />
-    <link rel="stylesheet" href="web/css/classification.css?v=20261218-classification-prototype-v1" />
+    <link rel="stylesheet" href="web/css/classification.css?v=20261219-instance-editor-v3" />
     <script data-app-script="web/data/generated/class-data.js"></script>
     <script data-app-script="web/data/generated/instance-data.js"></script>
     <script data-app-script="web/js/shared/class-types.js?v=20261112-class-type-normalization-v1"></script>
     <script data-app-script="web/js/shared/hierarchy-validation.js?v=20261112-shared-hierarchy-validation-v2"></script>
-    <script data-app-script="web/js/shared/data-workspace.js?v=20261219-dataset-list-v2"></script>
+    <script data-app-script="web/js/shared/data-workspace.js?v=20261219-instance-editor-v5"></script>
+    <script data-app-script="web/js/classification/instance-mode-adapter.js?v=20261219-instance-adapter-v2" data-app-mode="instance"></script>
     <script data-app-script="web/js/classification/main.js?v=20261218-classification-prototype-v1" data-app-mode="classification"></script>
 
     <!-- データ → 共通ツリー → 編集状態・パネル・ツリー・イベント → AIの順で実行する。 -->
@@ -30,7 +31,14 @@
     <script data-app-script="web/js/editor/tree.js?v=20261204-lock-selection-during-ai-v1" data-app-mode="hierarchy"></script>
     <script data-app-script="web/js/editor/events.js?v=20261216-ai-structure-reuse-v2" data-app-mode="hierarchy"></script>
     <script data-app-script="web/js/editor/test-preferences.js?v=20261113-cost-aware-search-default-v1" data-app-type="module" data-app-mode="hierarchy"></script>
-    <script src="web/js/shared/app-startup.js?v=20261219-dataset-list-v2"></script>
+    <script data-app-script="web/js/shared/tree.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/state.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/classification/instance-editor-hooks.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/panels.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/tree.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/events.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/test-preferences.js?v=20261113-cost-aware-search-default-v1" data-app-type="module" data-app-mode="instance"></script>
+    <script src="web/js/shared/app-startup.js?v=20261219-instance-editor-v3"></script>
   </head>
   <body class="edit-panes-pinned" data-mode="edit">
     <section id="classification-root" class="classification-root" aria-labelledby="classification-title">
@@ -473,5 +481,8 @@
     <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2" data-app-mode="hierarchy"></script>
     <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module" data-app-mode="hierarchy"></script>
     <script data-app-script="web/js/editor/chat-next/entry.js?v=20261218-normal-move-destination-v1" data-app-type="module" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/shared/data-upload.js?v=20261219-instance-editor-v1" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/document-extraction.js?v=20261219-instance-editor-v1" data-app-type="module" data-app-mode="instance"></script>
+    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261219-instance-editor-v1" data-app-type="module" data-app-mode="instance"></script>
   </body>
 </html>
