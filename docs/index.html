@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>データ入力</title>
   <link rel="icon" type="image/svg+xml" href="web/favicon.svg">
-  <link rel="stylesheet" href="web/css/dataset-list.css?v=20261220-instance-mode-availability-v2">
+  <link rel="stylesheet" href="web/css/dataset-list.css?v=20261220-list-json-save-v1">
   <link rel="stylesheet" href="web/css/input.css?v=20261220-instance-mode-availability-v1">
   <script src="web/js/shared/data-workspace.js?v=20261219-instance-editor-v5"></script>
   <script src="web/js/input/tsv-import.js?v=20261218-classification-prototype-v2" defer></script>
-  <script src="web/js/shared/hierarchy-validation.js?v=20261220-instance-m0-v1"></script>
-  <script src="web/js/input/dataset-list.js?v=20261220-instance-mode-availability-v3" defer></script>
+  <script src="web/js/shared/hierarchy-validation.js?v=20261220-unclassified-single-root-v1"></script>
+  <script src="web/js/input/dataset-list.js?v=20261220-list-json-save-v1" defer></script>
   <script src="web/js/input/main.js?v=20261220-instance-mode-availability-v2" defer></script>
 </head>
 <body>
@@ -44,7 +44,7 @@
         <label class="dataset-name-field" for="dataset-name">データ名<input id="dataset-name" type="text" maxlength="200" autocomplete="off" placeholder="一覧に表示する名前" required></label>
         <fieldset class="dataset-mode-picker">
           <legend>登録後に使う編集モード</legend>
-          <label><input type="radio" name="dataset-open-mode" value="instance" checked>インスタンス編集モード</label>
+          <label><input type="radio" name="dataset-open-mode" value="instance" checked>末端クラス編集モード</label>
           <label><input type="radio" name="dataset-open-mode" value="hierarchy">クラス階層編集モード</label>
         </fieldset>
         <p class="help-text">データ名を入力してから、ファイルを選択してください。モードは一覧から変更して開くこともできます。</p>

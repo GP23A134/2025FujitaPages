@@ -1139,9 +1139,23 @@ window.classEditorAI = {
         && childType === 'middle'
         && String(child).split('/').pop() === 'm_0';
       if (byId.get(parent).label === '未分類' && childType === 'middle' && !isInstanceUnclassifiedMiddle) throw new Error('未分類の下に中間クラスは置けません。');
+      if (window.appMode === 'instance') {
+        const childIsUnclassifiedMiddle = childType === 'middle' && String(child).split('/').pop() === 'm_0';
+        const parentIsUnclassifiedMiddle = parentType === 'middle' && String(parent).split('/').pop() === 'm_0';
+        if (childType === 'middle' && parentType === 'middle' && !childIsUnclassifiedMiddle && !parentIsUnclassifiedMiddle) {
+          throw new Error('末端クラスを別の末端クラスの下に置くことはできません。');
+        }
+        if (parentIsUnclassifiedMiddle && childType !== 'class') {
+          throw new Error('未分類中間クラス m_0 の下に置けるのはインスタンスだけです。');
+        }
+      }
       parentByChild.set(child, parent);
     });
     candidateClasses.filter((item) => ['middle', 'class'].includes(item.type)).forEach((item) => {
+      const isInstanceUnclassifiedRoot = window.appMode === 'instance'
+        && item.type === 'middle'
+        && String(item.id).split('/').pop() === 'm_0';
+      if (isInstanceUnclassifiedRoot && !parentByChild.has(item.id)) return;
       if (!parentByChild.has(item.id)) throw new Error(`「${item.label}」の親クラスがありません。`);
       const visited = new Set([item.id]); let parent = parentByChild.get(item.id);
       while (parent) {

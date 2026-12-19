@@ -60,6 +60,16 @@
       if (parentClass.type === 'top' && parentClass.label === '未分類' && childClass.type === 'middle' && !isInstanceUnclassifiedMiddle) {
         addIssue('unclassified-middle', [child, parent], '', '中間クラスを「未分類」の下に置くことはできません。');
       }
+      if (window.appMode === 'instance') {
+        const childIsUnclassifiedMiddle = childClass.type === 'middle' && String(child).split('/').pop() === 'm_0';
+        const parentIsUnclassifiedMiddle = parentClass.type === 'middle' && String(parent).split('/').pop() === 'm_0';
+        if (childClass.type === 'middle' && parentClass.type === 'middle' && !childIsUnclassifiedMiddle && !parentIsUnclassifiedMiddle) {
+          addIssue('instance-terminal-nesting', [child, parent], '', '末端クラスを別の末端クラスの下に置くことはできません。');
+        }
+        if (parentIsUnclassifiedMiddle && childClass.type !== 'class') {
+          addIssue('invalid-unclassified-middle-child', [child, parent], '', '未分類中間クラス m_0 の下に置けるのはインスタンスだけです。');
+        }
+      }
     });
 
     parentsByChild.forEach((parents, child) => {
@@ -68,7 +78,10 @@
     });
     if (requireParents) {
       records.forEach((item) => {
-        if (item?.id && ['middle', 'class'].includes(item.type) && !parentsByChild.has(item.id)) {
+        const isInstanceUnclassifiedRoot = window.appMode === 'instance'
+          && item?.type === 'middle'
+          && String(item.id).split('/').pop() === 'm_0';
+        if (item?.id && ['middle', 'class'].includes(item.type) && !parentsByChild.has(item.id) && !isInstanceUnclassifiedRoot) {
           addIssue('missing-parent', [item.id], item.type, `「${item.label || item.id}」に親クラスがありません。`);
         }
       });

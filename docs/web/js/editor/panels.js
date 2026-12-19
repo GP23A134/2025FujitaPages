@@ -600,6 +600,17 @@ function moveHeldClassesToTop(topId) {
 }
 
 function moveHeldToMiddle(middleId) {
+  if (window.appMode === 'instance' && String(middleId).split('/').pop() === 'm_0'
+    && (heldMiddleClasses.size || heldTopClasses.size)) {
+    logEditAction('未分類中間クラス m_0 の下へ移動できるのはインスタンスだけです。', 'warn');
+    return;
+  }
+  const isInstanceTerminalDestination = window.appMode === 'instance'
+    && String(middleId).split('/').pop() !== 'm_0';
+  if (isInstanceTerminalDestination && (heldMiddleClasses.size || heldTopClasses.size)) {
+    logEditAction('末端クラスは別の末端クラスの下へ移動できません。インスタンスだけを選択して移動してください。', 'warn');
+    return;
+  }
   const movableTopEntries = [...heldTopClasses.entries()].filter(([, item]) => !isUnclassified(item));
   const unclassifiedEntries = [...heldTopClasses.entries()].filter(([, item]) => isUnclassified(item));
   const hasUnclassifiedSelection = unclassifiedEntries.length > 0;

@@ -22,6 +22,44 @@
     }
     history.replaceState(null, '', `index.html${params.size ? `?${params}` : ''}`);
   };
+  const exportWorkspace = (workspace) => {
+    const knownClasses = [
+      ...(workspace.classData?.classes || []),
+      ...(workspace.targetClassData?.classes || [])
+    ];
+    const uriId = knownClasses.map((item) => String(item.id || ''))
+      .find((id) => /^https?:\/\//i.test(id) && /\/class\/[^/]+$/.test(id));
+    const prefix = uriId ? uriId.slice(0, uriId.lastIndexOf('/') + 1) : 'https://kozaki-lab.jp/REFV-KG/class/';
+    const ids = new Map(knownClasses
+      .filter((item) => /^t_\d+$/.test(String(item.id)))
+      .map((item) => [item.id, `${prefix}${item.id}`]));
+    const savedId = (id) => ids.get(id) || id;
+    return {
+      ...workspace,
+      classData: workspace.classData ? {
+        ...workspace.classData,
+        classes: (workspace.classData.classes || []).map((item) => ({ ...item, id: savedId(item.id) })),
+        relations: (workspace.classData.relations || []).map((item) => ({ ...item, child: savedId(item.child), parent: savedId(item.parent) }))
+      } : workspace.classData,
+      targetClassData: workspace.targetClassData ? {
+        ...workspace.targetClassData,
+        classes: (workspace.targetClassData.classes || []).map((item) => ({ ...item, id: savedId(item.id) }))
+      } : workspace.targetClassData,
+      instanceClassData: workspace.instanceClassData ? {
+        ...workspace.instanceClassData,
+        relations: (workspace.instanceClassData.relations || []).map((item) => ({ ...item, class: savedId(item.class) }))
+      } : workspace.instanceClassData
+    };
+  };
+  const downloadWorkspace = (name, workspace) => {
+    const blob = new Blob([`${JSON.stringify(exportWorkspace(workspace), null, 2)}\n`], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${String(name || 'dataset').replace(/[\\/:*?"<>|]/g, '_')}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   window.inputAppShowList = () => { setMode('list'); render(); };
   window.inputAppShowUpload = () => setMode('upload');
   const renderTable = (host, rows) => {
@@ -54,7 +92,7 @@
       const actions = document.createElement('td');
       const links = document.createElement('div');
       links.className = 'dataset-actions';
-      row.actions.forEach(({ href, label, secondary, deleteId, disabledReason }) => {
+      row.actions.forEach(({ href, label, secondary, deleteId, saveId, disabledReason }) => {
         if (disabledReason) {
           const button = document.createElement('button');
           button.type = 'button';
@@ -80,6 +118,31 @@
             } catch (error) {
               status.textContent = error.message || 'データを削除できませんでした。';
               status.classList.add('is-error');
+              button.disabled = false;
+            }
+          });
+          links.append(button);
+          return;
+        }
+        if (saveId) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'save-dataset';
+          button.textContent = label;
+          button.title = '正式IDに変換したJSONを保存';
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+              const stored = await window.dataWorkspace.getDataset(saveId);
+              const workspace = stored?.workspace || stored;
+              if (!workspace?.classData || !workspace?.instanceData) throw new Error('保存するデータを読み込めません。');
+              downloadWorkspace(row.name, workspace);
+              status.textContent = `「${row.name}」をJSONで保存しました。`;
+              status.classList.remove('is-error');
+            } catch (error) {
+              status.textContent = error.message || 'データを保存できませんでした。';
+              status.classList.add('is-error');
+            } finally {
               button.disabled = false;
             }
           });
@@ -124,7 +187,7 @@
           counts: `${instances.length.toLocaleString('ja-JP')} インスタンス / ${classes.length.toLocaleString('ja-JP')} クラス / ${memberships.length.toLocaleString('ja-JP')} 所属`,
           updated: 'プログラム内データ',
           actions: [
-            { label: 'インスタンス編集', disabledReason: 'プログラム内の元データではインスタンス編集モードを利用できません。' },
+            { label: '末端クラス編集', disabledReason: 'プログラム内の元データでは末端クラス編集モードを利用できません。' },
             hierarchyAvailable
               ? { href: 'edit.html?mode=hierarchy&source=program', label: 'クラス階層編集', secondary: true }
               : { label: 'クラス階層編集', secondary: true, disabledReason: '編集できるクラス階層がありません。' },
@@ -149,11 +212,12 @@
           counts: `${Number(dataset.instanceCount || 0).toLocaleString('ja-JP')} インスタンス / ${Number(dataset.classCount || 0).toLocaleString('ja-JP')} クラス`,
           updated: when,
           actions: [
-            { href: preferredHierarchy ? hierarchyHref : instanceHref, label: preferredHierarchy ? 'クラス階層編集' : 'インスタンス編集' },
+            { href: preferredHierarchy ? hierarchyHref : instanceHref, label: preferredHierarchy ? 'クラス階層編集' : '末端クラス編集' },
             hierarchyAvailable
-              ? { href: preferredHierarchy ? instanceHref : hierarchyHref, label: preferredHierarchy ? 'インスタンス編集' : 'クラス階層編集', secondary: true }
+              ? { href: preferredHierarchy ? instanceHref : hierarchyHref, label: preferredHierarchy ? '末端クラス編集' : 'クラス階層編集', secondary: true }
               : { label: 'クラス階層編集', secondary: true, disabledReason: '編集できるクラス階層がありません。' },
             { href: `browse.html?datasetId=${encodeURIComponent(dataset.id)}`, label: '閲覧', secondary: true },
+            { saveId: dataset.id, label: '保存' },
             { deleteId: dataset.id, label: '削除' }
           ]
         };
@@ -162,7 +226,7 @@
       empty.hidden = datasets.length > 0;
       const params = new URLSearchParams(window.location.search);
       status.textContent = params.has('instance-mode-unavailable')
-        ? 'プログラム内の元データではインスタンス編集モードを利用できません。'
+        ? 'プログラム内の元データでは末端クラス編集モードを利用できません。'
         : params.has('hierarchy-mode-unavailable')
           ? 'このデータには編集できるクラス階層がないため、クラス階層編集モードを利用できません。'
           : 'データ一覧を読み込みました。';

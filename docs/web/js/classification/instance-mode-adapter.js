@@ -36,7 +36,8 @@
     const sourceParents = parentIndexFor(workspace.classData.relations);
     const root = unclassifiedFor(workspace, workspace.classData.classes || []);
     const structural = (workspace.classData.classes || []).filter((item) =>
-      !terminalIds.has(item.id) && !hiddenMiddleIds.has(item.id));
+      !terminalIds.has(item.id) && !hiddenMiddleIds.has(item.id)
+      && !(hideOriginalMiddleClasses && item.id === root.id));
     const terminalsById = new Map();
     [...(workspace.targetClassData?.classes || []), ...(workspace.classData.classes || []).filter((item) => terminalIds.has(item.id))]
       .forEach((item) => terminalsById.set(item.id, { ...item, type: 'middle' }));
@@ -50,7 +51,7 @@
       const viewItem = classes.find((item) => item.id === id);
       if (viewItem) viewItem.type = 'class';
     });
-    if (!classes.some((item) => item.id === root.id)) classes.push(root);
+    if (!hideOriginalMiddleClasses && !classes.some((item) => item.id === root.id)) classes.push(root);
 
     const syntheticMiddleId = hideOriginalMiddleClasses ? unclassifiedMiddleId : '';
     if (syntheticMiddleId && !classes.some((item) => item.id === syntheticMiddleId)) {
@@ -64,9 +65,6 @@
       if (hiddenMiddleIds.has(parent)) parent = visibleAncestor(parent, hiddenMiddleIds, sourceParents, root.id);
       if (visibleIds.has(relation.child) && visibleIds.has(parent)) relations.push({ ...relation, parent });
     });
-    if (syntheticMiddleId && visibleIds.has(root.id)) {
-      relations.push({ child: syntheticMiddleId, parent: root.id, relation: 'subClassOf' });
-    }
 
     const assigned = new Set();
     (workspace.instanceClassData?.relations || []).forEach(({ instance, class: parent }) => {
@@ -105,9 +103,7 @@
     const hiddenMiddleIds = new Set(hideOriginalMiddleClasses
       ? (canonical.classData.classes || []).filter((item) => !originalTerminalIds.has(item.id) && recordType(item) === 'middle').map((item) => item.id)
       : []);
-    const isTerminalViewItem = (item) => item.type === 'middle'
-      && item.id !== syntheticMiddleId
-      && (originalTerminalIds.has(item.id) || /(?:^|\/)new-c_\d+$/.test(String(item.id)));
+    const isTerminalViewItem = (item) => item.type === 'middle' && item.id !== syntheticMiddleId;
     const terminals = [];
     const structural = [];
     (view.classData.classes || []).forEach((item) => {
@@ -154,6 +150,21 @@
     const invalidParent = relations.find((relation) => terminalById.has(relation.child) && terminalById.has(relation.parent));
     if (invalidParent) throw new Error('末端クラスを別の末端クラスの下へ移動できません。上位または中間クラスを移動先にしてください。');
 
+    const knownClasses = [
+      ...(canonical.classData.classes || []),
+      ...(canonical.targetClassData?.classes || [])
+    ];
+    const classUri = knownClasses.map((item) => String(item.id || ''))
+      .find((id) => /^https?:\/\//i.test(id) && /\/class\/[^/]+$/.test(id));
+    const classIdPrefix = classUri
+      ? classUri.slice(0, classUri.lastIndexOf('/') + 1)
+      : 'https://kozaki-lab.jp/REFV-KG/class/';
+    const existingIds = new Set(knownClasses.map((item) => item.id));
+    const savedTerminalId = new Map(terminals
+      .filter((item) => /^t_\d+$/.test(String(item.id)) && !existingIds.has(item.id))
+      .map((item) => [item.id, `${classIdPrefix}${item.id}`]));
+    const savedId = (id) => savedTerminalId.get(id) || id;
+
     const originalInstanceParents = new Map((canonical.instanceClassData?.relations || [])
       .map(({ instance, class: parent }) => [instance, parent]));
     const instanceClassRelations = [];
@@ -189,10 +200,17 @@
     delete workspaceMeta.instanceModeSyntheticMiddleId;
     return {
       ...canonical,
-      classData: { ...(canonical.classData || {}), classes: structural, relations },
-      targetClassData: { ...(canonical.targetClassData || {}), classes: terminals },
+      classData: {
+        ...(canonical.classData || {}),
+        classes: structural,
+        relations: relations.map((relation) => ({ ...relation, child: savedId(relation.child), parent: savedId(relation.parent) }))
+      },
+      targetClassData: { ...(canonical.targetClassData || {}), classes: terminals.map((item) => ({ ...item, id: savedId(item.id) })) },
       instanceData: { ...(canonical.instanceData || {}), instances: sourceInstances },
-      instanceClassData: { ...(canonical.instanceClassData || {}), relations: instanceClassRelations },
+      instanceClassData: {
+        ...(canonical.instanceClassData || {}),
+        relations: instanceClassRelations.map((relation) => ({ ...relation, class: savedId(relation.class) }))
+      },
       workspaceMeta
     };
   };

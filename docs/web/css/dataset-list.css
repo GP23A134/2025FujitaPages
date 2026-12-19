@@ -28,6 +28,7 @@ body { margin: 0; }
 .dataset-actions a, .dataset-actions button { min-height: 2.2rem; padding: .4rem .6rem; font: inherit; font-size: .78rem; white-space: nowrap; cursor: pointer; }
 .dataset-actions a.secondary { border-color: #cbd5e1; background: white; color: #1e3a5f; }
 .dataset-actions button.unavailable { border: 1px solid #d7dee8; border-radius: .45rem; background: #f1f5f9; color: #8793a3; cursor: not-allowed; }
+.dataset-actions button.save-dataset { border: 1px solid #1d4ed8; border-radius: .45rem; background: #2563eb; color: white; }
 .dataset-actions button.danger { border: 1px solid #fecaca; border-radius: .45rem; background: #fff; color: #b91c1c; }
 .dataset-actions button.danger:hover:not(:disabled) { background: #fef2f2; }
 .dataset-actions button:disabled { cursor: not-allowed; opacity: .55; }

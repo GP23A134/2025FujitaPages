@@ -500,14 +500,7 @@ function createTargetCounter(children) {
 }
 
 function ensureUnclassified() {
-  // インスタンス編集では、未分類の中間クラスを上位の未分類クラスの下に置く。
-  let top = classes.find((item) => classKind(item) === 'top' && item.label === '未分類');
-  if (!top) {
-    const id = classes.some((item) => item.id === 't_0') ? allocateTemporaryClassId('top') : 't_0';
-    top = { id, label: '未分類', type: 'top' };
-    classes.push(top);
-    classById.set(id, top);
-  }
+  // 末端クラス編集では、m_0を独立した未分類のルートとして使う。
   if (window.appMode === 'instance') {
     let middle = classes.find((item) => String(item.id).split('/').pop() === 'm_0');
     if (!middle) {
@@ -515,8 +508,14 @@ function ensureUnclassified() {
       classes.push(middle);
       classById.set(middle.id, middle);
     }
-    addRelation(middle.id, top.id);
     return { top: middle };
+  }
+  let top = classes.find((item) => classKind(item) === 'top' && item.label === '未分類');
+  if (!top) {
+    const id = classes.some((item) => item.id === 't_0') ? allocateTemporaryClassId('top') : 't_0';
+    top = { id, label: '未分類', type: 'top' };
+    classes.push(top);
+    classById.set(id, top);
   }
   return { top };
 }

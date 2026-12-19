@@ -5,17 +5,17 @@
     window.allocateTemporaryClassId = (type) => {
       if (type !== 'middle') return allocateId(type);
       const serial = (window.appData.classData.classes || []).reduce((maximum, item) => {
-        const match = String(item.id).split('/').pop().match(/^(?:new-)?c_0*(\d+)$/);
+        const match = String(item.id).split('/').pop().match(/^(?:new-)?t_0*(\d+)$/);
         return match ? Math.max(maximum, Number(match[1])) : maximum;
       }, 0) + 1;
-      return `new-c_${serial}`;
+      return `t_${serial}`;
     };
   }
   const labelConflict = window.hasClassLabelConflict;
   if (typeof labelConflict === 'function') window.hasClassLabelConflict = () => false;
-  document.title = 'インスタンス編集';
+  document.title = '末端クラス編集';
   const title = document.querySelector('.page-header h1');
-  if (title) title.textContent = 'インスタンス編集';
+  if (title) title.textContent = '末端クラス編集';
   const description = document.querySelector('.page-header .page-description');
   if (description) description.textContent = 'クラス階層の表示と操作を使って、インスタンスの所属クラスを編集します。';
   document.getElementById('open-data-import')?.setAttribute('hidden', '');
