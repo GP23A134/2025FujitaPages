@@ -11,16 +11,16 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261220-unclassified-parent-v2';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261220-unclassified-parent-v3';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261220-unclassified-parent-v2';
-import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v2';
-import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v2';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261220-unclassified-parent-v3';
+import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v3';
+import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v3';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
-import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261220-unclassified-parent-v2';
+import { stageReorganizationProposals, attachStructureProposalDependencies, groupReorganizationReviewProposals, prepareReviewableReorganizationProposals } from '../proposals/reorganization-proposal-staging.js?v=20261220-unclassified-parent-v3';
 import { buildPagedReorganizationCheckpoint } from '../work/paged-reorganization-checkpoint.js?v=20261218-class-audit-v1';
-import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261220-unclassified-parent-v2';
+import { createReorganizationPageRunner } from '../work/run-reorganization-page.js?v=20261220-unclassified-parent-v3';
 import { createClassAuditInventory, updateClassAuditInventory, verifyClassAuditInventory } from '../proposals/class-audit.js?v=20261218-class-audit-v1';
 import { isReorganizationDiagnosticsEnabled, recordReorganizationPerformanceValues, reportReorganizationMeasurement, startReorganizationMeasurement } from '../work/reorganization-performance-metrics.js?v=20261209-dev3-reorganization-diagnostics-v2';
 import { applyReorganizationReasons, buildReorganizationReasonGroups, createReorganizationReasonBatches, parseReorganizationReasons } from '../proposals/reorganization-reason-generation.js?v=20261216-ai-structure-reuse-v2';
@@ -306,7 +306,7 @@ function presentStructurePlanForSnapshot(plan, snapshot) {
   const temporaryIds = new Set((plan.additions || []).map((item) => item.temporaryId));
   const opaque = (id) => snapshot.opaqueIdByLocalId?.get(id) || (temporaryIds.has(id) ? id : null);
   return {
-    categories: (plan.categories || []).filter((item) => item.kind !== 'new_top').map((item) => [
+    categories: (plan.categories || []).filter((item) => item.kind !== 'new_top' || window.appMode === 'instance').map((item) => [
       item.kind,
       item.classId ? opaque(item.classId) : null,
       item.tempId,
@@ -457,8 +457,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       : null;
     const proposalInput = isFixedReorganizationPage
       ? [
-        { role: 'system', content: REORGANIZATION_PAGE_SYSTEM_PROMPT },
-        { role: 'system', content: '構造案にnew_topがある場合、new_topは新設上位クラスとして中間クラスの親に使います。未分類（t_0）は移動先にも親にも使わず、new_topの親としても指定しません。対象を未分類から再編する場合は、承認済み構造案のnew_middleだけを移動先候補にしてください。' },
+        { role: 'system', content: window.appMode === 'instance' && snapshot.targetTypes?.includes('class')
+          ? REORGANIZATION_PAGE_SYSTEM_PROMPT.replace('kind=new_middleまたはexisting_middleの候補', 'kind=new_top、new_middleまたはexisting_middleの候補')
+          : REORGANIZATION_PAGE_SYSTEM_PROMPT },
+        { role: 'system', content: window.appMode === 'instance' && snapshot.targetTypes?.includes('class')
+          ? 'インスタンス編集モードです。未分類インスタンスの移動先には構造案のnew_top（新設上位クラス）を直接使えます。new_middle（新設末端クラス）は下位分類が必要な場合だけ移動先にできます。未分類（t_0）自体は移動先・親に使いません。'
+          : '構造案にnew_topがある場合、new_topは新設上位クラスとして中間クラスの親に使います。未分類（t_0）は移動先にも親にも使わず、new_topの親としても指定しません。対象を未分類から再編する場合は、承認済み構造案のnew_middleだけを移動先候補にしてください。' },
         { role: 'system', content: 'conversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の判断に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。' },
         { role: 'user', content: JSON.stringify({
           objective: work.objective,
@@ -478,7 +482,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               kind,
               classId,
               tempId,
-              destinationId: kind === 'new_middle' ? `@${tempId}` : classId,
+              destinationId: ['new_middle', 'new_top'].includes(kind) ? `@${tempId}` : classId,
               label,
               parentDestinationId: parentId
                 ? workContext.reorganizationStructurePlan.additions.some((item) => item.temporaryId === parentId)
@@ -747,8 +751,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           const fixedStructure = workContext.reorganizationStructurePlan;
           if (fixedStructure) {
             const destinationById = new Map((fixedStructure.categories || [])
-              .filter((item) => item.kind !== 'new_top').map((item) => [
-              item.kind === 'new_middle' ? item.tempId : item.classId,
+              .filter((item) => item.kind !== 'new_top' || (window.appMode === 'instance' && currentSnapshot.targetTypes?.includes('class'))).map((item) => [
+              ['new_middle', 'new_top'].includes(item.kind) ? item.tempId : item.classId,
               { kind: item.kind, category: item }
             ]));
             const plannedAdditions = new Map((fixedStructure.additions || []).map((item) => [item.temporaryId,
@@ -1501,7 +1505,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               const hasChild = rawCategories.some((item) => item !== topCategory
                 && ['new_middle', 'existing_middle'].includes(item?.k)
                 && item.q === topCategory.i);
-              if (!hasChild) addIssue(topCategory, '新設上位クラスの下に中間クラスを配置してください');
+              if (!hasChild && !(window.appMode === 'instance' && fullSnapshot.targetTypes?.includes('class')))
+                addIssue(topCategory, '新設上位クラスの下に中間クラスを配置してください');
             }
           }
           return rawCategories.filter((item) => issuesByCategory.has(item))
@@ -1796,7 +1801,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               categoryKeyByParentId.set(item.id, key);
               return {
                 key, selectionId: null, parentKey: null, label: item.label,
-                kind: '選択した中間クラス', criteria: 'このクラスの配下を再編します。クラス自体は変更しません。', readOnly: true
+                kind: window.appMode === 'instance' ? '選択した末端クラス' : '選択した中間クラス',
+                criteria: 'このクラスの配下を再編します。クラス自体は変更しません。', readOnly: true
               };
             });
           let structureItems = [...upperStructureItems, ...fixedMiddleRootItems, ...fixedStructurePlan.categories.map((category) => {
@@ -1808,7 +1814,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               parentKey: categoryKeyByParentId.get(category.parentId) || null,
               label: category.label,
               kind: category.kind === 'new_top' ? '新設上位クラス'
-                : category.kind === 'new_middle' ? '新設中間クラス' : '既存',
+                : category.kind === 'new_middle'
+                  ? window.appMode === 'instance' ? '新設末端クラス' : '新設中間クラス'
+                  : '既存',
               criteria: category.criteria
             };
           })];

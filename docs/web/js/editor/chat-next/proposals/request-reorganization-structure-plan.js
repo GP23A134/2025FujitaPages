@@ -1,5 +1,5 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v2';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v2';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v3';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v3';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -178,6 +178,8 @@ async function requestSingleReorganizationStructurePlan({
       });
       const responsePlan = parseStructureResponse(response, requireText);
       const parsedPlan = normalizePlan(responsePlan, { phase: 'initial' });
+      const allowsDirectTopDestination = selectedInput.input.some((item) => item.role === 'system'
+        && item.content.includes('new_topをインスタンスの直接の移動先'));
       if ((!Array.isArray(responsePlan?.categories) || responsePlan.categories.length === 0)
         && structureRepairRetries < 1) {
         structureRepairRetries += 1;
@@ -185,7 +187,9 @@ async function requestSingleReorganizationStructurePlan({
           ...selectedInput,
           input: [
             ...selectedInput.input,
-            { role: 'user', content: '前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。対象全体を分類できる構造案を親から子の順に返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_top/new_middleをそのまま引き継がないでください。未分類ルートの場合にだけ新設上位クラスnew_topを作り、その下に中間クラスを配置してください。revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。' }
+            { role: 'user', content: `前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。対象全体を分類できる構造案を返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_top/new_middleをそのまま引き継がないでください。${allowsDirectTopDestination
+              ? '未分類インスタンスには新設上位クラスnew_topを直接の分類先として提案できます。末端クラスを必須にしません。'
+              : '未分類ルートの場合にだけ新設上位クラスnew_topを作り、その下に中間クラスを配置してください。'}revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。` }
           ]
         };
         continue;
@@ -203,7 +207,11 @@ async function requestSingleReorganizationStructurePlan({
           const parentContext = collectRepairParentContext(repairPlan.categories, affectedIdentities);
           const invalidDetails = remainingInvalidDestinations.map((item) =>
             `「${String(item.n || '名称未指定').slice(0, 80)}」: ${(item.invalidReasons || ['分類先の指定が許可範囲外']).join('、')}`);
-          const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
+          const allowsDirectTopDestination = selectedInput.input.some((entry) => entry.role === 'system'
+            && entry.content.includes('new_topをインスタンスの直接の移動先'));
+          const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。${allowsDirectTopDestination
+            ? '未分類ルートではnew_topをインスタンスの直接の分類先にできます。'
+            : '未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。'}親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
           const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
           let sourcePayload = {};
           try {
@@ -474,8 +482,15 @@ export async function requestReorganizationStructurePlan(options) {
         await onProgress?.({ type: 'structure_input_consolidation' });
         const batch = pending.slice(start, start + 2).flat();
         const fixedRoot = (payload.fixedRoots || []).filter((root) => root.key === group.key);
+        const directTopInstanceDestinations = payload.targetTypes?.includes('class')
+          && baseSystemPrompt.includes('new_topをインスタンスの直接の移動先');
+        const consolidationPrompt = directTopInstanceDestinations
+          ? REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT.replace(
+            'そのルートを分類先の親にせず、対応するgroup.keyをpにした親なしnew_topを作り、new_middleをそのnew_topの下に置きます。',
+            'そのルートを分類先の親にせず、対応するgroup.keyをpにした親なしnew_topを作ります。インスタンス編集モードではnew_topを直接の移動先にできます。')
+          : REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT;
         const consolidationInput = [
-          { role: 'system', content: REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT },
+          { role: 'system', content: consolidationPrompt },
           { role: 'user', content: JSON.stringify({ objective: payload.objective, latestInstruction: payload.latestInstruction,
             conversationMemo: payload.conversationMemo || null, fixedRoots: fixedRoot,
             selectedTargets: { targetGroups: [{ ...group, clusters: [] }] }, candidateCategories: batch }) }

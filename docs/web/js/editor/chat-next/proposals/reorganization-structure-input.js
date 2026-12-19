@@ -1,4 +1,4 @@
-import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v2';
+import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v3';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),
@@ -65,7 +65,8 @@ export function createReorganizationStructureInputCandidates({
     const systemPrompt = createReorganizationStructureSystemPrompt({
       profileIndex: index,
       hasExistingStructure: Boolean(existingStructureContext),
-      hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0
+      hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0,
+      directTopInstanceDestinations: globalThis.window?.appMode === 'instance' && targetTypes?.includes('class')
     });
     return Object.freeze({ profileIndex: index, input: Object.freeze([
       { role: 'system', content: systemPrompt },
