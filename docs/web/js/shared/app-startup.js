@@ -1,6 +1,11 @@
 // Run page scripts in document order only after converter output has been restored.
 document.addEventListener('DOMContentLoaded', async () => {
   const requestedMode = new URLSearchParams(window.location.search).get('mode');
+  const hasEditableHierarchy = (workspace) => [
+    ...(workspace?.classData?.classes || []),
+    ...(workspace?.targetClassData?.classes || [])
+  ].some((item) => !(item.type === 'top'
+    && (String(item.id || '').split('/').pop() === 't_0' || item.label === '未分類')));
   const pageMode = document.body.dataset.mode === 'browse'
     ? 'browse'
     : requestedMode === 'hierarchy' ? 'hierarchy' : requestedMode === 'instance' ? 'instance' : 'classification';
@@ -32,6 +37,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         || await window.dataWorkspace.openProgramWorkspace(programData);
       if (!workspace) {
         window.location.replace('index.html');
+        return;
+      }
+      if (pageMode === 'instance' && workspace.workspaceMeta?.kind === 'program') {
+        window.location.replace('index.html?instance-mode-unavailable=program');
+        return;
+      }
+      if (pageMode === 'hierarchy' && !hasEditableHierarchy(workspace)) {
+        window.location.replace('index.html?hierarchy-mode-unavailable=1');
         return;
       }
       window.appData = workspace;

@@ -4,6 +4,10 @@
   const empty = document.getElementById('empty-datasets');
   const listView = document.getElementById('dataset-list-view');
   const uploadView = document.getElementById('upload-view');
+  const hasHierarchyData = (workspace) => [
+    ...(workspace?.classData?.classes || []),
+    ...(workspace?.targetClassData?.classes || [])
+  ].some((item) => !(item.type === 'top' && (String(item.id || '').split('/').pop() === 't_0' || item.label === '未分類')));
   const setMode = (mode) => {
     const uploadMode = mode === 'upload';
     listView.hidden = uploadMode;
@@ -50,7 +54,18 @@
       const actions = document.createElement('td');
       const links = document.createElement('div');
       links.className = 'dataset-actions';
-      row.actions.forEach(({ href, label, secondary, deleteId }) => {
+      row.actions.forEach(({ href, label, secondary, deleteId, disabledReason }) => {
+        if (disabledReason) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'unavailable';
+          button.textContent = label;
+          button.disabled = true;
+          button.title = disabledReason;
+          button.setAttribute('aria-label', `${label}。${disabledReason}`);
+          links.append(button);
+          return;
+        }
         if (deleteId) {
           const button = document.createElement('button');
           button.type = 'button';
@@ -99,14 +114,20 @@
         const classes = classFile.classData?.classes || [];
         const instances = instanceFile.instanceData?.instances || [];
         const memberships = instanceFile.instanceClassData?.relations || [];
+        const hierarchyAvailable = hasHierarchyData({
+          classData: classFile.classData,
+          targetClassData: classFile.targetClassData || instanceFile.targetClassData
+        });
         renderTable(builtinList, [{
           name: '現在のWebデータ',
           kind: 'プログラム内',
           counts: `${instances.length.toLocaleString('ja-JP')} インスタンス / ${classes.length.toLocaleString('ja-JP')} クラス / ${memberships.length.toLocaleString('ja-JP')} 所属`,
           updated: 'プログラム内データ',
           actions: [
-            { href: 'edit.html?mode=instance&source=program', label: 'インスタンス編集' },
-            { href: 'edit.html?mode=hierarchy&source=program', label: 'クラス階層編集', secondary: true },
+            { label: 'インスタンス編集', disabledReason: 'プログラム内の元データではインスタンス編集モードを利用できません。' },
+            hierarchyAvailable
+              ? { href: 'edit.html?mode=hierarchy&source=program', label: 'クラス階層編集', secondary: true }
+              : { label: 'クラス階層編集', secondary: true, disabledReason: '編集できるクラス階層がありません。' },
             { href: 'browse.html?source=program', label: '閲覧', secondary: true }
           ]
         }]);
@@ -114,11 +135,14 @@
         builtinList.textContent = 'プログラム内のデータを読み込めません。';
       }
       datasets.sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
-      const savedRows = datasets.map((dataset) => {
+      const savedRows = await Promise.all(datasets.map(async (dataset) => {
+        const stored = await window.dataWorkspace.getDataset(dataset.id);
+        const workspace = stored?.workspace || stored;
+        const hierarchyAvailable = hasHierarchyData(workspace);
         const when = dataset.updatedAt ? new Date(dataset.updatedAt).toLocaleString('ja-JP') : new Date(dataset.createdAt).toLocaleString('ja-JP');
         const hierarchyHref = `edit.html?datasetId=${encodeURIComponent(dataset.id)}&mode=hierarchy`;
         const instanceHref = `edit.html?mode=instance&datasetId=${encodeURIComponent(dataset.id)}`;
-        const preferredHierarchy = dataset.preferredMode === 'hierarchy';
+        const preferredHierarchy = dataset.preferredMode === 'hierarchy' && hierarchyAvailable;
         return {
           name: dataset.name,
           kind: dataset.fileName || 'アップロードデータ',
@@ -126,15 +150,22 @@
           updated: when,
           actions: [
             { href: preferredHierarchy ? hierarchyHref : instanceHref, label: preferredHierarchy ? 'クラス階層編集' : 'インスタンス編集' },
-            { href: preferredHierarchy ? instanceHref : hierarchyHref, label: preferredHierarchy ? 'インスタンス編集' : 'クラス階層編集', secondary: true },
+            hierarchyAvailable
+              ? { href: preferredHierarchy ? instanceHref : hierarchyHref, label: preferredHierarchy ? 'インスタンス編集' : 'クラス階層編集', secondary: true }
+              : { label: 'クラス階層編集', secondary: true, disabledReason: '編集できるクラス階層がありません。' },
             { href: `browse.html?datasetId=${encodeURIComponent(dataset.id)}`, label: '閲覧', secondary: true },
             { deleteId: dataset.id, label: '削除' }
           ]
         };
-      });
+      }));
       renderTable(savedList, savedRows);
       empty.hidden = datasets.length > 0;
-      status.textContent = 'データ一覧を読み込みました。';
+      const params = new URLSearchParams(window.location.search);
+      status.textContent = params.has('instance-mode-unavailable')
+        ? 'プログラム内の元データではインスタンス編集モードを利用できません。'
+        : params.has('hierarchy-mode-unavailable')
+          ? 'このデータには編集できるクラス階層がないため、クラス階層編集モードを利用できません。'
+          : 'データ一覧を読み込みました。';
       status.classList.remove('is-error');
     } catch (error) {
       status.textContent = error.message || 'データ一覧を読み込めませんでした。';

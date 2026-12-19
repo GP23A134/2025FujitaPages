@@ -404,7 +404,7 @@ function renderTree() {
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.className = 'tree-level-selection-checkbox';
-      checkbox.disabled = window.classEditorAI?.isSelectionLocked === true;
+      checkbox.disabled = isUnclassified(item) || window.classEditorAI?.isSelectionLocked === true;
       checkbox.checked = heldMiddleClasses.has(item.id);
       checkbox.dataset.selectionId = item.id;
       checkbox.dataset.selectionKind = 'middle';
@@ -481,24 +481,24 @@ function renderTree() {
       trailingControls.append(moveButton);
     }
     if (classKind(item) === 'top') {
-      const isUnclassified = item.label === '未分類';
+      const isUnclassifiedTop = isUnclassified(item);
       // 未分類はクラスだけを受け入れ、他の上位クラスは保持中クラスを受け入れる。
       const addButton = addTreeButton('＋', () => {
-        if (!isUnclassified) moveHeldClassesToTop(item.id);
+        if (!isUnclassifiedTop) moveHeldClassesToTop(item.id);
         else moveHeldToTop(item.id);
       });
       // 中間クラス側の移動ボタンと同じスタイルを適用する。
       addButton.classList.add('move-held-button');
-      if (!isUnclassified) {
+      if (!isUnclassifiedTop) {
         addButton.classList.add('move-held-middle-button');
         addButton.dataset.destinationClassId = item.id;
       }
-      addButton.hidden = isUnclassified
-        ? heldInstances.size === 0
+      addButton.hidden = isUnclassifiedTop
+        ? heldInstances.size === 0 || window.appMode === 'instance'
         : (heldMiddleClasses.size === 0 && heldTopClasses.size === 0 && heldInstances.size === 0)
           || heldTopClasses.has(item.id) || heldMiddleClasses.has(item.id);
       addButton.setAttribute('aria-label', 'ここへ移動');
-      addButton.title = isUnclassified
+      addButton.title = isUnclassifiedTop
         ? '保持中のクラスを未分類へ移動'
         : '保持中のクラスをここへ移動';
       trailingControls.append(addButton);

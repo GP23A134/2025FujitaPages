@@ -423,7 +423,10 @@ function renderInstances() {
     tab.setAttribute('aria-selected', String(selected));
   });
   const destinationClasses = classes
-    .filter((item) => classKind(item) === heldDestinationKind && (heldDestinationKind === 'top' || item.label !== '未分類'))
+    .filter((item) => classKind(item) === heldDestinationKind
+      && (heldDestinationKind === 'top'
+        ? !(window.appMode === 'instance' && isUnclassified(item))
+        : item.label !== '未分類' || (window.appMode === 'instance' && String(item.id).split('/').pop() === 'm_0')))
     .sort((a, b) => {
       if (heldDestinationKind === 'top' && isUnclassified(a) !== isUnclassified(b)) return isUnclassified(a) ? -1 : 1;
       return String(a.label || '').localeCompare(String(b.label || ''), 'ja');
@@ -476,7 +479,9 @@ function renderInstances() {
   };
   const recentDestinations = recentHeldDestinationIds
     .map((id) => classById.get(id))
-    .filter((item) => item && classKind(item) === heldDestinationKind && item.label !== '未分類' && matchesDestination(item));
+    .filter((item) => item && classKind(item) === heldDestinationKind
+      && (item.label !== '未分類' || (window.appMode === 'instance' && String(item.id).split('/').pop() === 'm_0'))
+      && matchesDestination(item));
   if (recentDestinations.length) {
     recentSection.hidden = false;
     recentList.replaceChildren(...recentDestinations.map((destination) => makeDestinationOption(destination, true)));
@@ -513,6 +518,10 @@ function syncTargetButtonAvailability() {
 
 function moveHeldClassesToTop(topId) {
   if (!heldMiddleClasses.size && !heldTopClasses.size && !heldInstances.size) return false;
+  if (window.appMode === 'instance' && isUnclassified(classById.get(topId)) && heldInstances.size) {
+    logEditAction('インスタンスは未分類上位クラスへ直接移動できません。未分類中間クラス m_0 を移動先にしてください。', 'warn');
+    return true;
+  }
   const movableTopEntries = [...heldTopClasses.entries()].filter(([, item]) => !isUnclassified(item));
   const unclassifiedEntries = [...heldTopClasses.entries()].filter(([, item]) => isUnclassified(item));
   const hasUnclassifiedSelection = unclassifiedEntries.length > 0;
@@ -653,6 +662,10 @@ function moveHeldToMiddle(middleId) {
 
 function moveHeldToTop(topId) {
   if (!heldInstances.size) { logEditAction('先にクラスを選択してください。', 'warn'); return; }
+  if (window.appMode === 'instance' && isUnclassified(classById.get(topId))) {
+    logEditAction('インスタンスは未分類上位クラスへ直接移動できません。未分類中間クラス m_0 を移動先にしてください。', 'warn');
+    return;
+  }
   const undoBefore = snapshotEditState();
   const selectedIds = new Set(heldInstances.keys());
   data.classData.relations = data.classData.relations.filter((relation) => !selectedIds.has(relation.child));

@@ -54,7 +54,10 @@
       if (child === parent || !['middle', 'class'].includes(childClass.type) || !['top', 'middle'].includes(parentClass.type)) {
         addIssue('invalid-type-edge', [child, parent], `${childClass.type}\u0000${parentClass.type}`, `「${childClass.label || child}」から「${parentClass.label || parent}」への階層種別が不正です。`);
       }
-      if (parentClass.type === 'top' && parentClass.label === '未分類' && childClass.type === 'middle') {
+      const isInstanceUnclassifiedMiddle = window.appMode === 'instance'
+        && childClass.type === 'middle'
+        && String(childClass.id).split('/').pop() === 'm_0';
+      if (parentClass.type === 'top' && parentClass.label === '未分類' && childClass.type === 'middle' && !isInstanceUnclassifiedMiddle) {
         addIssue('unclassified-middle', [child, parent], '', '中間クラスを「未分類」の下に置くことはできません。');
       }
     });

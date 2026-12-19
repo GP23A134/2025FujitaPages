@@ -15,6 +15,7 @@ body { margin: 0; }
 .dataset-mode-picker { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin: .9rem 0 .25rem; padding: .65rem .8rem; border: 1px solid #dbe3ec; border-radius: .5rem; }
 .dataset-mode-picker legend { padding: 0 .3rem; color: #334155; font-size: .84rem; font-weight: 700; }
 .dataset-mode-picker label { display: inline-flex; align-items: center; gap: .4rem; color: #334155; font-size: .86rem; }
+.dataset-mode-picker label:has(input:disabled) { color: #94a3b8; cursor: not-allowed; }
 .dataset-mode-picker input { accent-color: #2563eb; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .panel-heading h2 { margin: 0; color: #123d5d; font-size: 1.15rem; }

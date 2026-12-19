@@ -15,6 +15,7 @@
   const editorButton = document.getElementById('open-editor');
   const handoffStatus = document.getElementById('handoff-status');
   const datasetNameInput = document.getElementById('dataset-name');
+  const hierarchyModeInput = document.querySelector('input[name="dataset-open-mode"][value="hierarchy"]');
   let sessionError = null;
   const workspaceSession = window.dataWorkspace.beginSession().catch((error) => {
     sessionError = error;
@@ -142,6 +143,7 @@
       remove.addEventListener('click', () => {
         selectedFiles.splice(index, 1);
         converted = null;
+        hierarchyModeInput.disabled = false;
         resultPanel.hidden = true;
         editorButton.disabled = true;
         handoffStatus.textContent = '';
@@ -161,6 +163,7 @@
     [...(files || [])].forEach(appendFile);
     fileInput.value = '';
     converted = null;
+    hierarchyModeInput.disabled = false;
     resultPanel.hidden = true;
     editorButton.disabled = true;
     handoffStatus.textContent = '';
@@ -180,6 +183,16 @@
     return bindings;
   };
   const showPreview = (output) => {
+    const sourceClasses = [
+      ...(output.hierarchyData?.classes || []),
+      ...(output.classInstanceData?.classes || [])
+    ];
+    const hierarchyAvailable = sourceClasses.some((item) =>
+      !(item.type === 'top' && (String(item.id || '').split('/').pop() === 't_0' || item.label === '未分類')));
+    hierarchyModeInput.disabled = !hierarchyAvailable;
+    if (!hierarchyAvailable && hierarchyModeInput.checked) {
+      document.querySelector('input[name="dataset-open-mode"][value="instance"]').checked = true;
+    }
     resultPanel.classList.remove('is-stale');
     document.getElementById('class-count').textContent = output.classInstanceData.classes.length.toLocaleString('ja-JP');
     document.getElementById('instance-count').textContent = output.classInstanceData.instances.length.toLocaleString('ja-JP');
@@ -227,6 +240,12 @@
       const p = document.createElement('p');
       p.className = 'notice success';
       p.textContent = '上位・中間クラスがないため、読み込み後にクラスを作成するときIDが自動採番されます。';
+      notices.append(p);
+    }
+    if (!hierarchyAvailable) {
+      const p = document.createElement('p');
+      p.className = 'notice';
+      p.textContent = 'クラス階層がないため、クラス階層編集モードは選択できません。';
       notices.append(p);
     }
     if (output.hierarchyData) {

@@ -1135,7 +1135,10 @@ window.classEditorAI = {
       if (!byId.has(child) || !byId.has(parent) || parentByChild.has(child)) throw new Error('存在しないクラスまたは複数の親を持つ関係があります。');
       const childType = byId.get(child).type; const parentType = byId.get(parent).type;
       if (!['middle', 'class'].includes(childType) || !['top', 'middle'].includes(parentType)) throw new Error('階層の種類が不正な親子関係があります。');
-      if (byId.get(parent).label === '未分類' && childType === 'middle') throw new Error('未分類の下に中間クラスは置けません。');
+      const isInstanceUnclassifiedMiddle = window.appMode === 'instance'
+        && childType === 'middle'
+        && String(child).split('/').pop() === 'm_0';
+      if (byId.get(parent).label === '未分類' && childType === 'middle' && !isInstanceUnclassifiedMiddle) throw new Error('未分類の下に中間クラスは置けません。');
       parentByChild.set(child, parent);
     });
     candidateClasses.filter((item) => ['middle', 'class'].includes(item.type)).forEach((item) => {

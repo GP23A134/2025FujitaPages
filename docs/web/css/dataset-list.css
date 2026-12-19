@@ -1,29 +1,36 @@
 :root { color: #172335; background: #f4f7fb; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.dataset-page { width: min(1120px, calc(100% - 2rem)); margin: 2rem auto; }
-.dataset-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+.dataset-page { width: min(1440px, calc(100% - 3rem)); margin: 1.25rem auto; }
+.dataset-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
 .dataset-header h1 { margin: .2rem 0; font-size: clamp(1.8rem, 4vw, 2.5rem); }
 .dataset-header p { margin: .35rem 0; color: #58677a; }
 .eyebrow { color: #2563eb !important; font-size: .75rem; font-weight: 800; letter-spacing: .12em; }
 .primary-button, .dataset-actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.6rem; border: 1px solid #1d4ed8; border-radius: .45rem; padding: .55rem .85rem; background: #2563eb; color: white; font: inherit; font-weight: 700; text-decoration: none; }
-.dataset-page section { margin: 1.5rem 0; }
-.dataset-page h2 { font-size: 1.2rem; }
+.dataset-status { margin: .5rem 0 .8rem; }
+.dataset-page section { margin: .8rem 0 1.1rem; }
+.dataset-page h2 { margin: .65rem 0 .5rem; font-size: 1.2rem; }
 .dataset-list { display: block; }
 .dataset-table-scroll { overflow-x: auto; border: 1px solid #d6dee8; border-radius: .55rem; background: white; }
-.dataset-table { width: 100%; min-width: 940px; border-collapse: collapse; font-size: .84rem; }
+.dataset-table { width: 100%; min-width: 1120px; table-layout: fixed; border-collapse: collapse; font-size: .9rem; }
 .dataset-table th { background: #eaf0f7; color: #334155; text-align: left; font-weight: 750; white-space: nowrap; }
 .dataset-table th, .dataset-table td { padding: .7rem .75rem; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
 .dataset-table tbody tr:last-child td { border-bottom: 0; }
 .dataset-table tbody tr:hover { background: #f8fafc; }
-.dataset-table td:first-child { min-width: 160px; font-weight: 700; }
-.dataset-table td:nth-child(3) { min-width: 260px; color: #58677a; white-space: nowrap; }
-.dataset-actions { display: flex; flex-wrap: wrap; gap: .35rem; min-width: 360px; }
+.dataset-table th:nth-child(1), .dataset-table td:nth-child(1) { width: 14%; }
+.dataset-table th:nth-child(2), .dataset-table td:nth-child(2) { width: 18%; }
+.dataset-table th:nth-child(3), .dataset-table td:nth-child(3) { width: 23%; color: #58677a; white-space: nowrap; }
+.dataset-table th:nth-child(4), .dataset-table td:nth-child(4) { width: 15%; }
+.dataset-table th:nth-child(5), .dataset-table td:nth-child(5) { width: 30%; }
+.dataset-table td:first-child { font-weight: 700; }
+.dataset-table td:nth-child(2) { overflow-wrap: anywhere; }
+.dataset-actions { display: flex; flex-wrap: wrap; gap: .35rem; min-width: 0; }
 .dataset-actions a, .dataset-actions button { min-height: 2.2rem; padding: .4rem .6rem; font: inherit; font-size: .78rem; white-space: nowrap; cursor: pointer; }
 .dataset-actions a.secondary { border-color: #cbd5e1; background: white; color: #1e3a5f; }
+.dataset-actions button.unavailable { border: 1px solid #d7dee8; border-radius: .45rem; background: #f1f5f9; color: #8793a3; cursor: not-allowed; }
 .dataset-actions button.danger { border: 1px solid #fecaca; border-radius: .45rem; background: #fff; color: #b91c1c; }
 .dataset-actions button.danger:hover:not(:disabled) { background: #fef2f2; }
-.dataset-actions button:disabled { cursor: wait; opacity: .55; }
+.dataset-actions button:disabled { cursor: not-allowed; opacity: .55; }
 .dataset-status, .empty-message { color: #58677a; }
 .dataset-status.is-error { color: #b91c1c; }
-@media (max-width: 640px) { .dataset-page { width: min(100% - 1rem, 1120px); margin: 1rem auto; } .dataset-header { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 640px) { .dataset-page { width: calc(100% - 1rem); margin: .75rem auto; } .dataset-header { align-items: flex-start; flex-direction: column; } }
