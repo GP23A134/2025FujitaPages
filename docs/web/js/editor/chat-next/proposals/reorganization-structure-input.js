@@ -1,5 +1,5 @@
 import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { createInstanceStructurePlanPrompt } from '../prompts/instance/structure-plan-prompt.js?v=20261221-instance-independent-prompt-v5';
+import { createInstanceStructurePlanPrompt } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-reorganization-v1';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),
