@@ -34,8 +34,16 @@
       .filter((item) => /^t_\d+$/.test(String(item.id)))
       .map((item) => [item.id, `${prefix}${item.id}`]));
     const savedId = (id) => ids.get(id) || id;
+    const shortToFullInstanceIds = workspace.workspaceMeta?.idNamespaces?.instances?.shortToFull || {};
+    const savedInstanceId = (id) => shortToFullInstanceIds[id] || id;
+    const { instances: _instanceNamespace, ...remainingNamespaces } = workspace.workspaceMeta?.idNamespaces || {};
+    const workspaceMeta = workspace.workspaceMeta ? {
+      ...workspace.workspaceMeta,
+      idNamespaces: Object.keys(remainingNamespaces).length ? remainingNamespaces : undefined
+    } : workspace.workspaceMeta;
     return {
       ...workspace,
+      workspaceMeta,
       classData: workspace.classData ? {
         ...workspace.classData,
         classes: (workspace.classData.classes || []).map((item) => ({ ...item, id: savedId(item.id) })),
@@ -45,9 +53,13 @@
         ...workspace.targetClassData,
         classes: (workspace.targetClassData.classes || []).map((item) => ({ ...item, id: savedId(item.id) }))
       } : workspace.targetClassData,
+      instanceData: workspace.instanceData ? {
+        ...workspace.instanceData,
+        instances: (workspace.instanceData.instances || []).map((item) => ({ ...item, id: savedInstanceId(item.id) }))
+      } : workspace.instanceData,
       instanceClassData: workspace.instanceClassData ? {
         ...workspace.instanceClassData,
-        relations: (workspace.instanceClassData.relations || []).map((item) => ({ ...item, class: savedId(item.class) }))
+        relations: (workspace.instanceClassData.relations || []).map((item) => ({ ...item, instance: savedInstanceId(item.instance), class: savedId(item.class) }))
       } : workspace.instanceClassData
     };
   };

@@ -1470,12 +1470,16 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               continue;
             }
             if (item?.k === 'new_middle') {
+              const proposedNewParent = item.q ? newCategoriesByKey.get(item.q) : null;
               const hasValidParent = item.q
-                ? newCategoriesByKey.has(item.q)
+                ? Boolean(proposedNewParent)
+                  && (!isInstanceStructurePlan || proposedNewParent.k === 'new_top')
                 : (rootParentLocalIdByGroupKey.has(item.p) && rootParentLocalIdByGroupKey.get(item.p) !== 't_0')
                   || eligibleParentIds.has(item.p);
               if (!hasValidParent) {
-                addIssue(item, '新設分類先の親が固定ルートのgroup.keyまたは新設分類先のiに一致しません');
+                addIssue(item, isInstanceStructurePlan
+                  ? '末端クラスの親は未分類以外の既存上位クラス、または新設上位クラスにしてください'
+                  : '新設分類先の親が固定ルートのgroup.keyまたは新設分類先のiに一致しません');
               }
               if (typeof item.i !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/u.test(item.i)
                 || newKeyCounts.get(item.i) !== 1 || item.c !== null || (item.q && item.p !== null)) {
@@ -1502,6 +1506,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             }
             if (!selectedMiddleRootIds.has(item.c)) invalidReasons.push('未選択の既存中間クラスは再利用できません');
             if (proposedParent?.id === item.c) invalidReasons.push('既存中間クラス自身を親には指定できません');
+            if (isInstanceStructurePlan && item.q && proposedParent?.k !== 'new_top') {
+              invalidReasons.push('末端クラスの親は新設上位クラスにしてください');
+            }
             if (item.i !== null) invalidReasons.push('existing_middleのiがnullではありません');
             if (typeof item.c !== 'string' || !item.c) invalidReasons.push('existing_middleのcに既存クラスIDがありません');
             if (existingCategoryIds.has(item.c)) invalidReasons.push('同じ既存中間クラスが複数回指定されています');
@@ -1629,7 +1636,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const validExistingParent = !item.parentKey && eligibleParentIds.has(item.parentId);
             const validNestedParent = typeof item.parentKey === 'string'
               && /^[A-Za-z0-9_-]{1,40}$/u.test(item.parentKey)
-              && temporaryClassIds.has(item.parentKey);
+              && temporaryClassIds.has(item.parentKey)
+              && (!isInstanceStructurePlan || structureCategories.some((candidate) =>
+                candidate.kind === 'new_top' && candidate.key === item.parentKey));
             const invalidParent = !parentClassId || (!validExistingParent && !validNestedParent)
               || (item.parentKey && item.parentId !== null);
             if (invalidParent) {

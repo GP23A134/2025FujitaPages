@@ -503,24 +503,37 @@
         prefixes.set(prefix, (prefixes.get(prefix) || 0) + 1);
       });
       const prefix = [...prefixes].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+      const candidates = items.map((item) => {
+        const id = String(item.id || '');
+        return { id, shortId: prefix && id.startsWith(prefix) ? id.slice(prefix.length) : '' };
+      });
+      const shortIdCounts = new Map();
+      const existingIds = new Set(items.map((item) => String(item.id || '')));
+      candidates.forEach(({ shortId }) => {
+        if (shortId) shortIdCounts.set(shortId, (shortIdCounts.get(shortId) || 0) + 1);
+      });
+      const shortToFull = Object.fromEntries(candidates
+        .filter(({ shortId }) => shortId && shortIdCounts.get(shortId) === 1 && !existingIds.has(shortId))
+        .map(({ id, shortId }) => [shortId, id]));
       return {
         prefix,
-        suffixes: Object.fromEntries(items.map((item) => {
-          const id = String(item.id || '');
-          return [id, prefix && id.startsWith(prefix) ? id.slice(prefix.length) : id];
-        }))
+        shortToFull
       };
     };
+    const instanceNamespace = instanceIdNamespace(base.instances || []);
+    const fullToShortInstanceIds = Object.fromEntries(Object.entries(instanceNamespace.shortToFull)
+      .map(([shortId, fullId]) => [fullId, shortId]));
+    const shortInstanceId = (id) => fullToShortInstanceIds[id] || id;
     return {
       classData: { classes, relations },
       targetClassData: { classes: [] },
-      instanceData: { instances: (base.instances || []).map((item) => ({ ...item })) },
-      instanceClassData: { relations: memberships.map((item) => ({ ...item })) },
+      instanceData: { instances: (base.instances || []).map((item) => ({ ...item, id: shortInstanceId(item.id) })) },
+      instanceClassData: { relations: memberships.map((item) => ({ ...item, instance: shortInstanceId(item.instance) })) },
       workspaceMeta: {
         kind: 'converted',
         fileName: selectedFiles.map((file) => file.name).join(' + ') || output.sourceFiles.map((file) => file.name).join(' + '),
         idNamespaces: {
-          instances: instanceIdNamespace(base.instances || [])
+          instances: instanceNamespace
         }
       }
     };
