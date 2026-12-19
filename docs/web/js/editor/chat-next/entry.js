@@ -1,7 +1,7 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261220-unclassified-parent-v6';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-upper-structure-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-upper-structure-v1';
+import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-upper-structure-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-unclassified-parent-v7';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
@@ -738,6 +738,16 @@ async function sendMessage(message, {
   showUserMessage = true
 } = {}) {
   errorReporter.setToolSummary(null);
+  const requestsInstanceUpperStructure = window.appMode === 'instance'
+    && /上位クラス/u.test(message)
+    && /(?:提案|案|作成|構造|まとめ|整理|移動先)/u.test(message);
+  const selectedInstanceIds = window.classEditorAI?.selectionSnapshot?.instances || [];
+  if (showUserMessage && requestsInstanceUpperStructure && selectedInstanceIds.length === 0) {
+    appendMessage('user', message);
+    appendMessage('assistant', '上位クラス構造案の対象となるインスタンスが選択されていません。階層ツリーで対象のインスタンス行をクリックし、選択件数が表示されたことを確認してから、もう一度依頼してください。');
+    messages.scrollTop = messages.scrollHeight;
+    return;
+  }
   const structureDecision = /(?:この構造案で続ける|この案で進める|構造案を承認|このまま進める|移動案を作成する|はい、?進める|進めてください|再編を中止|中止する|キャンセル|やめる|いいえ、?中止)/u.test(message);
   const hasDirectLabelOverrides = [...pendingStructureNodeSelection.values()]
     .some((node) => node?.directLabelOverride === true && String(node.label || '').trim());
