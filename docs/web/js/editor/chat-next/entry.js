@@ -3,7 +3,7 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-terms-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-reorganization-v9';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-reorganization-v10';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261221-instance-top-class-terms-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -81,6 +81,15 @@ const PROCESSING_STAGE_LABELS = Object.freeze({
   batch_evaluation: '対象を分割して判定中',
   batch_complete: '判定結果を保存中',
   tool_call: '関連情報を調査中'
+});
+const INSTANCE_PROCESSING_STAGE_LABELS = Object.freeze({
+  reorganization_structure: '上位・末端クラス構造案を作成中',
+  structure_input_shrink: '構造案の入力を調整中',
+  structure_input_partition: '構造案を分割して作成中',
+  structure_input_consolidation: '分割した構造案を統合中',
+  reorganization_page: '選択中インスタンスの分類先を判定中',
+  reorganization_page_complete: 'インスタンスの判定結果を保存中',
+  reorganization_revision: '上位・末端クラス構造案を見直し中'
 });
 const TOOL_PROGRESS_LABELS = Object.freeze({
   read_hierarchy_index: 'クラス階層を読み取り中',
@@ -597,9 +606,12 @@ function renderProcessingStatus({ announce = false } = {}) {
 }
 
 function showProcessingStage(type, plan, toolName) {
+  const stageLabels = window.appMode === 'instance'
+    ? { ...PROCESSING_STAGE_LABELS, ...INSTANCE_PROCESSING_STAGE_LABELS }
+    : PROCESSING_STAGE_LABELS;
   const label = type === 'tool_call'
-    ? TOOL_PROGRESS_LABELS[toolName] || PROCESSING_STAGE_LABELS[type]
-    : PROCESSING_STAGE_LABELS[type];
+    ? TOOL_PROGRESS_LABELS[toolName] || stageLabels[type]
+    : stageLabels[type];
   if (!label) return;
   processingStatusText = label;
   renderProcessingStatus({ announce: true });

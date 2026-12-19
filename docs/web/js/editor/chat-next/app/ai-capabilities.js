@@ -28,6 +28,7 @@ import { applyReorganizationReasons, buildReorganizationReasonGroups, createReor
 
 const MAX_PROPOSAL_REQUEST_BYTES = 250_000;
 const REORGANIZATION_PAGE_CONCURRENCY = 4;
+const INSTANCE_REORGANIZATION_STRUCTURE_CONTRACT = 'instance-upper-terminal-v1';
 const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
@@ -1075,7 +1076,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         && savedPages?.structureApproval !== 'approved'
         && savedPages?.structurePlanState !== 'ready'
         && !approvesStructure && !cancelsStructure;
-      const structureSignature = JSON.stringify({ scopeSignature, version: 'fixed-reorganization-structure-v17' });
+      const instanceStructureContract = isInstanceReorganizationPlan(window.appMode, fullSnapshot?.targetTypes)
+        ? INSTANCE_REORGANIZATION_STRUCTURE_CONTRACT : null;
+      const savedStructureContractMatches = !instanceStructureContract
+        || savedStructure?.structureContract === instanceStructureContract;
+      const structureSignature = JSON.stringify({
+        scopeSignature, version: 'fixed-reorganization-structure-v17',
+        ...(instanceStructureContract ? { structureContract: instanceStructureContract } : {})
+      });
       const legacyStructureSignature = JSON.stringify({ scopeSignature: legacyScopeSignature, version: 'fixed-reorganization-structure-v17' });
       const savedScopeIdentityMatches = Boolean(work.scope?.stateSignature)
         && work.scope.stateSignature === fullSnapshot?.scope?.stateSignature
@@ -1153,6 +1161,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             parentId: item.parentId ? fullSnapshot.localIdByOpaqueId.get(item.parentId) || null : null
           })).filter((item) => item.classId);
       const canReuseStructure = !reviseStructure && savedStructure?.version === 'fixed-reorganization-structure-v17'
+        && (!instanceStructureContract || savedStructure.structureContract === instanceStructureContract)
         && (savedStructure.structureContextMode || 'selected_targets_only') === (work.structureContextMode || 'selected_targets_only')
         && (savedStructureIdentityMatches || approvedStructureContinuation)
         && (savedStructure?.structureSignature === structureSignature
@@ -1341,7 +1350,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           .filter((item) => ['new_top', 'new_middle'].includes(item.kind) && item.tempId)
           .map((item) => [item.tempId, item.key
             || (String(item.tempId).startsWith('reorg-middle-') ? item.tempId.slice('reorg-middle-'.length) : item.tempId)]));
-        const previousStructure = reviseStructure
+        const previousStructure = reviseStructure && savedStructureContractMatches
           ? (savedStructure?.categories || []).filter((item) => ['new_top', 'new_middle', 'existing_middle'].includes(item.kind)).map((item) => ({
             kind: item.kind,
             key: ['new_top', 'new_middle'].includes(item.kind) ? savedTemporaryKeysById.get(item.tempId) || null : null,
@@ -1720,6 +1729,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }));
         fixedStructurePlan = {
           version: 'fixed-reorganization-structure-v17', structureSignature,
+          ...(isInstanceStructurePlan ? { structureContract: INSTANCE_REORGANIZATION_STRUCTURE_CONTRACT } : {}),
           structureContextMode: work.structureContextMode || 'selected_targets_only',
           sourceFingerprint: fullSnapshot.fingerprint, sourceStateSignature: fullSnapshot.scope?.stateSignature || '',
           rootIds: [...(fullSnapshot.scope?.rootIds || [])],

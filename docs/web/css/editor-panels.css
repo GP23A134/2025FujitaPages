@@ -168,7 +168,7 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .instance-selection.is-collapsed .held-panel-toggle { display: none; }
 .instance-selection.is-collapsed #held-list-view:not([hidden]) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-top: 0.25rem; overflow: hidden; }
 .instance-selection.is-collapsed .held-panel-actions { display: none; }
-.instance-selection.is-collapsed .held-instance-list { flex: 1 1 auto; min-height: 2.5rem; max-height: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.instance-selection.is-collapsed .held-instance-list { flex: 1 1 auto; min-height: 2.5rem; max-height: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
 /* 保持中パネルの見出し・操作ボタン */
 .instance-selection h2,
 .instance-selection h3 {
@@ -667,7 +667,11 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
   border: 1px solid #bae6fd;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.85);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.held-instance-list::-webkit-scrollbar,
+.held-instance-table-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 .held-instance-table-container { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .held-instance-table-container[hidden] { display: none; }
@@ -677,7 +681,7 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .held-instance-table th:first-child { border-top-left-radius: 7px; border-bottom-left-radius: 0; }
 .held-instance-table th:last-child { border-top-right-radius: 7px; border-bottom-right-radius: 0; }
 .held-instance-table-header-wrap { box-sizing: border-box; flex: 0 0 auto; overflow: hidden; padding-right: var(--held-list-scrollbar-width, 0px); border-bottom: 1px solid #e2e8f0; border-radius: 7px 7px 0 0; background: #f1f5f9; }
-.held-instance-table-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.held-instance-table-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
 .held-instance-table-header { flex: 0 0 auto; }
 .held-instance-table-header th { background: transparent; border-bottom: 0; }
 .held-instance-table-header th:first-child { border-top-left-radius: 0; }
