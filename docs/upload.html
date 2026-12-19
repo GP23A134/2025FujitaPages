@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>データ追加・アップロード</title>
+  <link rel="icon" type="image/svg+xml" href="web/favicon.svg">
+  <link rel="stylesheet" href="web/css/input.css?v=20261218-input-handoff-v1">
+  <script src="web/js/shared/data-workspace.js?v=20261218-input-handoff-v1"></script>
+  <script src="web/js/input/tsv-import.js?v=20261218-classification-prototype-v2" defer></script>
+  <script src="web/js/shared/hierarchy-validation.js?v=20261112-shared-hierarchy-validation-v2"></script>
+  <script src="web/js/input/main.js?v=20261218-input-handoff-v1" defer></script>
+</head>
+<body>
+  <header class="converter-header">
+    <a href="index.html" class="back-link">データ一覧へ</a>
+    <p class="eyebrow">ADD DATA</p>
+    <h1>データ追加・アップロード</h1>
+    <p>データを読み込み、内容を確認して一覧に登録します。</p>
+  </header>
+  <main class="converter-main">
+    <section class="panel" aria-labelledby="current-data-title">
+      <div class="panel-heading"><div><p class="step-label">現在の保存データ</p><h2 id="current-data-title">Web出力JSONを変換</h2></div><span class="format-tag">インスタンス・クラス</span></div>
+      <p class="help-text"><code>web/data/generated/class-data.json</code> と <code>web/data/generated/instance-data.json</code> を読み込み、入力アプリの編集用データに変換します。内容を確認してから編集画面へ渡せます。</p>
+      <div class="panel-actions"><button id="load-current-data-button" class="button primary-button" type="button">2つのWeb出力JSONを変換</button></div>
+      <p id="current-data-status" class="status" role="status" aria-live="polite">2つのJSONはまだ変換されていません。</p>
+    </section>
+
+    <section class="panel" aria-labelledby="input-title">
+      <div class="panel-heading"><div><p class="step-label">STEP 1</p><h2 id="input-title">ファイルを選択</h2></div><span class="format-tag">JSON・TSV · 複数選択可</span></div>
+      <p class="help-text">SPARQL結果JSON（<code>results.bindings</code>）、クラス分類履歴の全件JSON、またはID・ラベルTSVを選択してください。TSVは列名あり・なしの両方に対応し、ID・ラベルのみの場合は未分類 <code>t_0</code> から始まります。SPARQL結果JSONは複数選択できます。</p>
+      <div id="drop-zone" class="drop-zone" tabindex="0">
+        <strong>対応ファイルをここにドロップ</strong>
+        <span>または</span>
+        <label class="button primary-button">ファイルを選択<input id="file-input" type="file" accept=".json,.tsv,application/json,text/tab-separated-values,text/plain" multiple></label>
+      </div>
+      <p id="file-count" class="file-count">ファイルは選択されていません。</p>
+      <ul id="file-list" class="file-list" hidden></ul>
+      <details id="conversion-settings" class="settings-panel" hidden>
+        <summary>ID・変数の対応を調整</summary>
+        <div class="settings-grid">
+          <label>インスタンスID変数<input id="instance-id-var" value="st" autocomplete="off"></label>
+          <label>インスタンス名変数<input id="instance-label-var" value="stLabel" autocomplete="off"></label>
+          <label>クラスID変数<input id="class-id-var" value="stc" autocomplete="off"></label>
+          <label>クラス名変数<input id="class-label-var" value="stcLabel" autocomplete="off"></label>
+          <label>所属関係のインスタンス変数<input id="membership-instance-var" value="st" autocomplete="off"></label>
+          <label>所属関係のクラス変数<input id="membership-class-var" value="stc" autocomplete="off"></label>
+          <label>階層の子クラス変数<input id="hierarchy-child-var" value="stClass" autocomplete="off"></label>
+          <label>階層の親クラス変数<input id="hierarchy-parent-var" value="stType" autocomplete="off"></label>
+          <label>インスタンスIDの接頭辞<input id="instance-id-prefix" placeholder="例: https://example.jp/instance/" autocomplete="off"></label>
+          <label>クラスIDの接頭辞<input id="class-id-prefix" placeholder="例: https://example.jp/class/" autocomplete="off"></label>
+          <label>新しい上位クラスIDの接頭辞<input id="top-class-id-prefix" value="t_" autocomplete="off"></label>
+          <label>新しい中間クラスIDの接頭辞<input id="middle-class-id-prefix" value="m_" autocomplete="off"></label>
+        </div>
+        <label class="setting-check"><input id="normalize-hierarchy-ids" type="checkbox" checked>読み込み済みの上位・中間クラスIDは連番の先頭0を除去</label>
+        <p class="settings-note">既存の接頭辞・IDは保ちます。新しい上位・中間クラスの採番設定は、編集画面にはまだ引き継ぎません。</p>
+        <div class="settings-actions"><button id="reconvert-button" type="button" class="button secondary-button">設定を反映して再変換</button></div>
+      </details>
+      <div class="panel-actions"><button id="convert-button" class="button primary-button" type="button" disabled>変換して確認</button></div>
+      <p id="status" class="status" role="status" aria-live="polite">対応ファイルを選択してください。</p>
+    </section>
+
+    <section id="result-panel" class="panel result-panel" hidden aria-labelledby="result-title">
+      <div class="panel-heading"><div><p class="step-label">STEP 2</p><h2 id="result-title">変換結果</h2></div><span class="success-tag">確認できます</span></div>
+      <div id="source-summary" class="source-summary"></div>
+      <section class="id-suggestion-panel" aria-labelledby="id-suggestion-title">
+        <h3 id="id-suggestion-title">IDの確認・提案</h3>
+        <div id="id-suggestions" class="id-suggestions"></div>
+      </section>
+      <div class="summary-grid" aria-label="変換後の件数">
+        <article><span>クラス</span><strong id="class-count">0</strong></article>
+        <article><span>インスタンス</span><strong id="instance-count">0</strong></article>
+        <article><span>所属関係</span><strong id="membership-count">0</strong></article>
+        <article><span>クラス階層</span><strong id="hierarchy-count">0</strong></article>
+      </div>
+      <div id="notices" class="notices"></div>
+      <div class="preview-grid">
+        <section class="preview-card"><h3>クラス・インスタンスデータ</h3><p id="base-output-info"></p><pre id="base-preview"></pre><button id="download-base" type="button" class="button secondary-button">JSONを保存</button></section>
+        <section id="hierarchy-output-card" class="preview-card" hidden><h3>クラス階層データ</h3><p id="hierarchy-output-info"></p><pre id="hierarchy-preview"></pre><button id="download-hierarchy" type="button" class="button secondary-button">JSONを保存</button></section>
+      </div>
+      <p class="result-note">登録したデータはIndexedDBに保存され、データ一覧から開けます。JSONの保存もできます。</p>
+      <div class="panel-actions"><button id="open-editor" type="button" class="button primary-button" disabled>一覧に登録</button></div>
+      <p id="handoff-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

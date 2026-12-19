@@ -7,15 +7,19 @@
   const WINDOW_NAME_PREFIX = 'fujita-workspace-session:';
   const FALLBACK_LOCK_CHANNEL = 'fujita-editor-workspace-session-lock';
   const DEFAULT_KEY = 'default';
+  const DATASET_LIST_KEY = 'dataset-list';
+  const DATASET_KEY_PREFIX = 'dataset:';
   let sessionId = '';
   let sessionKeys = null;
   let releaseSessionLock = null;
+  let activeDatasetId = '';
 
   const createSessionKeys = (id) => ({
     current: `session:${id}:current`,
     undo: `session:${id}:undo`,
     redo: `session:${id}:redo`,
-    selectionToRestore: `session:${id}:selection-to-restore`
+    selectionToRestore: `session:${id}:selection-to-restore`,
+    dataset: `session:${id}:dataset`
   });
   const makeId = () => globalThis.crypto?.randomUUID?.()
     || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -131,7 +135,7 @@
     if (!sourceId || sourceId === sessionId) return;
     const sourceKeys = createSessionKeys(sourceId);
     const targetKeys = requireSession();
-    const slots = ['current', 'undo', 'redo', 'selectionToRestore'];
+    const slots = ['current', 'undo', 'redo', 'selectionToRestore', 'dataset'];
     const database = await openDatabase();
     await new Promise((resolve, reject) => {
       const transaction = database.transaction(STORE, 'readwrite');
@@ -219,6 +223,7 @@
     }
     if (!supportsTabLocks && !supportsBroadcastChannel) await copySessionToCurrent(sourceSessionId);
     await copyLegacySession();
+    activeDatasetId = await withStore('readonly', (store) => store.get(sessionKeys.dataset)) || '';
     return sessionId;
   };
   const requireSession = () => {
@@ -238,6 +243,50 @@
     restoreDefault: async () => {
       const stored = await withStore('readonly', (store) => store.get(DEFAULT_KEY));
       return stored?.workspace || stored || null;
+    },
+    listDatasets: async () => (await withStore('readonly', (store) => store.get(DATASET_LIST_KEY))) || [],
+    getDataset: async (id) => id ? await withStore('readonly', (store) => store.get(`${DATASET_KEY_PREFIX}${id}`)) : null,
+    createDataset: async (workspace, name) => {
+      const id = makeId();
+      const now = new Date().toISOString();
+      const entry = {
+        id,
+        name: String(name || '').trim() || '名称未設定',
+        fileName: workspace.workspaceMeta?.fileName || '',
+        instanceCount: workspace.instanceData?.instances?.length || 0,
+        classCount: workspace.classData?.classes?.length || 0,
+        createdAt: now,
+        updatedAt: now
+      };
+      const database = await openDatabase();
+      await new Promise((resolve, reject) => {
+        const transaction = database.transaction(STORE, 'readwrite');
+        const store = transaction.objectStore(STORE);
+        const request = store.get(DATASET_LIST_KEY);
+        request.onsuccess = () => {
+          store.put({ ...entry, workspace }, `${DATASET_KEY_PREFIX}${id}`);
+          store.put([...(request.result || []), entry], DATASET_LIST_KEY);
+        };
+        request.onerror = () => transaction.abort();
+        transaction.oncomplete = () => { database.close(); resolve(); };
+        transaction.onerror = () => { database.close(); reject(transaction.error); };
+        transaction.onabort = () => { database.close(); reject(transaction.error || new Error('IndexedDB transaction aborted')); };
+      });
+      return entry;
+    },
+    activateDataset: async (id) => {
+      const record = await dataWorkspace.getDataset(id);
+      if (!record?.workspace) return null;
+      activeDatasetId = id;
+      await withStore('readwrite', (store) => {
+        store.put(record.workspace, requireSession().current);
+        store.put(id, requireSession().dataset);
+      });
+      return record.workspace;
+    },
+    deactivateDataset: async () => {
+      activeDatasetId = '';
+      await withStore('readwrite', (store) => store.delete(requireSession().dataset));
     },
     restore: async () => {
       const keys = requireSession();
@@ -264,6 +313,21 @@
           else store.delete(keys.undo);
           store.delete(keys.redo);
           store.put(workspace, keys.current);
+          if (activeDatasetId) {
+            const datasetRequest = store.get(`${DATASET_KEY_PREFIX}${activeDatasetId}`);
+            datasetRequest.onsuccess = () => {
+              if (!datasetRequest.result) return;
+              const updatedAt = new Date().toISOString();
+              const fileName = workspace.workspaceMeta?.fileName || datasetRequest.result.fileName;
+              const instanceCount = workspace.instanceData?.instances?.length || 0;
+              const classCount = workspace.classData?.classes?.length || 0;
+              store.put({ ...datasetRequest.result, workspace, fileName, instanceCount, classCount, updatedAt }, `${DATASET_KEY_PREFIX}${activeDatasetId}`);
+              const listRequest = store.get(DATASET_LIST_KEY);
+              listRequest.onsuccess = () => store.put((listRequest.result || []).map((item) => item.id === activeDatasetId
+                ? { ...item, fileName, instanceCount, classCount, updatedAt }
+                : item), DATASET_LIST_KEY);
+            };
+          }
         };
         transaction.oncomplete = () => { database.close(); resolve(); };
         transaction.onerror = () => { database.close(); reject(transaction.error); };

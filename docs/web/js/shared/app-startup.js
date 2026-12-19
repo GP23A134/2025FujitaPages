@@ -20,12 +20,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (script.src.includes('/shared/data-workspace.js')) {
       await window.dataWorkspace.beginSession();
       window.addEventListener('pagehide', () => window.dataWorkspace.releaseSession(), { once: true });
-      const workspace = await window.dataWorkspace.restore() || await window.dataWorkspace.restoreDefault();
+      const selectedDatasetId = new URLSearchParams(window.location.search).get('datasetId');
+      const workspace = selectedDatasetId
+        ? await window.dataWorkspace.activateDataset(selectedDatasetId)
+        : await window.dataWorkspace.restore() || await window.dataWorkspace.restoreDefault();
       if (!workspace) {
         const nextPage = document.body.dataset.mode === 'edit'
           ? pageMode === 'hierarchy' ? 'edit.html?mode=hierarchy' : 'edit.html'
           : 'browse.html';
-        window.location.replace(`index.html?next=${encodeURIComponent(nextPage)}&convert=1`);
+        window.location.replace(`upload.html?next=${encodeURIComponent(nextPage)}&convert=1`);
         return;
       }
       window.appData = workspace;

@@ -7,7 +7,8 @@
 | パス | 役割 |
 | --- | --- |
 | `shared/tree.js` | 閲覧・編集画面で共用する階層モデル、ツリー描画、検索処理 |
-| `input/main.js` | 現行Web出力データ、SPARQL結果JSON、保存済み分類履歴の読み込み、JSON保存と作業データへの受け渡し |
+| `input/dataset-list.js` | プログラム内データとIndexedDB登録データの一覧表示 |
+| `input/main.js` | SPARQL結果JSON、分類履歴JSON、TSVの変換とIndexedDBへの登録 |
 | `browse/` | 閲覧画面の初期化、ツリー・一覧の表示、集計、検索や絞り込み |
 | `editor/` | 編集画面の状態管理、保持パネル、ツリー編集、保存とイベント |
 | `editor/chat-next/` | 現在起動する新チャットの会話判断・API設定・保存境界 |
@@ -16,7 +17,7 @@
 
 ## 読み込み方
 
-- `index.html`は`input/main.js`で入力データを変換します。`browse.html`は変換済みデータの復元後、`shared/tree.js`と`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
+- `index.html`はプログラム内データとIndexedDBに登録したデータの一覧を表示します。`upload.html`はデータを変換してIndexedDBに登録します。`browse.html`は選択されたデータの復元後、`shared/tree.js`と`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
 - `edit.html`は変換済みデータの復元後、`shared/tree.js`と`editor/`のスクリプトを読み込みます。`state.js`が編集状態と共通操作を準備し、パネル・ツリー・イベントの各モジュールが順に利用します。
 - 閲覧・編集画面の従来スクリプトは通常のスクリプトとしてHTMLに記載した順で動きます。依存関係があるため、読み込み順を変える場合は参照先も確認してください。
 - AI相談は`edit.html`から`editor/chat-next/entry.js`を読み込みます。旧`editor/chat/`は移行元として残していますが、画面からは起動しません。新構成の未接続機能と境界は[chat-next README](editor/chat-next/README.md)を参照してください。

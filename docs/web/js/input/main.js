@@ -30,7 +30,7 @@
   let converted = null;
   let hasSavedSettings = false;
   let currentWebDataPromise = null;
-  editorButton.textContent = nextPage === 'browse.html' ? '閲覧画面で開く' : '分類モードで開く';
+  editorButton.textContent = '一覧に登録';
 
   const getCurrentWebData = () => {
     if (!currentWebDataPromise) {
@@ -554,12 +554,20 @@
       await workspaceSession;
       if (sessionError) throw sessionError;
       const workspace = buildWorkspace(converted);
-      await window.dataWorkspace.rememberDefault(workspace);
-      await window.dataWorkspace.save(workspace);
-      handoffStatus.textContent = nextPage === 'browse.html'
-        ? 'データを保存しました。閲覧画面を開いています…'
-        : 'データを保存しました。分類モードを開いています…';
-      window.location.assign(nextPage);
+      const isProgramData = converted.sourceFiles.some((source) => source.name === 'web/data/generated/');
+      if (isProgramData) {
+        await window.dataWorkspace.deactivateDataset();
+        await window.dataWorkspace.rememberDefault(workspace);
+        await window.dataWorkspace.save(workspace);
+        handoffStatus.textContent = nextPage === 'browse.html'
+          ? 'プログラム内のデータを開いています…'
+          : 'プログラム内のデータを分類モードで開いています…';
+        window.location.assign(nextPage);
+        return;
+      }
+      const entry = await window.dataWorkspace.createDataset(workspace, selectedFiles.map((file) => file.name).join(' + ') || '名称未設定');
+      handoffStatus.textContent = `「${entry.name}」をIndexedDBに保存しました。一覧へ戻ります…`;
+      window.location.assign('index.html');
     } catch (error) {
       editorButton.disabled = false;
       handoffStatus.textContent = error.message || '編集画面へデータを渡せませんでした。';
