@@ -20,15 +20,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (script.src.includes('/shared/data-workspace.js')) {
       await window.dataWorkspace.beginSession();
       window.addEventListener('pagehide', () => window.dataWorkspace.releaseSession(), { once: true });
-      const selectedDatasetId = new URLSearchParams(window.location.search).get('datasetId');
-      const workspace = selectedDatasetId
-        ? await window.dataWorkspace.activateDataset(selectedDatasetId)
-        : await window.dataWorkspace.restore() || await window.dataWorkspace.restoreDefault();
+      const params = new URLSearchParams(window.location.search);
+      const selectedDatasetId = params.get('datasetId');
+      const programData = window.appData?.classData && window.appData?.instanceData ? window.appData : null;
+      let workspace;
+      if (selectedDatasetId) workspace = await window.dataWorkspace.activateDataset(selectedDatasetId);
+      else if (params.get('source') === 'program') workspace = await window.dataWorkspace.openProgramWorkspace(programData);
+      else workspace = await window.dataWorkspace.restore()
+        || await window.dataWorkspace.restoreDefault()
+        || await window.dataWorkspace.openProgramWorkspace(programData);
       if (!workspace) {
-        const nextPage = document.body.dataset.mode === 'edit'
-          ? pageMode === 'hierarchy' ? 'edit.html?mode=hierarchy' : 'edit.html'
-          : 'browse.html';
-        window.location.replace(`upload.html?next=${encodeURIComponent(nextPage)}&convert=1`);
+        window.location.replace('index.html');
         return;
       }
       window.appData = workspace;

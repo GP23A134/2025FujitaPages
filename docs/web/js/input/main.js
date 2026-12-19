@@ -14,10 +14,7 @@
   const settingsStorageKey = 'fujita.web-input.sparql-converter.settings.v1';
   const editorButton = document.getElementById('open-editor');
   const handoffStatus = document.getElementById('handoff-status');
-  const requestedNextPage = new URLSearchParams(window.location.search).get('next');
-  const nextPage = ['browse.html', 'edit.html?mode=hierarchy'].includes(requestedNextPage) ? requestedNextPage : 'edit.html';
-  const loadCurrentDataButton = document.getElementById('load-current-data-button');
-  const currentDataStatus = document.getElementById('current-data-status');
+  const datasetNameInput = document.getElementById('dataset-name');
   let sessionError = null;
   const workspaceSession = window.dataWorkspace.beginSession().catch((error) => {
     sessionError = error;
@@ -156,9 +153,11 @@
     fileCount.textContent = selectedFiles.length ? `${selectedFiles.length}ファイル選択中` : 'ファイルは選択されていません。';
     fileList.hidden = selectedFiles.length === 0;
     conversionSettings.hidden = selectedFiles.length === 0;
-    convertButton.disabled = selectedFiles.length === 0;
+    fileInput.disabled = !datasetNameInput.value.trim();
+    convertButton.disabled = selectedFiles.length === 0 || !datasetNameInput.value.trim();
   };
   const addFiles = (files) => {
+    if (!datasetNameInput.value.trim()) return setStatus('最初にデータ名を入力してください。');
     [...(files || [])].forEach(appendFile);
     fileInput.value = '';
     converted = null;
@@ -216,7 +215,7 @@
     }
     document.getElementById('download-base').disabled = false;
     document.getElementById('download-hierarchy').disabled = !output.hierarchyData;
-    editorButton.disabled = false;
+    editorButton.disabled = !datasetNameInput.value.trim();
     notices.replaceChildren();
     const noticeLines = [
       `ラベルなし: クラス ${output.unlabeledClasses}件、インスタンス ${output.unlabeledInstances}件`,
@@ -258,6 +257,7 @@
   };
   const convert = async () => {
     if (!selectedFiles.length) return;
+    if (!datasetNameInput.value.trim()) return setStatus('最初にデータ名を入力してください。', true);
     convertButton.disabled = true;
     setStatus('ファイル形式を判別して変換しています。');
     try {
@@ -363,7 +363,7 @@
       editorButton.disabled = true;
       setStatus(error.message || '変換に失敗しました。', true);
     } finally {
-      convertButton.disabled = selectedFiles.length === 0;
+      convertButton.disabled = selectedFiles.length === 0 || !datasetNameInput.value.trim();
     }
   };
   const loadHistory = async (file, snapshot) => {
@@ -426,63 +426,6 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = fileName; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
-  const loadCurrentData = async () => {
-    loadCurrentDataButton.disabled = true;
-    currentDataStatus.textContent = '現在のWeb出力データを読み込んでいます。';
-    currentDataStatus.classList.remove('is-error');
-    try {
-      const current = await getCurrentWebData();
-      const hierarchyClasses = current?.classData?.classes;
-      const targets = current?.targetClassData?.classes;
-      const relations = current?.classData?.relations;
-      const instances = current?.instanceData?.instances;
-      const memberships = current?.instanceClassData?.relations;
-      if (![hierarchyClasses, targets, relations, instances, memberships].every(Array.isArray)) {
-        throw new Error('現在のWeb出力データが揃っていません。');
-      }
-      const classes = [
-        ...hierarchyClasses.map((item) => ({ ...item })),
-        ...targets.map((item) => ({ ...item, type: 'class' }))
-      ];
-      const classInstances = {
-        classes: targets.map((item) => ({ ...item, type: 'class' })),
-        instances: instances.map((item) => ({ ...item })),
-        classRelations: [],
-        instanceClassRelations: memberships.map((item) => ({ ...item }))
-      };
-      converted = {
-        sourceFiles: [{
-          name: 'web/data/generated/', rowCount: classes.length,
-          detail: `現在のWeb出力 ${instances.length.toLocaleString('ja-JP')}インスタンス / ${targets.length.toLocaleString('ja-JP')}クラス / ${memberships.length.toLocaleString('ja-JP')}所属`
-        }],
-        idProposals: {
-          variables: {}, missingInstanceIds: 0, missingClassIds: 0,
-          instancePrefix: '', classPrefix: '',
-          topClassPrefix: document.getElementById('top-class-id-prefix').value.trim(),
-          middleClassPrefix: document.getElementById('middle-class-id-prefix').value.trim()
-        },
-        classInstanceData: classInstances,
-        hierarchyData: { classes, relations: relations.map(({ child, parent }) => ({ child, parent })) },
-        unlabeledClasses: classes.filter((item) => !String(item.label || '').trim()).length,
-        unlabeledInstances: instances.filter((item) => !String(item.label || '').trim()).length,
-        unassignedInstances: instances.length - new Set(memberships.map((item) => item.instance)).size
-      };
-      selectedFiles = [];
-      renderFileList();
-      showPreview(converted);
-      setStatus('現在のWeb出力データをJSON形式にまとめました。');
-      currentDataStatus.textContent = '読み込みました。下の確認欄からインスタンス・クラスJSONと階層JSONを保存できます。';
-    } catch (error) {
-      converted = null;
-      resultPanel.hidden = true;
-      editorButton.disabled = true;
-      currentDataStatus.textContent = error.message || '現在のWeb出力データを読み込めませんでした。';
-      currentDataStatus.classList.add('is-error');
-    } finally {
-      loadCurrentDataButton.disabled = false;
-    }
   };
 
   const buildWorkspace = (output) => {
@@ -554,20 +497,15 @@
       await workspaceSession;
       if (sessionError) throw sessionError;
       const workspace = buildWorkspace(converted);
-      const isProgramData = converted.sourceFiles.some((source) => source.name === 'web/data/generated/');
-      if (isProgramData) {
-        await window.dataWorkspace.deactivateDataset();
-        await window.dataWorkspace.rememberDefault(workspace);
-        await window.dataWorkspace.save(workspace);
-        handoffStatus.textContent = nextPage === 'browse.html'
-          ? 'プログラム内のデータを開いています…'
-          : 'プログラム内のデータを分類モードで開いています…';
-        window.location.assign(nextPage);
-        return;
-      }
-      const entry = await window.dataWorkspace.createDataset(workspace, selectedFiles.map((file) => file.name).join(' + ') || '名称未設定');
+      const name = datasetNameInput.value.trim();
+      if (!name) throw new Error('最初にデータ名を入力してください。');
+      const preferredMode = document.querySelector('input[name="dataset-open-mode"]:checked')?.value || 'classification';
+      const entry = await window.dataWorkspace.createDataset(workspace, name, preferredMode);
       handoffStatus.textContent = `「${entry.name}」をIndexedDBに保存しました。一覧へ戻ります…`;
-      window.location.assign('index.html');
+      datasetNameInput.value = '';
+      selectedFiles = [];
+      renderFileList();
+      window.inputAppShowList();
     } catch (error) {
       editorButton.disabled = false;
       handoffStatus.textContent = error.message || '編集画面へデータを渡せませんでした。';
@@ -576,7 +514,14 @@
   });
 
   fileInput.addEventListener('change', () => addFiles(fileInput.files));
-  loadCurrentDataButton.addEventListener('click', loadCurrentData);
+  datasetNameInput.addEventListener('input', () => {
+    const hasName = Boolean(datasetNameInput.value.trim());
+    fileInput.disabled = !hasName;
+    convertButton.disabled = !selectedFiles.length || !hasName;
+    if (hasName && !selectedFiles.length) setStatus('ファイルを選択してください。');
+    if (!hasName) setStatus('最初にデータ名を入力してください。');
+    editorButton.disabled = !hasName || !converted;
+  });
   settingIds.forEach((id) => document.getElementById(id).addEventListener('change', () => {
     const values = currentSettings();
     try { localStorage.setItem(settingsStorageKey, JSON.stringify(values)); } catch {}
@@ -605,9 +550,4 @@
   document.getElementById('download-base').addEventListener('click', () => converted && download('class-instance-data.json', converted.classInstanceData));
   document.getElementById('download-hierarchy').addEventListener('click', () => converted?.hierarchyData && download('class-hierarchy-data.json', converted.hierarchyData));
 
-  if (new URLSearchParams(window.location.search).get('convert') === '1') {
-    loadCurrentData().then(() => {
-      if (converted) editorButton.click();
-    });
-  }
 })();

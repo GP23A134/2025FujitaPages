@@ -246,12 +246,13 @@
     },
     listDatasets: async () => (await withStore('readonly', (store) => store.get(DATASET_LIST_KEY))) || [],
     getDataset: async (id) => id ? await withStore('readonly', (store) => store.get(`${DATASET_KEY_PREFIX}${id}`)) : null,
-    createDataset: async (workspace, name) => {
+    createDataset: async (workspace, name, preferredMode = 'classification') => {
       const id = makeId();
       const now = new Date().toISOString();
       const entry = {
         id,
         name: String(name || '').trim() || '名称未設定',
+        preferredMode: preferredMode === 'hierarchy' ? 'hierarchy' : 'classification',
         fileName: workspace.workspaceMeta?.fileName || '',
         instanceCount: workspace.instanceData?.instances?.length || 0,
         classCount: workspace.classData?.classes?.length || 0,
@@ -283,6 +284,28 @@
         store.put(id, requireSession().dataset);
       });
       return record.workspace;
+    },
+    openProgramWorkspace: async (workspace) => {
+      if (!workspace?.classData || !workspace?.instanceData) return null;
+      activeDatasetId = '';
+      const keys = requireSession();
+      const current = await withStore('readonly', (store) => store.get(keys.current));
+      if (current?.workspaceMeta?.kind === 'program') {
+        await withStore('readwrite', (store) => store.delete(keys.dataset));
+        return current;
+      }
+      const programWorkspace = {
+        ...workspace,
+        workspaceMeta: { ...(workspace.workspaceMeta || {}), kind: 'program', fileName: 'プログラム内データ' }
+      };
+      await withStore('readwrite', (store) => {
+        store.put(programWorkspace, keys.current);
+        store.delete(keys.undo);
+        store.delete(keys.redo);
+        store.delete(keys.dataset);
+        store.delete(keys.selectionToRestore);
+      });
+      return programWorkspace;
     },
     deactivateDataset: async () => {
       activeDatasetId = '';

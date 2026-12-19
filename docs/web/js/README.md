@@ -17,7 +17,7 @@
 
 ## 読み込み方
 
-- `index.html`はプログラム内データとIndexedDBに登録したデータの一覧を表示します。`upload.html`はデータを変換してIndexedDBに登録します。`browse.html`は選択されたデータの復元後、`shared/tree.js`と`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
+- `index.html`はプログラム内データとIndexedDBに登録したデータの一覧を表示し、同じ画面のアップロードモードで追加データを登録します。`browse.html`は選択されたデータの復元後、`shared/tree.js`と`browse/`のスクリプトを読み込みます。`bootstrap.js`が画面要素と共通状態を初期化し、後続モジュールがそれを使います。
 - `edit.html`は変換済みデータの復元後、`shared/tree.js`と`editor/`のスクリプトを読み込みます。`state.js`が編集状態と共通操作を準備し、パネル・ツリー・イベントの各モジュールが順に利用します。
 - 閲覧・編集画面の従来スクリプトは通常のスクリプトとしてHTMLに記載した順で動きます。依存関係があるため、読み込み順を変える場合は参照先も確認してください。
 - AI相談は`edit.html`から`editor/chat-next/entry.js`を読み込みます。旧`editor/chat/`は移行元として残していますが、画面からは起動しません。新構成の未接続機能と境界は[chat-next README](editor/chat-next/README.md)を参照してください。
