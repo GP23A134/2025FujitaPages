@@ -242,42 +242,16 @@ export function createHandleTurn({
     throw new TypeError('計画作成と会話状態取得の依存が必要です。');
   }
 
-  const planUserTurn = async ({ conversationState, message, signal, uiSnapshot }) => {
-    if (window.appMode === 'instance' && message.trim() === '上位クラス構造案を作成する') {
-      return {
-        turnDisposition: 'start_work', status: 'ready', taskType: 'change',
-        structureMode: 'existing', reorganizationStyle: 'not_applicable',
-        targetTypes: ['middle', 'class'],
-        summary: '選択範囲をまとめる上位クラスの構造案を作成する。',
-        reply: '選択範囲をもとに上位クラスの構造案を作成します。今回は上位クラスの追加案だけを提示します。',
-        executionBrief: {
-          objective: '選択中の末端クラスとインスタンスをまとめる上位クラス構造案を作成する。',
-          successCriteria: ['上位クラスの追加案だけを提示する', '既存構造の移動・改名・削除を含めない'],
-          expectedResult: '確認して適用できる上位クラス構造案'
-        },
-        steps: [], dataNeeds: {
-          hierarchyIndex: true, selectedClassDetails: true, parentContext: 'none', instanceContext: 'none'
-        },
-        scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false },
-        changeOperations: ['add_top_class'], questions: [], unsupportedParts: []
-      };
-    }
-    return planTurn({ conversationState, message, signal, uiSnapshot });
-  };
-
   return async function handleTurn({ conversationId, message, signal, uiSnapshot = null, onProgress = null, skipToolOrchestration = false, toolSelectedPlan = null }) {
     if (typeof conversationId !== 'string' || !conversationId.trim()) throw new TypeError('会話IDが必要です。');
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('送信文が必要です。');
 
     const conversationState = await getConversationState({ conversationId });
-    const fixedUpperStructureRequest = window.appMode === 'instance'
-      && message.trim() === '上位クラス構造案を作成する';
     const pendingInteraction = conversationState.pendingInteraction || null;
     const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
     const structureApprovalPending = hasPendingWork && pendingInteraction.id === 'reorganization-structure-approval';
     const scopeMismatchPending = hasPendingWork && pendingInteraction.id === 'reorganization-scope-mismatch';
-    const consultationOnly = !fixedUpperStructureRequest && !hasPendingWork
-      && !isExplicitChangeRequest(message) && isConsultationOnlyRequest(message);
+    const consultationOnly = !hasPendingWork && !isExplicitChangeRequest(message) && isConsultationOnlyRequest(message);
     let pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
     let pendingAnswer = hasPendingWork && !structureApprovalPending
       && isExplicitPendingAnswer(message, pendingInteraction);
@@ -311,7 +285,7 @@ export function createHandleTurn({
         changeOperations: [], questions: [], unsupportedParts: [],
         dataNeeds: { hierarchyIndex: false, selectedClassDetails: false, parentContext: 'none', instanceContext: 'none' },
         scopeNeeds: { referenceBeyondSelection: false, changeBeyondSelection: false }
-      } : await planUserTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      } : await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
       pendingAnswer = ['answer_pending', 'continue_work'].includes(plannedTurn?.turnDisposition);
       pendingQuestion = !directStructureLabelReplan && plannedTurn?.turnDisposition === 'respond';
       if (!pendingAnswer && !pendingQuestion) {
@@ -342,7 +316,7 @@ export function createHandleTurn({
       pendingAnswer = true;
     }
     if (pendingQuestion) {
-      const rawPlan = plannedTurn || await planUserTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      const rawPlan = plannedTurn || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
       const plan = convertAccidentalChangePlanToConsultation(rawPlan);
       const needsData = plan.dataNeeds.hierarchyIndex || plan.dataNeeds.selectedClassDetails
         || plan.dataNeeds.parentContext !== 'none' || plan.dataNeeds.instanceContext !== 'none';
@@ -363,7 +337,7 @@ export function createHandleTurn({
         pendingInteraction, workId: conversationState.activeWorkId, pendingWorkPreserved: true
       };
     }
-    if (!fixedUpperStructureRequest && !hasPendingWork && !consultationOnly && !skipToolOrchestration
+    if (!hasPendingWork && !consultationOnly && !skipToolOrchestration
       && featureFlags.toolOrchestration && toolOrchestrator && isExplicitChangeRequest(message)) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
@@ -389,7 +363,7 @@ export function createHandleTurn({
     const selectedPlan = !conversationState.activeWork && !conversationState.pendingInteraction
       ? createToolSelectedPlan(message, toolSelectedPlan)
       : null;
-    const rawPlan = selectedPlan || plannedTurn || await planUserTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    const rawPlan = selectedPlan || plannedTurn || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
     const receivedPlan = consultationOnly && ['start_work', 'continue_work'].includes(rawPlan?.turnDisposition)
       ? convertAccidentalChangePlanToConsultation(rawPlan)
       : rawPlan;

@@ -1,4 +1,4 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261220-structure-exclusion-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261220-unclassified-parent-v1';
 import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261216-no-required-structure-context-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 

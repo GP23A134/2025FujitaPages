@@ -1,5 +1,5 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261210-structure-context-choice-v1';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261216-ai-structure-reuse-v2';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v1';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v1';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -51,7 +51,7 @@ function parseStructureResponse(response, requireText) {
 }
 
 function orderCategoriesParentFirst(categories) {
-  const byKey = new Map((categories || []).filter((item) => item?.k === 'new_middle'
+  const byKey = new Map((categories || []).filter((item) => ['new_top', 'new_middle'].includes(item?.k)
     && typeof item.i === 'string' && item.i).map((item) => [item.i, item]));
   const result = [];
   const visited = new Set();
@@ -72,7 +72,7 @@ function orderCategoriesParentFirst(categories) {
 
 function categoryIdentity(item) {
   if (item?.k === 'existing_middle' && typeof item.c === 'string' && item.c) return `existing:${item.c}`;
-  if (item?.k === 'new_middle' && typeof item.i === 'string' && item.i) return `new:${item.i}`;
+  if (['new_top', 'new_middle'].includes(item?.k) && typeof item.i === 'string' && item.i) return `new:${item.i}`;
   return `fallback:${JSON.stringify([item?.k || '', item?.n || '', item?.p || null, item?.q || null, item?.r || ''])}`;
 }
 
@@ -96,7 +96,7 @@ function collectAffectedCategoryIdentities(categories, invalidCategories) {
 }
 
 function collectRepairParentContext(categories, affectedIdentities) {
-  const byNewKey = new Map((categories || []).filter((item) => item?.k === 'new_middle' && item.i)
+  const byNewKey = new Map((categories || []).filter((item) => ['new_top', 'new_middle'].includes(item?.k) && item.i)
     .map((item) => [item.i, item]));
   const byExistingId = new Map((categories || []).filter((item) => item?.k === 'existing_middle' && item.c)
     .map((item) => [item.c, item]));
@@ -185,7 +185,7 @@ async function requestSingleReorganizationStructurePlan({
           ...selectedInput,
           input: [
             ...selectedInput.input,
-            { role: 'user', content: '前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。対象全体を分類できる構造案を親から子の順に返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_middleをそのまま引き継がないでください。revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。' }
+            { role: 'user', content: '前回の応答ではcategoriesが空でした。categoriesを空配列で返してはいけません。対象全体を分類できる構造案を親から子の順に返してください。修正依頼では最新の依頼に基づいて新設クラス案を作り直し、previousStructure内のnew_top/new_middleをそのまま引き継がないでください。未分類ルートの場合にだけ新設上位クラスnew_topを作り、その下に中間クラスを配置してください。revisionScopeがpartialの場合、selectedStructureNodesにない既存クラスは親子関係と分類基準を変えず省略しないでください。修正対象を特定できない場合も新設案を新しく作り、カテゴリを省略しないでください。' }
           ]
         };
         continue;
@@ -203,7 +203,7 @@ async function requestSingleReorganizationStructurePlan({
           const parentContext = collectRepairParentContext(repairPlan.categories, affectedIdentities);
           const invalidDetails = remainingInvalidDestinations.map((item) =>
             `「${String(item.n || '名称未指定').slice(0, 80)}」: ${(item.invalidReasons || ['分類先の指定が許可範囲外']).join('、')}`);
-          const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合は、eligibleDestinationsのselected=true候補のIDをcへそのまま指定し、i=nullにしてください。new_middleを使う場合はc=nullと一意なiを指定してください。既存クラスを使うか新設するかは分類内容で判断し、名前の一致で変更しません。既存クラスと同名のnew_middleも指定できます。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
+          const repairInstruction = `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
           const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
           let sourcePayload = {};
           try {
@@ -460,10 +460,10 @@ export async function requestReorganizationStructurePlan(options) {
   let categories = [];
   for (const [groupIndex, group] of rootGroups.entries()) {
     let pending = partialPlans.filter((part) => part.groupKey === group.key).map((part, partIndex) => {
-      const keyMap = new Map(part.categories.filter((item) => item?.k === 'new_middle' && item.i)
+      const keyMap = new Map(part.categories.filter((item) => ['new_top', 'new_middle'].includes(item?.k) && item.i)
         .map((item) => [item.i, shortKey(`G${groupIndex}_P${partIndex}_`, `${groupIndex}:${partIndex}:${item.i}`)]));
       return part.categories.map((item) => ({ ...item,
-        ...(item?.k === 'new_middle' ? { i: keyMap.get(item.i) || item.i, q: keyMap.get(item.q) || item.q } : {})
+        ...(['new_top', 'new_middle'].includes(item?.k) ? { i: keyMap.get(item.i) || item.i, q: keyMap.get(item.q) || item.q } : {})
       }));
     });
     let round = 0;
@@ -506,9 +506,9 @@ export async function requestReorganizationStructurePlan(options) {
   }
   const globallyUniqueKeys = new Map();
   categories.forEach((item, index) => {
-    if (item?.k === 'new_middle' && item.i) globallyUniqueKeys.set(item.i, shortKey(`G${index}_`, `${index}:${item.i}`));
+    if (['new_top', 'new_middle'].includes(item?.k) && item.i) globallyUniqueKeys.set(item.i, shortKey(`G${index}_`, `${index}:${item.i}`));
   });
-  categories = categories.map((item) => item?.k === 'new_middle' ? ({
+  categories = categories.map((item) => ['new_top', 'new_middle'].includes(item?.k) ? ({
     ...item, i: globallyUniqueKeys.get(item.i) || item.i, q: globallyUniqueKeys.get(item.q) || item.q
   }) : item);
   const rawPlan = options.normalizePlan({ categories }, { phase: 'initial' });

@@ -354,7 +354,7 @@ function buildParentGroupedProposals(proposals, editor, structurePlanId, structu
   const sourceByMoveClassId = new Map();
 
   for (const addition of structurePlan?.additions || []) {
-    if (!addition?.temporaryId || !addition?.parentId) continue;
+    if (!addition?.temporaryId || (!addition?.parentId && addition.classType !== 'top')) continue;
     const operation = {
       type: 'addClass', temporaryId: addition.temporaryId, label: addition.label,
       parentId: addition.parentId, classType: addition.classType || 'middle',

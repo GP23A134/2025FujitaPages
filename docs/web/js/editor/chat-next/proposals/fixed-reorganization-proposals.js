@@ -3,7 +3,7 @@ function plannedAdditionOperationMatches(operation, addition) {
   const expectedParentId = addition?.parentId || null;
   const actualParentId = parent?.kind === 'temporary_class' ? parent.tempId
     : parent?.kind === 'existing_class' ? parent.classId : null;
-  return operation?.type === 'add_middle_class'
+  return operation?.type === (addition?.classType === 'top' ? 'add_top_class' : 'add_middle_class')
     && operation.tempId === addition?.temporaryId
     && actualParentId === expectedParentId;
 }
@@ -16,7 +16,7 @@ function plannedAdditionOperationMatches(operation, addition) {
 export function completeFixedReorganizationProposals(response, structurePlan) {
   if (!structurePlan || !Array.isArray(response?.proposals) || !Array.isArray(structurePlan.additions)) return response;
   const planned = new Map(structurePlan.additions
-    .filter((item) => item?.classType === 'middle' && item.temporaryId && item.parentId)
+    .filter((item) => item?.temporaryId && (item.classType === 'top' || item.parentId))
     .map((item) => [item.temporaryId, item]));
   if (!planned.size) return response;
 
@@ -26,13 +26,13 @@ export function completeFixedReorganizationProposals(response, structurePlan) {
   const preparedProposals = [];
   for (const proposal of response.proposals) {
     const operations = (Array.isArray(proposal?.operations) ? proposal.operations : []).map((operation) => {
-      const plannedAddition = operation?.type === 'add_middle_class'
+      const plannedAddition = ['add_top_class', 'add_middle_class'].includes(operation?.type)
         ? planned.get(operation.tempId) : null;
       if (plannedAddition) {
         return {
           ...operation,
           label: plannedAddition.label,
-          newParent: planned.has(plannedAddition.parentId)
+        newParent: plannedAddition.classType === 'top' ? null : planned.has(plannedAddition.parentId)
             ? { kind: 'temporary_class', classId: null, tempId: plannedAddition.parentId }
             : { kind: 'existing_class', classId: plannedAddition.parentId, tempId: null }
         };
@@ -54,7 +54,7 @@ export function completeFixedReorganizationProposals(response, structurePlan) {
     if (moves.length && destinations.size > 1 && !destinations.has('invalid')
       && !alternativeProposalIds.has(proposal?.id)
       && operations.every((operation) => operation?.type?.startsWith('move_')
-        || (operation?.type === 'add_middle_class'
+        || (['add_top_class', 'add_middle_class'].includes(operation?.type)
           && plannedAdditionOperationMatches(operation, planned.get(operation.tempId))))) {
       let index = 0;
       for (const destination of destinations) {
@@ -117,17 +117,17 @@ export function completeFixedReorganizationProposals(response, structurePlan) {
     chain.reverse();
 
     const existingById = new Map(operations
-      .filter((operation) => operation?.type === 'add_middle_class' && operation.tempId)
+      .filter((operation) => ['add_top_class', 'add_middle_class'].includes(operation?.type) && operation.tempId)
       .map((operation) => [operation.tempId, operation]));
     const chainOperations = chain.map((addition) => existingById.get(addition.temporaryId) || {
-      type: 'add_middle_class', target: null,
-      newParent: planned.has(addition.parentId)
+      type: addition.classType === 'top' ? 'add_top_class' : 'add_middle_class', target: null,
+      newParent: addition.classType === 'top' ? null : planned.has(addition.parentId)
         ? { kind: 'temporary_class', classId: null, tempId: addition.parentId }
         : { kind: 'existing_class', classId: addition.parentId, tempId: null },
       tempId: addition.temporaryId, label: addition.label
     });
     const remaining = operations.filter((operation) =>
-      !(operation?.type === 'add_middle_class' && planned.has(operation.tempId)));
+      !(['add_top_class', 'add_middle_class'].includes(operation?.type) && planned.has(operation.tempId)));
     return { ...proposal, operations: [...chainOperations, ...remaining] };
   }).filter(Boolean);
 

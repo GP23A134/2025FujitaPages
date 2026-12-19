@@ -9,24 +9,24 @@ export function applyDirectStructureLabelOverrides(categories, selectedStructure
   const result = [...(categories || [])];
   for (const [selectionKey, label] of labelsByKey) {
     const key = selectionKey.startsWith('new:') ? selectionKey.slice(4) : '';
-    if (!key || result.some((category) => category?.k === 'new_middle' && category.i === key)) continue;
-    const previous = (previousStructure || []).find((item) => item?.kind === 'new_middle' && item.key === key);
+    if (!key || result.some((category) => ['new_top', 'new_middle'].includes(category?.k) && category.i === key)) continue;
+    const previous = (previousStructure || []).find((item) => ['new_top', 'new_middle'].includes(item?.kind) && item.key === key);
     if (!previous) continue;
     const restored = {
-      k: 'new_middle', c: null, i: key, n: label,
+      k: previous.kind, c: null, i: key, n: label,
       p: previous.parentId || null, q: previous.parentKey || null, r: previous.criteria || ''
     };
     const previousIndex = previousStructure.indexOf(previous);
     const insertIndex = result.findIndex((category) => {
       const matchingPrevious = previousStructure.findIndex((item) => item?.kind === category?.k
-        && (category?.k === 'new_middle' ? item.key === category.i : item.classId === category.c));
+        && (['new_top', 'new_middle'].includes(category?.k) ? item.key === category.i : item.classId === category.c));
       return matchingPrevious > previousIndex;
     });
     if (insertIndex < 0) result.push(restored);
     else result.splice(insertIndex, 0, restored);
   }
   return result.map((category) => {
-    if (category?.k !== 'new_middle' || typeof category.i !== 'string') return category;
+    if (!['new_top', 'new_middle'].includes(category?.k) || typeof category.i !== 'string') return category;
     const label = labelsByKey.get(`new:${category.i}`);
     return label ? { ...category, n: label } : category;
   });
@@ -40,11 +40,11 @@ export function applyDirectStructurePlanLabelOverrides(structurePlan, selectedSt
     .map((item) => [item.key.slice(4), item.label.trim().slice(0, 160)]));
   if (!labelsByKey.size) return structurePlan;
   const categories = structurePlan.categories.map((category) => {
-    const label = category?.kind === 'new_middle' ? labelsByKey.get(category.key) : null;
+    const label = ['new_top', 'new_middle'].includes(category?.kind) ? labelsByKey.get(category.key) : null;
     return label ? { ...category, label } : category;
   });
   const labelByTemporaryId = new Map(categories
-    .filter((category) => category?.kind === 'new_middle' && labelsByKey.has(category.key))
+    .filter((category) => ['new_top', 'new_middle'].includes(category?.kind) && labelsByKey.has(category.key))
     .map((category) => [category.tempId, category.label]));
   const additions = (structurePlan.additions || []).map((addition) => labelByTemporaryId.has(addition.temporaryId)
     ? { ...addition, label: labelByTemporaryId.get(addition.temporaryId) } : addition);
@@ -53,12 +53,12 @@ export function applyDirectStructurePlanLabelOverrides(structurePlan, selectedSt
 
 export function resetDraftNewStructureCategories(categories, previousStructure = [], revisionScope = 'full', selectedStructureNodes = []) {
   const current = Array.isArray(categories) ? [...categories] : [];
-  const previousCategories = (previousStructure || []).filter((item) => ['existing_middle', 'new_middle'].includes(item?.kind));
+  const previousCategories = (previousStructure || []).filter((item) => ['existing_middle', 'new_middle', 'new_top'].includes(item?.kind));
   const previousExisting = previousCategories.filter((item) => item.kind === 'existing_middle');
   const selectedKeys = new Set((selectedStructureNodes || []).map((item) => item?.key).filter(Boolean));
   const categoryKey = (item) => item?.k === 'existing_middle' && item.c
     ? `existing:${item.c}`
-    : item?.k === 'new_middle' && item.i ? `new:${item.i}` : '';
+    : ['new_top', 'new_middle'].includes(item?.k) && item.i ? `new:${item.i}` : '';
   const returnedKeys = new Set(current.map(categoryKey).filter(Boolean));
   const retained = !current.length
     ? revisionScope === 'partial'
@@ -72,13 +72,13 @@ export function resetDraftNewStructureCategories(categories, previousStructure =
     k: 'existing_middle', c: item.classId, i: null, n: item.label,
     p: item.parentId, q: item.parentKey || null, r: item.criteria
   }) : ({
-    k: 'new_middle', c: null, i: item.key, n: item.label,
+    k: item.kind, c: null, i: item.key, n: item.label,
     p: item.parentId, q: item.parentKey || null, r: item.criteria
   }));
   return {
     categories: [...restored, ...current],
     preservedExistingCount: restored.filter((item) => item.k === 'existing_middle').length,
-    preservedNewCount: restored.filter((item) => item.k === 'new_middle').length
+    preservedNewCount: restored.filter((item) => ['new_top', 'new_middle'].includes(item.k)).length
   };
 }
 

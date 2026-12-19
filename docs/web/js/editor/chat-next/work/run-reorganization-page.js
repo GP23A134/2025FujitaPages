@@ -46,8 +46,10 @@ export function createReorganizationPageRunner({
       ? page.diagnosticPageNumber
       : Math.max(1, getPages().findIndex((item) => item.id === page.id) + 1);
     try {
-      const pagePlan = structurePlan.additions.length
-        ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, 'add_middle_class'])] }
+      const structureAdditionOperations = structurePlan.additions.map((item) =>
+        item.classType === 'top' ? 'add_top_class' : 'add_middle_class');
+      const pagePlan = structureAdditionOperations.length
+        ? { ...plan, effectiveOperations: [...new Set([...plan.effectiveOperations, ...structureAdditionOperations])] }
         : plan;
       const result = await buildProposalInUnit({
         work, plan: pagePlan, message, signal, onProgress, includeTargetReviewSummary: false, deferDesignStaging: true,
