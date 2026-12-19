@@ -1,5 +1,5 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v1';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v1';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v2';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261220-unclassified-parent-v2';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
