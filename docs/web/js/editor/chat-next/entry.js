@@ -1,4 +1,4 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-revision-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-decision-action-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-terms-v2';
@@ -400,6 +400,7 @@ function appendInstanceUpperClassStructureProposal(result) {
   latestInstanceUpperClassStructure = {
     instanceCount: proposal.instanceCount,
     instanceLabels: Array.isArray(proposal.instanceLabels) ? [...proposal.instanceLabels] : [],
+    instanceRecords: Array.isArray(proposal.instanceRecords) ? proposal.instanceRecords : [],
     existingHierarchy: Array.isArray(proposal.existingHierarchy) ? proposal.existingHierarchy : [],
     excludedStructure: Array.isArray(proposal.excludedStructure) ? proposal.excludedStructure : [],
     upperClasses: proposal.upperClasses
@@ -568,6 +569,110 @@ function appendInstanceUpperClassStructureProposal(result) {
   });
   updateExclusionState();
   article.append(tree);
+  const actions = document.createElement('div');
+  actions.className = 'ai-structure-plan-actions';
+  const decideButton = document.createElement('button');
+  decideButton.type = 'button';
+  decideButton.className = 'ai-structure-plan-decision';
+  decideButton.textContent = 'この案で決定';
+  decideButton.addEventListener('click', async () => {
+    if (latestInstanceUpperClassStructureArticle !== article || !latestInstanceUpperClassStructure?.upperClasses?.length) return;
+    decideButton.disabled = true;
+    await sendMessage('この案で決定', { instanceUpperStructureAction: 'decide', proposalCard: article });
+    if (latestInstanceUpperClassStructureArticle === article && latestInstanceUpperClassStructure) decideButton.disabled = false;
+  });
+  actions.append(decideButton);
+  article.append(actions);
+  messages.append(article);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function appendInstanceUpperClassMoveProposal(result) {
+  const proposal = result?.instanceUpperClassMoveProposal;
+  if (!proposal || !Array.isArray(proposal.assignments)) return;
+  const article = document.createElement('article');
+  article.className = 'ai-message ai-structure-plan-message';
+  article.setAttribute('aria-label', 'インスタンスの移動案');
+  const header = document.createElement('header');
+  header.className = 'ai-structure-plan-header';
+  const headingWrap = document.createElement('div');
+  const eyebrow = document.createElement('span');
+  eyebrow.className = 'ai-structure-plan-eyebrow';
+  eyebrow.textContent = '移動案';
+  const heading = document.createElement('h3');
+  heading.className = 'ai-structure-plan-heading';
+  heading.textContent = '決定した構造に基づく移動先';
+  headingWrap.append(eyebrow, heading);
+  const count = document.createElement('span');
+  count.className = 'ai-structure-plan-count';
+  count.textContent = `移動候補 ${proposal.moveCount}件 / 保留 ${proposal.holdCount}件`;
+  header.append(headingWrap, count);
+  const intro = document.createElement('p');
+  intro.className = 'ai-structure-plan-intro';
+  intro.textContent = `決定した上位クラス・末端クラスへインスタンス${proposal.instanceCount}件を割り当てた移動案です。内容を確認するためのプレビューで、データには適用していません。`;
+  const list = document.createElement('ul');
+  list.className = 'ai-structure-plan-tree';
+  const groups = new Map();
+  for (const assignment of proposal.assignments.filter((item) => item.decision === 'move')) {
+    const key = JSON.stringify([assignment.upperClass, assignment.terminalClass]);
+    if (!groups.has(key)) groups.set(key, { upperClass: assignment.upperClass, terminalClass: assignment.terminalClass, items: [] });
+    groups.get(key).items.push(assignment);
+  }
+  for (const group of groups.values()) {
+    const row = document.createElement('li');
+    row.className = 'ai-structure-plan-node';
+    const content = document.createElement('div');
+    content.className = 'ai-structure-plan-node-content';
+    const title = document.createElement('div');
+    title.className = 'ai-structure-plan-item-header';
+    const label = document.createElement('strong');
+    label.className = 'ai-structure-plan-name';
+    label.textContent = `${group.upperClass} › ${group.terminalClass}`;
+    const itemCount = document.createElement('span');
+    itemCount.className = 'ai-structure-plan-kind';
+    itemCount.textContent = `${group.items.length}件`;
+    title.append(label, itemCount);
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `対象インスタンス ${group.items.length}件を確認`;
+    const names = document.createElement('ul');
+    let shown = 0;
+    const appendBatch = () => {
+      const end = Math.min(shown + 100, group.items.length);
+      for (; shown < end; shown += 1) {
+        const name = document.createElement('li');
+        name.textContent = group.items[shown].instanceLabel;
+        names.append(name);
+      }
+      more.hidden = shown >= group.items.length;
+    };
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.textContent = 'さらに100件表示';
+    more.hidden = true;
+    details.addEventListener('toggle', () => {
+      if (details.open && shown === 0) appendBatch();
+    });
+    more.addEventListener('click', appendBatch);
+    details.append(summary, names, more);
+    content.append(title, details);
+    row.append(content);
+    list.append(row);
+  }
+  const held = proposal.assignments.filter((item) => item.decision === 'hold');
+  if (held.length) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `移動先を保留したインスタンス ${held.length}件`;
+    const heldList = document.createElement('ul');
+    held.forEach((item) => {
+      const row = document.createElement('li');
+      row.textContent = `${item.instanceLabel} — ${item.reason}`;
+      heldList.append(row);
+    });
+    details.append(summary, heldList);
+    article.append(header, intro, list, details);
+  } else article.append(header, intro, list);
   messages.append(article);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -581,6 +686,10 @@ function markInstanceUpperClassStructureDecided() {
     const intro = article.querySelector('.ai-structure-plan-intro');
     if (intro) intro.textContent = 'この上位クラス構造案を決定しました。インスタンスの移動やデータ変更は行っていません。';
     article.querySelectorAll('.ai-structure-plan-exclude').forEach((button) => { button.hidden = true; });
+    article.querySelectorAll('.ai-structure-plan-decision').forEach((button) => {
+      button.disabled = true;
+      button.textContent = '移動案を作成しました';
+    });
   }
   latestInstanceUpperClassStructure = null;
 }
@@ -940,24 +1049,29 @@ function cancelRequest() {
 }
 
 async function sendMessage(message, {
-  showUserMessage = true
+  showUserMessage = true,
+  instanceUpperStructureAction = null,
+  proposalCard = null
 } = {}) {
   errorReporter.setToolSummary(null);
+  const requestsInstanceUpperStructureDecision = window.appMode === 'instance'
+    && instanceUpperStructureAction === 'decide'
+    && proposalCard === latestInstanceUpperClassStructureArticle
+    && Array.isArray(latestInstanceUpperClassStructure?.upperClasses)
+    && latestInstanceUpperClassStructure.upperClasses.length > 0;
+  const mentionsStructureDecision = window.appMode === 'instance'
+    && /^(?:(?:この|その)?(?:上位クラス)?(?:構造)?案?を?)(?:で)?(?:決定|確定)(?:する|します|しました)?[。.!！]*$/u.test(message.normalize('NFKC').trim());
   const requestsInstanceUpperStructureRevision = window.appMode === 'instance'
     && Array.isArray(latestInstanceUpperClassStructure?.upperClasses)
     && /(?:構造案|上位クラス|末端クラス|トップ|クラス)/u.test(message)
     && /(?:修正|直し|変更|変え|見直し|分け|まとめ|統合|追加|削除|除外|調整|作り直|再提案)/u.test(message)
     && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(message);
-  const requestsInstanceUpperStructureDecision = window.appMode === 'instance'
-    && Array.isArray(latestInstanceUpperClassStructure?.upperClasses)
-    && latestInstanceUpperClassStructure.upperClasses.length > 0
-    && /^(?:(?:この|その)?(?:上位クラス)?(?:構造)?案?を?)(?:で)?(?:決定|確定)(?:する|します|しました)?[。.!！]*$/u.test(message.normalize('NFKC').trim());
   const requestsInstanceUpperStructure = window.appMode === 'instance'
     && /上位クラス/u.test(message)
     && /(?:提案|案|作成|構造|まとめ|整理|移動先)/u.test(message);
   const selectedInstanceIds = window.classEditorAI?.selectionSnapshot?.instances || [];
   if (showUserMessage && requestsInstanceUpperStructure && selectedInstanceIds.length === 0
-    && !requestsInstanceUpperStructureRevision) {
+    && !requestsInstanceUpperStructureRevision && !requestsInstanceUpperStructureDecision && !mentionsStructureDecision) {
     appendMessage('user', message);
     appendMessage('assistant', '上位クラス構造案の対象となるインスタンスが選択されていません。階層ツリーで対象のインスタンス行をクリックし、選択件数が表示されたことを確認してから、もう一度依頼してください。');
     messages.scrollTop = messages.scrollHeight;
@@ -1051,7 +1165,8 @@ async function sendMessage(message, {
           scopeSnapshot,
           expandedScopeSnapshot,
           selectedStructureNodes,
-          previousInstanceUpperClassStructure: requestsInstanceUpperStructureRevision || requestsInstanceUpperStructureDecision
+          instanceUpperClassStructureDecisionAction: requestsInstanceUpperStructureDecision,
+          previousInstanceUpperClassStructure: requestsInstanceUpperStructureRevision || requestsInstanceUpperStructureDecision || mentionsStructureDecision
             ? latestInstanceUpperClassStructure : null,
           excludedStructureNodeIds: structureDecision ? [...pendingExcludedStructureNodeIds] : [],
           directStructureLabelReplan,
@@ -1101,6 +1216,7 @@ async function sendMessage(message, {
       appendInstanceUpperClassStructureProposal(result);
     } else if (result?.instanceUpperClassStructureDecision) {
       markInstanceUpperClassStructureDecided();
+      appendInstanceUpperClassMoveProposal(result);
       await appendAssistantMessage(answer, elapsed);
     } else if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
@@ -1143,7 +1259,7 @@ async function sendMessage(message, {
     } else if (result?.instanceUpperClassStructureProposal) {
       composer.setPlaceholder('例：「この構造案の○○を二つに分けて」「この案で決定」');
     } else if (result?.instanceUpperClassStructureDecision) {
-      composer.setPlaceholder('決定した案を別の構造案として作り直す場合は、対象インスタンスを選択して依頼してください');
+      composer.setPlaceholder('移動案を確認してください。ここではデータに適用されていません。');
     }
     status.textContent = '';
   } catch (error) {

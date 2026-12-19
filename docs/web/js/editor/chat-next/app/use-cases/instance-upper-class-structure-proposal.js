@@ -1,5 +1,6 @@
 const MAX_INPUT_BYTES = 100000;
 const MAX_LABEL_LENGTH = 500;
+const MOVE_BATCH_SIZE = 100;
 
 const CLASS_STRUCTURE_SCHEMA = Object.freeze({
   type: 'object',
@@ -30,6 +31,32 @@ const CLASS_STRUCTURE_SCHEMA = Object.freeze({
   },
   required: ['upperClasses']
 });
+
+const INSTANCE_MOVE_SCHEMA = Object.freeze({
+  type: 'object', additionalProperties: false,
+  properties: {
+    assignments: { type: 'array', minItems: 1, maxItems: MOVE_BATCH_SIZE, items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        instanceKey: { type: 'string', maxLength: 20 },
+        decision: { type: 'string', enum: ['move', 'hold'] },
+        terminalClassKey: { type: ['string', 'null'], maxLength: 20 },
+        reason: { type: 'string', maxLength: 240 }
+      },
+      required: ['instanceKey', 'decision', 'terminalClassKey', 'reason']
+    } }
+  },
+  required: ['assignments']
+});
+
+const INSTANCE_MOVE_SYSTEM_PROMPT = [
+  '選択中インスタンスのラベルを、利用者が決定した上位クラス・末端クラス構造に分類します。',
+  '入力の各instanceKeyについて必ず一件ずつ判定し、同じキーを重複させたり省略したりしません。',
+  'ラベルの意味とクラスの分類基準を照合し、移動先の末端クラスを一つ選びます。十分な根拠がない場合はholdにして、理由を簡潔に示します。',
+  '出力の末端クラスキーは入力されたstructure内のterminalClassKeyだけを使います。上位クラスや末端クラスを追加・改名・変更しません。',
+  '入力のinstanceKeyは一時参照キーです。ID、URI、入力外のキーを作らず、上位クラス名と末端クラス名を使った親子関係を変えません。',
+  '返答は指定JSONスキーマに一致するJSONだけにしてください。'
+].join('\n');
 
 const STRUCTURE_SYSTEM_PROMPT = [
   '選択中の全インスタンスラベルを比較し、その集合を説明できる上位クラスと末端クラスの構造を設計します。',
@@ -193,6 +220,9 @@ export async function createInstanceUpperClassStructureProposal({
   const instanceLabels = isRevision
     ? (Array.isArray(previousProposal.instanceLabels) ? previousProposal.instanceLabels : [])
     : selected.map((item) => String(item.label || '').trim());
+  const instanceRecords = isRevision
+    ? (Array.isArray(previousProposal.instanceRecords) ? previousProposal.instanceRecords : [])
+    : selected.map((item) => ({ id: item.id, label: String(item.label || '').trim() }));
   if (!isRevision && instanceLabels.some((label) => !label)) {
     return { status: 'responded', message: 'ラベルのないインスタンスが選択されています。ラベルを設定してから依頼してください。' };
   }
@@ -249,9 +279,99 @@ export async function createInstanceUpperClassStructureProposal({
     instanceUpperClassStructureProposal: {
       instanceCount: isRevision ? previousProposal.instanceCount || instanceLabels.length : instanceLabels.length,
       instanceLabels,
+      instanceRecords,
       existingHierarchy,
       excludedStructure: [],
       upperClasses
     }
+  };
+}
+
+export async function createInstanceUpperClassMoveProposal({
+  client, getApiRequestConfig, decidedProposal, signal, onProgress = () => {}
+} = {}) {
+  if (!client || typeof client.request !== 'function') throw new TypeError('移動案AIクライアントが接続されていません。');
+  if (typeof getApiRequestConfig !== 'function') throw new TypeError('AI設定取得処理が接続されていません。');
+  const records = Array.isArray(decidedProposal?.instanceRecords) ? decidedProposal.instanceRecords : [];
+  const upperClasses = Array.isArray(decidedProposal?.upperClasses) ? decidedProposal.upperClasses : [];
+  if (!records.length || !upperClasses.length) {
+    return { status: 'responded', message: '移動案を作成するためのインスタンスまたは決定済みクラス構造がありません。' };
+  }
+  if (records.some((item) => typeof item.id !== 'string' || !item.id || !String(item.label || '').trim())) {
+    return { status: 'responded', message: '移動案に必要なインスタンス参照またはラベルが不足しています。構造案を作り直してください。' };
+  }
+  const structure = upperClasses.flatMap((upper, upperIndex) => upper.terminalClasses.map((terminal, terminalIndex) => ({
+    terminalClassKey: `T${upperIndex + 1}_${terminalIndex + 1}`,
+    upperClass: upper.name,
+    upperClassCriteria: upper.criteria,
+    terminalClass: terminal.name,
+    terminalClassCriteria: terminal.criteria
+  })));
+  if (!structure.length) return { status: 'responded', message: '決定済み構造に末端クラスがありません。構造案を修正してください。' };
+  const config = getApiRequestConfig();
+  const assignments = [];
+  const seenIds = new Set();
+  for (let start = 0; start < records.length; start += MOVE_BATCH_SIZE) {
+    const batch = records.slice(start, start + MOVE_BATCH_SIZE).map((item, offset) => ({
+      instanceKey: `I${start + offset + 1}`,
+      id: item.id,
+      label: String(item.label).trim()
+    }));
+    if (batch.some((item) => seenIds.has(item.id))) {
+      return { status: 'responded', message: '選択中インスタンスに重複した識別子があります。選択範囲を確認してください。' };
+    }
+    batch.forEach((item) => seenIds.add(item.id));
+    const inputItems = batch.map(({ instanceKey, label }) => ({ instanceKey, label }));
+    const payload = { structure, instances: inputItems };
+    if (utf8Bytes(payload) > MAX_INPUT_BYTES) {
+      return { status: 'responded', message: '移動案の入力が上限を超えました。対象インスタンスを分けて依頼してください。' };
+    }
+    onProgress({ stage: 'instance_upper_structure_move_proposal', index: Math.floor(start / MOVE_BATCH_SIZE) + 1,
+      total: Math.ceil(records.length / MOVE_BATCH_SIZE) });
+    const response = await client.request({
+      apiKey: config.apiKey,
+      model: config.model,
+      signal,
+      diagnosticTaskLabel: '上位クラス構造案からのインスタンス移動案',
+      input: [
+        { role: 'system', content: INSTANCE_MOVE_SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify(payload) }
+      ],
+      maxOutputTokens: config.maxOutputTokens,
+      textFormat: { type: 'json_schema', name: 'instance_move_proposal', strict: true, schema: INSTANCE_MOVE_SCHEMA }
+    });
+    let parsed;
+    try { parsed = JSON.parse(outputText(response)); }
+    catch (error) {
+      if (error instanceof SyntaxError) throw new Error('移動案AIの応答をJSONとして読み取れませんでした。');
+      throw error;
+    }
+    const returned = parsed?.assignments;
+    if (!Array.isArray(returned)) throw new Error('移動案AIからインスタンスの判定結果を取得できませんでした。');
+    const batchByKey = new Map(batch.map((item) => [item.instanceKey, item]));
+    const structureByKey = new Map(structure.map((item) => [item.terminalClassKey, item]));
+    const returnedKeys = new Set();
+    for (const item of returned) {
+      const source = batchByKey.get(item?.instanceKey);
+      if (!source || returnedKeys.has(item.instanceKey)) throw new Error('移動案AIが対象外または重複したインスタンスキーを返しました。');
+      returnedKeys.add(item.instanceKey);
+      if (item.decision === 'move') {
+        const target = structureByKey.get(item.terminalClassKey);
+        if (!target) throw new Error('移動案AIが決定済み構造にない末端クラスを指定しました。');
+        assignments.push({ instanceId: source.id, instanceLabel: source.label,
+          upperClass: target.upperClass, terminalClass: target.terminalClass, decision: 'move', reason: item.reason || '' });
+      } else if (item.decision === 'hold' && item.terminalClassKey === null && String(item.reason || '').trim()) {
+        assignments.push({ instanceId: source.id, instanceLabel: source.label,
+          upperClass: null, terminalClass: null, decision: 'hold', reason: String(item.reason).trim() });
+      } else throw new Error('移動案AIが不正な移動先または保留理由を返しました。');
+    }
+    if (returnedKeys.size !== batch.length) throw new Error('移動案AIの結果に判定されていないインスタンスがあります。');
+  }
+  const moveCount = assignments.filter((item) => item.decision === 'move').length;
+  const holdCount = assignments.length - moveCount;
+  return {
+    status: 'completed',
+    message: `決定済みの上位クラス構造に基づき、インスタンス${records.length}件の移動案を作成しました（移動候補${moveCount}件・保留${holdCount}件）。データには適用していません。`,
+    instanceUpperClassMoveProposal: { instanceCount: records.length, moveCount, holdCount, assignments }
   };
 }

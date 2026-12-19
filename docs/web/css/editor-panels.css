@@ -467,6 +467,10 @@ body #edit-tree-panel .edit-tree-layout:has(.tree-filter[hidden]) .edit-tree-pan
 .ai-structure-plan-exclude { flex: 0 0 auto; padding: 0.2rem 0.45rem; border: 1px solid #93c5fd; border-radius: 5px; color: #1d4ed8; background: #fff; font: inherit; font-size: 0.68rem; cursor: pointer; }
 .ai-structure-plan-exclude:hover { border-color: #2563eb; background: #dbeafe; }
 .ai-structure-plan-exclude[aria-pressed="true"] { border-color: #cbd5e1; color: #64748b; background: #e2e8f0; }
+.ai-structure-plan-actions { display: flex; justify-content: flex-end; padding-top: 0.25rem; }
+.ai-structure-plan-decision { padding: 0.5rem 0.85rem; border: 1px solid #1d4ed8; border-radius: 7px; color: #fff; background: #2563eb; font: inherit; cursor: pointer; }
+.ai-structure-plan-decision:hover { border-color: #1e40af; background: #1d4ed8; }
+.ai-structure-plan-decision:disabled { border-color: #94a3b8; color: #475569; background: #e2e8f0; cursor: default; }
 .ai-structure-plan-name { min-width: 0; flex: 1 1 auto; color: #1e293b; font-size: 0.9rem; overflow-wrap: anywhere; }
 .ai-structure-plan-kind { flex: 0 0 auto; padding: 0.17rem 0.45rem; border-radius: 999px; color: #475569; background: #f1f5f9; font-size: 0.65rem; font-weight: 700; }
 .ai-structure-plan-kind.is-new { color: #047857; background: #ecfdf5; }
