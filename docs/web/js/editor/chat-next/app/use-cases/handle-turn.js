@@ -127,16 +127,19 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
       otherConstraints: strings(previousDesign.otherConstraints, 8)
     }
   };
-  const moveExplicitlyOmitted = /(?:移動しない|移動案.{0,12}(?:作らない|不要|なし)|移動は不要)/u.test(text);
+  const moveExplicitlyRequested = /(?:移動先|移動案|移動(?:して|する|させ)|所属(?:先|を|させ|する)|配置(?:先|して|する)|割り当て|振り分け|分類先)/u.test(text)
+    && !/(?:移動しない|移動案.{0,12}(?:作らない|不要|なし)|移動は不要|所属させない|配置しない|移動を含めない)/u.test(text);
   const plan = createToolSelectedPlan(message, {
     structureMode: 'design', targetTypes: ['class'],
-    changeOperations: [...(moveExplicitlyOmitted ? [] : ['move_target_class']), 'add_top_class'],
+    changeOperations: [...(moveExplicitlyRequested ? ['move_target_class'] : []), 'add_top_class'],
     questions: [], unsupportedParts: [], conversationMemo
   });
   return {
     ...plan,
     summary: '選択中のインスタンスを分類するトップとクラスの構造案を作成する。',
-    reply: '選択中のインスタンスからトップと必要なクラスの構造案を作成し、対象の移動先とあわせてプレビューします。',
+    reply: moveExplicitlyRequested
+      ? '選択中のインスタンスを比較してトップと必要なクラスの構造案を作成し、移動先とあわせてプレビューします。'
+      : '選択中のインスタンスを比較し、AIが共通性を判断してトップと必要なクラスの構造案をプレビューします。',
     structureContextMode: /(?:既存|適合する既存).{0,16}(?:上位クラス|トップ).{0,16}(?:再利用|使う|使って)/u.test(text)
       ? 'use_existing_structure' : 'selected_targets_only'
   };

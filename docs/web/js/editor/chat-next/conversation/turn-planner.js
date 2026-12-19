@@ -1,5 +1,5 @@
 import { TURN_PLAN_SCHEMA } from './turn-plan-schema.js?v=20261215-conversation-memo-v2';
-import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261221-instance-upper-structure-v1';
+import { TURN_PLAN_SYSTEM_PROMPT } from '../prompts/planning/turn-plan-prompt.js?v=20261221-instance-top-class-terms-v2';
 
 const RECENT_CONTEXT_MESSAGES = 6;
 
@@ -63,7 +63,7 @@ export function createTurnPlanner({ client, getApiRequestConfig }) {
     const config = getApiRequestConfig();
     const turnInput = buildTurnInput({ message, conversationState, uiSnapshot });
     const systemPrompt = turnInput.editorMode === 'instance'
-      ? `${TURN_PLAN_SYSTEM_PROMPT}\n\nインスタンス編集モードの用語はトップ・クラス・インスタンスです。内部階層type=topはトップ、type=middleはクラス、type=classはインスタンスを表します。targetTypesもこの対応に従い、個々のインスタンスを対象にするときはclassを指定します。このモードに中間クラスという第4の階層はありません。依頼文で「トップ」と言われたら上位階層の構造案、「クラス」と言われたらトップ配下の分類、「インスタンス」と言われたら個々のデータとして解釈してください。`
+      ? `${TURN_PLAN_SYSTEM_PROMPT}\n\nインスタンス編集モードの用語はトップ・クラス・インスタンスです。内部階層type=topはトップ、type=middleはクラス、type=classはインスタンスを表します。targetTypesもこの対応に従い、個々のインスタンスを対象にするときはclassを指定します。このモードに中間クラスという第4の階層はありません。依頼文で「トップ」と言われたら上位階層の構造案、「クラス」と言われたらトップ配下の分類、「インスタンス」と言われたら個々のデータとして解釈してください。元データのインスタンスラベルが英語でも、新設するトップ名・クラス名は意味を読み取り自然な日本語にしてください。既存のトップ・クラスを再利用する場合は名前を変更しません。`
       : TURN_PLAN_SYSTEM_PROMPT;
     const response = await client.request({
       apiKey: config.apiKey,

@@ -11,10 +11,10 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-top-class-terms-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-top-class-terms-v2';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-top-class-terms-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-top-class-terms-v2';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v6';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v6';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -31,7 +31,7 @@ const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
 ].join('\n');
-const INSTANCE_EDITOR_GUIDANCE = 'この画面では階層をトップ・クラス・インスタンスの3種類で扱います。トップはクラスをまとめる階層、クラスはインスタンスをまとめる分類、インスタンスは個々のデータです。内部type=topはトップ、type=middleはクラス、type=classはインスタンスとして解釈してください。内部形式に中間クラスという値があっても、このモードに第4の階層としての中間クラスはありません。階層はトップ→クラス→インスタンスまでです。クラスの下に別のクラスを置く入れ子構造は作成できません。トップの下にはクラスまたはインスタンスを配置できます。クラスの下にはインスタンスだけを配置できます。インスタンス同士も入れ子にしてはいけません。インスタンスはトップまたはクラスに所属できます。複数のクラスをまとめる一貫した分類があり、既存のトップが適合しない場合は、新しいトップの追加を積極的に検討してください。既存のトップが適合する場合や、まとまりが弱い場合は新設しないでください。共有形式の内部操作classType=middleは、このモードではクラスの追加を意味します。インスタンスのIDとラベルは変更せず、所属関係の移動だけを提案してください。英語の依頼も受け付け、依頼文の主な言語に合わせて回答・提案文を作成してください。英語で依頼された場合は英語、日本語で依頼された場合は日本語で返答してください。';
+const INSTANCE_EDITOR_GUIDANCE = 'この画面では階層をトップ・クラス・インスタンスの3種類で扱います。トップはクラスをまとめる階層、クラスはインスタンスをまとめる分類、インスタンスは個々のデータです。内部type=topはトップ、type=middleはクラス、type=classはインスタンスとして解釈してください。内部形式に中間クラスという値があっても、このモードに第4の階層としての中間クラスはありません。階層はトップ→クラス→インスタンスまでです。クラスの下に別のクラスを置く入れ子構造は作成できません。トップの下にはクラスまたはインスタンスを配置できます。クラスの下にはインスタンスだけを配置できます。インスタンス同士も入れ子にしてはいけません。インスタンスはトップまたはクラスに所属できます。複数のクラスをまとめる一貫した分類があり、既存のトップが適合しない場合は、新しいトップの追加を積極的に検討してください。既存のトップが適合する場合や、まとまりが弱い場合は新設しないでください。共有形式の内部操作classType=middleは、このモードではクラスの追加を意味します。インスタンスのIDとラベルは変更せず、所属関係の移動だけを提案してください。元データのインスタンスラベルに英語が含まれていても、提案する新しいトップ名・クラス名は意味を読み取って自然な日本語にしてください。英語ラベルをそのまま新しいクラス名にせず、既存のトップ・クラスを再利用する場合は名前を変更しないでください。英語の依頼も受け付け、依頼文の主な言語に合わせて回答・提案文を作成してください。英語で依頼された場合は英語、日本語で依頼された場合は日本語で返答してください。';
 const editorModeGuidance = () => window.appMode === 'instance' ? `\n\n${INSTANCE_EDITOR_GUIDANCE}` : '';
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,

@@ -1,5 +1,5 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v7';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v1';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v2';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -490,7 +490,7 @@ export async function requestReorganizationStructurePlan(options) {
             ? `${REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT.replace(
             'そのルートを分類先の親にせず、対応するgroup.keyをpにした親なしnew_topを作り、new_middleをそのnew_topの下に置きます。',
             'そのルートを分類先の親にせず、対応するgroup.keyをpにした親なしnew_topを作ります。インスタンス編集モードではnew_topを直接の移動先にできます。')
-            .replaceAll('上位クラス', 'トップ').replaceAll('中間クラス', 'クラス')}\nインスタンス編集モードの階層はトップ→クラス→インスタンスの3種類だけです。new_topはトップ、new_middleとexisting_middleはクラスを表す内部名です。第4の階層として中間クラスを追加せず、クラスの親はトップ、クラスの子はインスタンスだけにしてください。`
+            .replaceAll('上位クラス', 'トップ').replaceAll('中間クラス', 'クラス')}\nインスタンス編集モードの階層はトップ→クラス→インスタンスの3種類だけです。new_topはトップ、new_middleとexisting_middleはクラスを表す内部名です。第4の階層として中間クラスを追加せず、クラスの親はトップ、クラスの子はインスタンスだけにしてください。元データのインスタンスラベルが英語でも、新設するトップ名・クラス名は意味を読み取り自然な日本語にしてください。既存のトップ・クラスを再利用する場合は名前を変更しないでください。`
           : REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT;
         const consolidationInput = [
           { role: 'system', content: consolidationPrompt },

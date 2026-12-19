@@ -1,5 +1,5 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261221-instance-top-class-terms-v2';
-import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261221-instance-top-class-terms-v1';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261221-instance-top-class-terms-v3';
+import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261221-instance-top-class-terms-v2';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 function hasHandler(value, method) {
