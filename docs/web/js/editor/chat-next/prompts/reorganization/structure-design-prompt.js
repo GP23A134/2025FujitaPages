@@ -5,7 +5,7 @@ export function createReorganizationStructureSystemPrompt({
   directTopInstanceDestinations = false
 } = {}) {
   const unclassifiedRootInstruction = directTopInstanceDestinations
-    ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってgに対応するgroup.keyを指定し、p=null、q=nullにします。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできますが、構造案にはnew_topの下にnew_middle（クラス）も含めます。'
+    ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってpに対応するgroup.keyを指定し、q=nullにします。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできますが、構造案にはnew_topの下にnew_middle（クラス）も含めます。'
     : 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にしてはいけません。そのルートの対象には、親なしのnew_topを一つ以上作り、new_topのpに対応するgroup.keyを指定します。その配下のnew_middleはqにnew_topのiを指定します。new_topは新しい上位クラスです。';
   const full = [
     '対象クラス全体を分類できる上位クラス・中間クラスの構造を設計し、categoriesだけを返します。上位クラスの新設は未分類ルートを再編するときだけ許可します。',
@@ -15,7 +15,7 @@ export function createReorganizationStructureSystemPrompt({
     unclassifiedRootInstruction,
     '各分類先の名称と分類基準は、指定した親の概念に意味上適合させます。最上位分類先は対応する固定ルートに含まれる概念にし、下位分類先は親の概念に含まれる、より具体的な概念にします。ラベルの語感だけで親を選ばず、分類内容が親に属さない場合はその親へ割り当てません。',
     directTopInstanceDestinations
-      ? '構造は入力のtargetGroupsごとに設計します。未分類ルートではnew_topだけがgにそのgroup.keyを指定し、pとqはnullにします。インスタンス編集モードではトップ（new_top）と末端クラス（new_middle）の両方を設計し、new_middleをqでトップの下に置きます。'
+      ? '構造は入力のtargetGroupsごとに設計します。未分類ルートではnew_topのpにそのgroup.keyを指定し、qはnullにします。インスタンス編集モードではトップ（new_top）と末端クラス（new_middle）の両方を設計し、new_middleをqでトップの下に置きます。'
       : '構造は入力のtargetGroupsごとに設計します。未分類ルート以外ではnew_middleの最上位カテゴリのpにそのグループkeyまたは許可された既存親IDを指定します。未分類ルートではnew_topだけがpにそのgroup.keyを指定でき、new_middleは必ずqにnew_topのiを指定します。existing_middleの親はpに許可された親IDを指定し、新設親の下ではqに新設親のiを指定します。',
     'targetGroups内のclustersはクラス名の類似度からローカルで作った参考グループです。各clusterのmembersには全対象名が含まれます。クラスタを正解として固定せず、分割・統合・無視して構造を判断してください。少数のクラスやクラスタに合わないクラスも省略しないでください。',
     'conversationMemoはこの会話で蓄積した要点です。summary、confirmedPoints、preferences、openItemsを今回の依頼に関連する範囲で考慮し、structureDesign内の合意済み条件を構造へ反映します。「現在の構成を参考にする」設定とは独立して適用します。この設定が切り替えるのは既存クラス階層を参考情報として使うかどうかだけです。',
@@ -36,11 +36,11 @@ export function createReorganizationStructureSystemPrompt({
   ];
   const compact = [
     directTopInstanceDestinations
-      ? '未分類インスタンスを分類する上位クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、new_topのgに対応するgroup.keyを指定し、pとqはnullにします。'
+      ? '未分類インスタンスを分類する上位クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、new_topのpに対応するgroup.keyを指定し、qはnullにします。'
       : '全対象を分類する中間クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、新設親にはqでそのiを指定し、固定ルートはgroup.keyで指定します。既存中間クラス親はpにそのIDを指定します。',
     'fixedRootsは変更しない固定ルートです。各group.keyの固定ルート配下だけを再編し、ルート自体はcategoriesに含めません。',
     directTopInstanceDestinations
-      ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートの対象にはgに対応するgroup.keyを指定し、p=null、q=nullとした親なしnew_topを作ります。new_topはインスタンスの移動先として直接使えます。'
+      ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートの対象にはpに対応するgroup.keyを指定し、q=nullとしたnew_topを作ります。new_topはインスタンスの移動先として直接使えます。'
       : 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にしてはいけません。対応するgroup.keyをpに指定した親なしnew_topを作り、分類先のnew_middleはqでnew_topに所属させます。',
     '各分類先の名称と分類基準を指定した親の概念に適合させます。最上位分類先は対応する固定ルートに含まれる概念、下位分類先は親に含まれるより具体的な概念です。',
     'clustersはローカルの参考グループで、membersに全対象名があります。クラスタをそのまま分類にせず、分割・統合・無視してよく、少数や外れたクラスも省略しません。',

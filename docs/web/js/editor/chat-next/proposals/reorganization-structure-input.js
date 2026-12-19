@@ -1,5 +1,5 @@
-import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-structure-prompts-v4';
-import { createInstanceStructurePlanPrompt } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-unclassified-input-v4';
+import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-no-g-v1';
+import { createInstanceStructurePlanPrompt } from './instance-reorganization/structure-plan-prompt.js?v=20261221-no-g-v1';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),
@@ -82,10 +82,11 @@ export function createReorganizationStructureInputCandidates({
       selectedTargets,
       ...(existingContext ? { existingStructureContext: existingContext } : {}),
       ...(Array.isArray(previousStructure) ? { previousStructure: previousStructure.map((item) => ({
-        k: item.kind, c: item.classId || null, i: item.key || null, g: item.groupKey || null,
+        k: item.kind, c: item.classId || null, i: item.key || null,
         selectionKey: item.selectionKey || null,
         n: String(item.label || '').slice(0, profile.labelLength),
-        p: item.parentId || null, q: item.parentKey || null, r: String(item.criteria || '').slice(0, profile.labelLength)
+        p: item.kind === 'new_top' ? item.groupKey || item.parentId || null : item.parentId || null,
+        q: item.parentKey || null, r: String(item.criteria || '').slice(0, profile.labelLength)
       })) } : {})
     };
     const systemPrompt = isInstanceStructurePlan

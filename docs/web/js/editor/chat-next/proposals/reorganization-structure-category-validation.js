@@ -14,7 +14,7 @@ export function applyDirectStructureLabelOverrides(categories, selectedStructure
     if (!previous) continue;
     const restored = {
       k: previous.kind, c: null, i: key, n: label,
-      g: previous.groupKey || null, p: previous.parentId || null,
+      p: previous.kind === 'new_top' ? previous.groupKey || null : previous.parentId || null,
       q: previous.parentKey || null, r: previous.criteria || ''
     };
     const previousIndex = previousStructure.indexOf(previous);
@@ -70,11 +70,11 @@ export function resetDraftNewStructureCategories(categories, previousStructure =
         && !returnedKeys.has(item.selectionKey))
       : [];
   const restored = retained.map((item) => item.kind === 'existing_middle' ? ({
-    k: 'existing_middle', c: item.classId, i: null, g: null, n: item.label,
+    k: 'existing_middle', c: item.classId, i: null, n: item.label,
     p: item.parentId, q: item.parentKey || null, r: item.criteria
   }) : ({
-    k: item.kind, c: null, i: item.key, g: item.groupKey || null, n: item.label,
-    p: item.parentId, q: item.parentKey || null, r: item.criteria
+    k: item.kind, c: null, i: item.key, n: item.label,
+    p: item.kind === 'new_top' ? item.groupKey || null : item.parentId, q: item.parentKey || null, r: item.criteria
   }));
   return {
     categories: [...restored, ...current],

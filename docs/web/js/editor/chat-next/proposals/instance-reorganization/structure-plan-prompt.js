@@ -1,8 +1,8 @@
 const INSTANCE_STRUCTURE_CONTRACT = [
   'この依頼はインスタンス分類の構造設計です。分類先のクラス構造だけをcategoriesで返し、対象インスタンスの移動や所属変更は出力しません。',
   '仕様上の階層は上位クラス→末端クラス→インスタンスです。画面では上位クラスを「トップ」、末端クラスを「クラス」と表示します。APIのk=new_topは上位クラス、k=new_middleとk=existing_middleは末端クラスを表します。「中間クラス」は内部名で、第4階層ではありません。末端クラスの親は上位クラス、末端クラスの子はインスタンスだけです。',
-  '各categoryにk、g、c、i、n、p、q、rをすべて含めます。該当しない値は省略せずnullにします。new_topはg=group.key、c=null、一意なi、n、r、p=null、q=nullです。new_middleはg=null、c=null、一意なi、n、rを持ち、親をqまたはpの片方だけに指定します。existing_middleはg=null、i=null、c=候補ID、n、rを持ち、親をqまたはpの片方だけに指定します。',
-  'targetGroups.keyは対象群を識別するキーです。classificationSource="unclassified"は対象の出所を示す印で、クラスや親ではありません。未分類クラス自体は入力に含まれず、categoriesにも親にも入れません。未分類由来のgroupにはnew_top（上位クラス）を作り、その直下に少なくとも一つの末端クラスを置きます。new_topを親なしで作り、group.keyをpへ入れません。',
+  '各categoryにk、c、i、n、p、q、rをすべて含めます。該当しない値は省略せずnullにします。未分類groupのnew_topはp=group.key、c=null、一意なi、n、r、q=nullです。new_middleはc=null、一意なi、n、rを持ち、親をqまたはpの片方だけに指定します。existing_middleはi=null、c=候補ID、n、rを持ち、親をqまたはpの片方だけに指定します。',
+  'targetGroups.keyは対象群を識別するキーです。classificationSource="unclassified"は対象の出所を示す印で、クラスや親ではありません。未分類クラス自体は入力に含まれず、categoriesにも親にも入れません。未分類由来のgroupにはnew_top（上位クラス）を作り、その直下に少なくとも一つの末端クラスを置きます。new_top自体を未分類クラスの子にせず、group.keyはnew_topのpで分類元として指定します。',
   'new_middleとexisting_middleの親qはcategories内のnew_top.i、親pはeligibleParentsにある未分類以外の既存上位クラスIDです。pとqを同時に使いません。末端クラス、インスタンス、未分類クラスを親にしません。',
   'categoriesは親から子の順です。固定ルートや未分類クラスをcategoriesに含めず、指定JSONスキーマに従ってcategoriesだけを返します。'
 ].join('\n');

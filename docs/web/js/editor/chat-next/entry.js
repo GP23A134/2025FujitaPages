@@ -1,9 +1,9 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-checkpoint-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-no-g-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-terms-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-unclassified-child-promotion-v1';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-no-g-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261221-instance-top-class-terms-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -390,6 +390,112 @@ function createClassAuditDetails(audit) {
   moreButton.addEventListener('click', appendBatch);
   details.append(summary, list, moreButton);
   return details;
+}
+
+function appendInstanceUpperClassStructureProposal(result) {
+  const proposal = result?.instanceUpperClassStructureProposal;
+  if (!proposal || !Array.isArray(proposal.upperClasses)) return;
+  const article = document.createElement('article');
+  article.className = 'ai-message ai-structure-plan-message';
+  article.setAttribute('aria-label', '上位クラスの構造案');
+  const header = document.createElement('header');
+  header.className = 'ai-structure-plan-header';
+  const headingWrap = document.createElement('div');
+  const eyebrow = document.createElement('span');
+  eyebrow.className = 'ai-structure-plan-eyebrow';
+  eyebrow.textContent = '上位クラス案';
+  const heading = document.createElement('h3');
+  heading.className = 'ai-structure-plan-heading';
+  heading.textContent = '上位クラスの構造案';
+  headingWrap.append(eyebrow, heading);
+  const count = document.createElement('span');
+  count.className = 'ai-structure-plan-count';
+  const terminalCount = proposal.upperClasses.reduce((sum, upper) => sum + upper.terminalClasses.length, 0);
+  count.textContent = `上位 ${proposal.upperClasses.length}件 / 末端 ${terminalCount}件`;
+  header.append(headingWrap, count);
+  const intro = document.createElement('p');
+  intro.className = 'ai-structure-plan-intro';
+  intro.textContent = `選択中インスタンス${proposal.instanceCount}件のラベルから作成した構造案です。データの追加や移動は行っていません。`;
+  article.append(header, intro);
+
+  if (proposal.existingHierarchy?.length) {
+    const references = document.createElement('details');
+    references.className = 'ai-instance-structure-references';
+    const summary = document.createElement('summary');
+    summary.textContent = `参考にした既存階層 ${proposal.existingHierarchy.length}件`;
+    const list = document.createElement('ul');
+    for (const item of proposal.existingHierarchy) {
+      const row = document.createElement('li');
+      const top = document.createElement('strong');
+      top.textContent = item.upperClass;
+      row.append(top);
+      if (item.terminalClasses?.length) {
+        const children = document.createElement('ul');
+        item.terminalClasses.forEach((label) => {
+          const child = document.createElement('li');
+          child.textContent = label;
+          children.append(child);
+        });
+        row.append(children);
+      }
+      list.append(row);
+    }
+    references.append(summary, list);
+    article.append(references);
+  }
+
+  const tree = document.createElement('ul');
+  tree.className = 'ai-structure-plan-tree';
+  tree.setAttribute('aria-label', '上位クラスと末端クラス');
+  proposal.upperClasses.forEach((upper) => {
+    const upperNode = document.createElement('li');
+    upperNode.className = 'ai-structure-plan-node';
+    const upperContent = document.createElement('div');
+    upperContent.className = 'ai-structure-plan-node-content';
+    const upperHeader = document.createElement('div');
+    upperHeader.className = 'ai-structure-plan-item-header';
+    const upperName = document.createElement('strong');
+    upperName.className = 'ai-structure-plan-name';
+    upperName.textContent = upper.name;
+    const upperKind = document.createElement('span');
+    upperKind.className = 'ai-structure-plan-kind';
+    upperKind.textContent = '上位クラス';
+    upperHeader.append(upperName, upperKind);
+    const upperCriteria = document.createElement('p');
+    upperCriteria.className = 'ai-structure-plan-criteria-text';
+    upperCriteria.textContent = upper.criteria;
+    upperContent.append(upperHeader, upperCriteria);
+    upperNode.append(upperContent);
+
+    const terminalList = document.createElement('ul');
+    terminalList.className = 'ai-structure-plan-children';
+    upper.terminalClasses.forEach((terminal) => {
+      const terminalNode = document.createElement('li');
+      terminalNode.className = 'ai-structure-plan-node';
+      const terminalContent = document.createElement('div');
+      terminalContent.className = 'ai-structure-plan-node-content';
+      const terminalHeader = document.createElement('div');
+      terminalHeader.className = 'ai-structure-plan-item-header';
+      const terminalName = document.createElement('strong');
+      terminalName.className = 'ai-structure-plan-name';
+      terminalName.textContent = terminal.name;
+      const terminalKind = document.createElement('span');
+      terminalKind.className = 'ai-structure-plan-kind';
+      terminalKind.textContent = '末端クラス';
+      terminalHeader.append(terminalName, terminalKind);
+      const terminalCriteria = document.createElement('p');
+      terminalCriteria.className = 'ai-structure-plan-criteria-text';
+      terminalCriteria.textContent = terminal.criteria;
+      terminalContent.append(terminalHeader, terminalCriteria);
+      terminalNode.append(terminalContent);
+      terminalList.append(terminalNode);
+    });
+    upperNode.append(terminalList);
+    tree.append(upperNode);
+  });
+  article.append(tree);
+  messages.append(article);
+  messages.scrollTop = messages.scrollHeight;
 }
 
 function appendReorganizationStructureCard(result) {
@@ -892,7 +998,9 @@ async function sendMessage(message, {
       || (result?.status === 'completed' && result.targetReviews?.length)) {
       await appendProposalMessage(result, elapsed);
     }
-    else if (result?.status === 'awaiting_user'
+    else if (result?.instanceUpperClassStructureProposal) {
+      appendInstanceUpperClassStructureProposal(result);
+    } else if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
       appendReorganizationStructureCard(result);
     } else await appendAssistantMessage(answer, elapsed);

@@ -2,6 +2,7 @@ import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261215-con
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
 import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261221-instance-structure-only-v1';
+import { createInstanceUpperClassStructureProposal } from './instance-upper-class-structure-proposal.js?v=20261221-upper-class-structure-proposal-v1';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);
@@ -103,49 +104,6 @@ function isInstanceUpperStructureRequest(message) {
   const explicitUpperProposal = /(?:上位クラス|トップ).{0,24}(?:提案(?:して|をして|してほしい)|案を(?:作って|出して|作成して)|構造案)/u.test(text)
     && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
   return upperStructureIntent && (isExplicitChangeRequest(text) || explicitUpperProposal);
-}
-
-function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot) {
-  if (globalThis.window?.appMode !== 'instance' || !isInstanceUpperStructureRequest(message)) return null;
-  const text = String(message || '').normalize('NFKC');
-  const selectedClasses = uiSnapshot?.scopeSnapshot?.selectedClasses || [];
-  if (!selectedClasses.length || !selectedClasses.every((item) => item.type === 'class')) return null;
-
-  const existingMemo = conversationState?.conversationMemo || {};
-  const strings = (value, limit) => Array.isArray(value)
-    ? value.filter((item) => typeof item === 'string').slice(0, limit) : [];
-  const previousDesign = existingMemo.structureDesign || {};
-  const groupingRule = '選択中インスタンスのラベルから上位クラスと、その下の末端クラスまでを提案する。各上位クラスに少なくとも一つの末端クラスを置き、末端クラスを省略しない。';
-  const conversationMemo = {
-    summary: typeof existingMemo.summary === 'string' ? existingMemo.summary : '選択中のインスタンスから上位クラスと末端クラスの構造案を作成する。',
-    confirmedPoints: strings(existingMemo.confirmedPoints, 12),
-    preferences: strings(existingMemo.preferences, 8),
-    labelRules: strings(existingMemo.labelRules, 8),
-    tentativeSuggestions: strings(existingMemo.tentativeSuggestions, 8),
-    openItems: strings(existingMemo.openItems, 8),
-    structureDesign: {
-      groupingRules: [...new Set([...strings(previousDesign.groupingRules, 11), groupingRule])],
-      maxDepthBelowFixedRoot: Number.isSafeInteger(previousDesign.maxDepthBelowFixedRoot)
-        && previousDesign.maxDepthBelowFixedRoot >= 1 && previousDesign.maxDepthBelowFixedRoot <= 12
-        ? previousDesign.maxDepthBelowFixedRoot : null,
-      otherConstraints: strings(previousDesign.otherConstraints, 8)
-    }
-  };
-  const moveExplicitlyRequested = /(?:移動先|移動案|移動(?:して|する|させ)|所属(?:先|を|させ|する)|配置(?:先|して|する)|割り当て|振り分け|分類先)/u.test(text)
-    && !/(?:移動(?:案|操作)?(?:は|を)?(?:含めず|含めない|作らない|不要|なし|除く|除いて)|移動しない|移動は不要|所属させない|配置しない)/u.test(text);
-  const plan = createToolSelectedPlan(message, {
-    structureMode: 'design', targetTypes: ['class'],
-    changeOperations: [...(moveExplicitlyRequested ? ['move_target_class'] : []), 'add_top_class'],
-    questions: [], unsupportedParts: [], conversationMemo
-  });
-  return {
-    ...plan,
-    summary: '選択中インスタンスのラベルをもとに上位クラスと末端クラスの構造案を作成する。',
-    reply: moveExplicitlyRequested
-      ? '選択中のインスタンスラベルから上位クラスと末端クラスを設計し、移動先とあわせてプレビューします。'
-      : '選択中のインスタンスラベルから、AIが分類を判断して上位クラスと末端クラスの構造案をプレビューします。',
-    structureContextMode: 'use_existing_structure'
-  };
 }
 
 function inferStructureContextMode(message, conversationState) {
@@ -278,6 +236,8 @@ function explicitMutationQuestions(message, operations) {
 }
 
 export function createHandleTurn({
+  client = null,
+  getApiRequestConfig = null,
   planTurn,
   getConversationState,
   discussionResponder,
@@ -303,40 +263,21 @@ export function createHandleTurn({
     let conversationState = await getConversationState({ conversationId });
     const instanceStructureRequest = globalThis.window?.appMode === 'instance'
       && isInstanceUpperStructureRequest(message);
-    const forcedInstanceUpperStructurePlan = createInstanceUpperStructurePlan(message, conversationState, uiSnapshot);
-    if (instanceStructureRequest && !forcedInstanceUpperStructurePlan) return {
-      status: 'responded',
-      message: '選択中の対象をインスタンスとして確認できないため、トップと末端クラスの構造案を作成できません。インスタンスを選択してから、もう一度依頼してください。',
-      ...(conversationState.activeWorkId ? { workId: conversationState.activeWorkId, pendingWorkPreserved: true } : {})
-    };
-    if (forcedInstanceUpperStructurePlan && conversationState.activeWork) {
-      if (typeof cancelWork !== 'function') {
-        return {
-          status: 'work_not_resumable',
-          workId: conversationState.activeWorkId,
-          message: '進行中の案を選択中インスタンスから作り直す処理を開始できませんでした。現在の案は保持しています。'
-        };
-      }
-      const cancelled = await invoke(cancelWork, 'cancel', {
-        conversationId, workId: conversationState.activeWorkId, work: conversationState.activeWork
+    if (instanceStructureRequest) {
+      if (conversationState.activeWork || conversationState.pendingInteraction) return {
+        status: 'responded',
+        message: 'この会話には進行中の変更作業があります。新しい「上位クラスの構造案」は既存作業に接続せず作成するため、先にその作業を適用または中止してください。',
+        ...(conversationState.activeWorkId ? { workId: conversationState.activeWorkId, pendingWorkPreserved: true } : {})
+      };
+      return createInstanceUpperClassStructureProposal({
+        client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot, signal
       });
-      if (cancelled?.status !== 'cancelled') return {
-        ...cancelled,
-        message: cancelled?.message || '進行中の案を終了できなかったため、新しい構造案は開始していません。'
-      };
-      conversationState = {
-        ...conversationState,
-        activeWork: null,
-        activeWorkId: null,
-        pendingInteraction: null,
-        relevantMessages: []
-      };
     }
     const pendingInteraction = conversationState.pendingInteraction || null;
     const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
     const structureApprovalPending = hasPendingWork && pendingInteraction.id === 'reorganization-structure-approval';
     const scopeMismatchPending = hasPendingWork && pendingInteraction.id === 'reorganization-scope-mismatch';
-    const consultationOnly = !hasPendingWork && !forcedInstanceUpperStructurePlan
+    const consultationOnly = !hasPendingWork
       && !isExplicitChangeRequest(message) && isConsultationOnlyRequest(message);
     let pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
     let pendingAnswer = hasPendingWork && !structureApprovalPending
@@ -424,7 +365,6 @@ export function createHandleTurn({
       };
     }
     if (!hasPendingWork && !consultationOnly && !skipToolOrchestration
-      && !forcedInstanceUpperStructurePlan
       && featureFlags.toolOrchestration && toolOrchestrator && isExplicitChangeRequest(message)) {
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
@@ -450,7 +390,7 @@ export function createHandleTurn({
     const selectedPlan = !conversationState.activeWork && !conversationState.pendingInteraction
       ? createToolSelectedPlan(message, toolSelectedPlan)
       : null;
-    const rawPlan = forcedInstanceUpperStructurePlan || selectedPlan || plannedTurn
+    const rawPlan = selectedPlan || plannedTurn
       || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
     const receivedPlan = consultationOnly && ['start_work', 'continue_work'].includes(rawPlan?.turnDisposition)
       ? convertAccidentalChangePlanToConsultation(rawPlan)

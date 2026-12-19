@@ -1,0 +1,216 @@
+const MAX_INPUT_BYTES = 100000;
+const MAX_LABEL_LENGTH = 500;
+
+const CLASS_STRUCTURE_SCHEMA = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    upperClasses: {
+      type: 'array', minItems: 1,
+      items: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: 100 },
+          criteria: { type: 'string', minLength: 1, maxLength: 300 },
+          terminalClasses: {
+            type: 'array', minItems: 1,
+            items: {
+              type: 'object', additionalProperties: false,
+              properties: {
+                name: { type: 'string', minLength: 1, maxLength: 100 },
+                criteria: { type: 'string', minLength: 1, maxLength: 300 }
+              },
+              required: ['name', 'criteria']
+            }
+          }
+        },
+        required: ['name', 'criteria', 'terminalClasses']
+      }
+    }
+  },
+  required: ['upperClasses']
+});
+
+const STRUCTURE_SYSTEM_PROMPT = [
+  '選択中の全インスタンスラベルを比較し、その集合を説明できる上位クラスと末端クラスの構造を設計します。',
+  'まずラベルを意味と分類軸に沿って末端クラスへ整理し、次に末端クラス同士を比較します。複数の末端クラスに共通する分類概念が明確な場合だけ、その概念を上位クラスにします。共通概念のない末端クラスは無理にまとめず、別の上位クラスにします。',
+  '出力は上位クラス→末端クラス→インスタンスの三層です。各上位クラスに末端クラスを一つ以上置きます。末端クラスを入れ子にしたり、上位クラスの下に別の上位クラスを置いたりしません。',
+  '全ラベルを検討対象にし、少数派や他と異なるラベルも黙って省略しません。分類できないラベルは、意味が読み取れる範囲で独立した分類として扱います。対象ラベルから判断できない背景や属性は補いません。',
+  '上位クラス名と末端クラス名は、概念を簡潔に表す自然な日本語の名詞句にします。英語ラベルは意味を読み取って日本語にし、英語表記をそのまま分類名にしません。分類基準は各クラスに含める範囲が分かる短い説明にします。',
+  '既存階層は読み取り専用の参考情報です。既存ノードを親として出力したり、既存ノードの名前や構造を変更したりしません。既存階層の情報がない場合は、存在すると仮定しません。未分類クラスを提案構造に含めません。',
+  '入力にIDはありません。ID、URI、グループ識別子、親ID、インスタンスごとの移動先を出力しません。親子関係はupperClasses配列の入れ子だけで表現します。',
+  '返答は指定JSONスキーマに一致するJSONだけにしてください。'
+].join('\n');
+
+const CONSOLIDATION_SYSTEM_PROMPT = [
+  '分割入力から得た候補構造を、選択中の全インスタンスに対応する一つの構造案にまとめます。',
+  '候補にある末端クラスを横断して比較し、明確な共通概念があれば、その末端クラスを一つの上位クラスの下にまとめます。共通概念のない分類や異なる分類軸は統合しません。重複する上位クラス・末端クラスだけを統合し、分類基準と粒度をそろえます。',
+  '候補構造だけを根拠にし、新しい対象や候補にない分類概念を作りません。ラベルの少ない候補も、別の候補と統合できる根拠がなければ残します。',
+  '出力は上位クラス→末端クラスの二段だけです。各上位クラスに末端クラスを一つ以上置き、末端クラスを入れ子にしません。親子関係はJSONの入れ子だけで表現します。',
+  '参照階層は読み取り専用で、候補構造を書き換える根拠にしません。ID、URI、グループ識別子、親ID、個別インスタンスの移動先を出力しません。',
+  '返答は指定JSONスキーマに一致するJSONだけにしてください。'
+].join('\n');
+
+function outputText(response) {
+  const text = response?.output?.flatMap((item) => item.content || [])
+    .find((item) => item.type === 'output_text')?.text;
+  if (typeof text !== 'string') throw new Error('構造設計AIからJSON応答を取得できませんでした。');
+  return text;
+}
+
+function parseStructure(response) {
+  let parsed;
+  try { parsed = JSON.parse(outputText(response)); }
+  catch (error) {
+    if (error instanceof SyntaxError) throw new Error('構造設計AIの応答をJSONとして読み取れませんでした。');
+    throw error;
+  }
+  const upperClasses = parsed?.upperClasses;
+  if (!Array.isArray(upperClasses) || !upperClasses.length) {
+    throw new Error('構造設計AIが上位クラスを返しませんでした。');
+  }
+  const normalized = upperClasses.map((upper) => ({
+    name: String(upper?.name || '').trim(),
+    criteria: String(upper?.criteria || '').trim(),
+    terminalClasses: Array.isArray(upper?.terminalClasses) ? upper.terminalClasses.map((terminal) => ({
+      name: String(terminal?.name || '').trim(),
+      criteria: String(terminal?.criteria || '').trim()
+    })) : []
+  }));
+  if (normalized.some((upper) => !upper.name || !upper.criteria || !upper.terminalClasses.length
+    || upper.terminalClasses.some((terminal) => !terminal.name || !terminal.criteria))) {
+    throw new Error('構造設計AIの応答に、名称・分類基準または末端クラスが不足しています。');
+  }
+  return normalized;
+}
+
+function collectReferenceHierarchy(snapshot) {
+  const items = (snapshot?.context?.classes || []).filter((item) =>
+    ['top', 'middle'].includes(item?.type) && item.access !== 'editable'
+      && String(item.label || '').trim() && String(item.label || '').trim() !== '未分類');
+  return items.filter((item) => item.type === 'top').map((top) => ({
+    upperClass: String(top.label).trim(),
+    terminalClasses: items.filter((item) => item.type === 'middle' && item.parentId === top.id)
+      .map((item) => String(item.label).trim())
+  }));
+}
+
+function utf8Bytes(value) {
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
+
+function partitionLabels(labels, existingHierarchy) {
+  const parts = [];
+  let current = [];
+  for (const label of labels) {
+    const candidate = [...current, label];
+    const probe = { instanceLabels: candidate, existingHierarchy };
+    if (current.length && utf8Bytes(probe) > MAX_INPUT_BYTES) {
+      parts.push(current);
+      current = [label];
+    } else current = candidate;
+    if (utf8Bytes({ instanceLabels: current, existingHierarchy }) > MAX_INPUT_BYTES) {
+      throw new Error('選択中のインスタンスラベル一件がAI入力上限を超えています。ラベルを短くしてから再実行してください。');
+    }
+  }
+  if (current.length) parts.push(current);
+  return parts;
+}
+
+function requestFor(client, config, { systemPrompt, payload, signal, diagnosticTaskLabel }) {
+  return client.request({
+    apiKey: config.apiKey,
+    model: config.model,
+    signal,
+    diagnosticTaskLabel,
+    input: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: JSON.stringify(payload) }
+    ],
+    maxOutputTokens: config.maxOutputTokens,
+    textFormat: { type: 'json_schema', name: 'upper_class_structure_proposal', strict: true, schema: CLASS_STRUCTURE_SCHEMA }
+  });
+}
+
+async function consolidateStructures({ client, config, structures, instanceLabelCount, existingHierarchy, signal, onProgress }) {
+  let layer = structures.map((upperClasses) => ({ upperClasses }));
+  let round = 0;
+  while (layer.length > 1) {
+    const groups = [];
+    let group = [];
+    for (const candidate of layer) {
+      const next = [...group, candidate];
+      if (group.length && utf8Bytes({ candidateStructures: next, instanceLabelCount, existingHierarchy }) > MAX_INPUT_BYTES) {
+        groups.push(group);
+        group = [candidate];
+      } else group = next;
+    }
+    if (group.length) groups.push(group);
+    const nextLayer = [];
+    for (let index = 0; index < groups.length; index += 1) {
+      if (groups[index].length === 1) {
+        nextLayer.push(groups[index][0]);
+        continue;
+      }
+      round += 1;
+      onProgress({ stage: 'instance_upper_structure_consolidation', index, total: groups.length, round });
+      const response = await requestFor(client, config, {
+        systemPrompt: CONSOLIDATION_SYSTEM_PROMPT,
+        payload: { candidateStructures: groups[index], instanceLabelCount, existingHierarchy },
+        signal,
+        diagnosticTaskLabel: '上位クラスの構造案統合'
+      });
+      nextLayer.push({ upperClasses: parseStructure(response) });
+    }
+    if (nextLayer.length >= layer.length) throw new Error('分割した構造案を一つにまとめられませんでした。');
+    layer = nextLayer;
+  }
+  return layer[0].upperClasses;
+}
+
+export async function createInstanceUpperClassStructureProposal({
+  client, getApiRequestConfig, scopeSnapshot, signal, onProgress = () => {}
+} = {}) {
+  if (!client || typeof client.request !== 'function') throw new TypeError('構造設計AIクライアントが接続されていません。');
+  if (typeof getApiRequestConfig !== 'function') throw new TypeError('AI設定取得処理が接続されていません。');
+  const selected = (scopeSnapshot?.selectedClasses || []).filter((item) => item?.type === 'class');
+  if (!selected.length) return { status: 'responded', message: '選択中のインスタンスがありません。インスタンスを選択してから依頼してください。' };
+  if (selected.length !== (scopeSnapshot?.selectedClasses || []).length) {
+    return { status: 'responded', message: '選択範囲にインスタンス以外が含まれています。インスタンスだけを選択して依頼してください。' };
+  }
+  const instanceLabels = selected.map((item) => String(item.label || '').trim());
+  if (instanceLabels.some((label) => !label)) {
+    return { status: 'responded', message: 'ラベルのないインスタンスが選択されています。ラベルを設定してから依頼してください。' };
+  }
+  if (instanceLabels.some((label) => label.length > MAX_LABEL_LENGTH)) {
+    return { status: 'responded', message: `インスタンスラベルが${MAX_LABEL_LENGTH}文字を超えています。対象ラベルを短くしてから依頼してください。` };
+  }
+  const existingHierarchy = collectReferenceHierarchy(scopeSnapshot);
+  const partitions = partitionLabels(instanceLabels, existingHierarchy);
+  const config = getApiRequestConfig();
+  const partialStructures = [];
+  for (let index = 0; index < partitions.length; index += 1) {
+    onProgress({ stage: 'instance_upper_structure', index: index + 1, total: partitions.length });
+    const response = await requestFor(client, config, {
+      systemPrompt: STRUCTURE_SYSTEM_PROMPT,
+      payload: { instanceLabels: partitions[index], existingHierarchy },
+      signal,
+      diagnosticTaskLabel: '上位クラスの構造案'
+    });
+    partialStructures.push(parseStructure(response));
+  }
+  const upperClasses = partialStructures.length === 1 ? partialStructures[0]
+    : await consolidateStructures({
+      client, config, structures: partialStructures, instanceLabelCount: instanceLabels.length,
+      existingHierarchy, signal, onProgress
+    });
+  return {
+    status: 'completed',
+    message: `選択中のインスタンス${instanceLabels.length}件から上位クラスの構造案を作成しました。移動や所属変更は行っていません。`,
+    instanceUpperClassStructureProposal: {
+      instanceCount: instanceLabels.length,
+      existingHierarchy,
+      upperClasses
+    }
+  };
+}
