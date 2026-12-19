@@ -115,9 +115,9 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
   const strings = (value, limit) => Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').slice(0, limit) : [];
   const previousDesign = existingMemo.structureDesign || {};
-  const groupingRule = '選択中インスタンスのラベルからトップ（上位クラス）と、その下のクラス（末端クラス）までを提案する。各トップに少なくとも一つのクラスを置き、クラスが不要として省略しない。';
+  const groupingRule = '選択中インスタンスのラベルから上位クラスと、その下の末端クラスまでを提案する。各上位クラスに少なくとも一つの末端クラスを置き、末端クラスを省略しない。';
   const conversationMemo = {
-    summary: typeof existingMemo.summary === 'string' ? existingMemo.summary : '選択中のインスタンスからトップとクラスの構造案を作成する。',
+    summary: typeof existingMemo.summary === 'string' ? existingMemo.summary : '選択中のインスタンスから上位クラスと末端クラスの構造案を作成する。',
     confirmedPoints: strings(existingMemo.confirmedPoints, 12),
     preferences: strings(existingMemo.preferences, 8),
     labelRules: strings(existingMemo.labelRules, 8),
@@ -140,12 +140,11 @@ function createInstanceUpperStructurePlan(message, conversationState, uiSnapshot
   });
   return {
     ...plan,
-    summary: '選択中インスタンスのラベルをもとにトップとクラスの構造案を作成する。',
+    summary: '選択中インスタンスのラベルをもとに上位クラスと末端クラスの構造案を作成する。',
     reply: moveExplicitlyRequested
-      ? '選択中のインスタンスラベルからトップとクラスを設計し、移動先とあわせてプレビューします。'
-      : '選択中のインスタンスラベルから、AIが分類を判断してトップとクラスの構造案をプレビューします。',
-    structureContextMode: /(?:既存|適合する既存).{0,16}(?:上位クラス|トップ).{0,16}(?:再利用|使う|使って)/u.test(text)
-      ? 'use_existing_structure' : 'selected_targets_only'
+      ? '選択中のインスタンスラベルから上位クラスと末端クラスを設計し、移動先とあわせてプレビューします。'
+      : '選択中のインスタンスラベルから、AIが分類を判断して上位クラスと末端クラスの構造案をプレビューします。',
+    structureContextMode: 'use_existing_structure'
   };
 }
 

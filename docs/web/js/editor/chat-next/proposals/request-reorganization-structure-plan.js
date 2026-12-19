@@ -1,6 +1,6 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261220-unclassified-parent-v7';
 import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from '../prompts/instance/structure-plan-prompt.js?v=20261221-instance-independent-prompt-v1';
+import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from '../prompts/instance/structure-plan-prompt.js?v=20261221-instance-independent-prompt-v5';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -170,18 +170,17 @@ async function requestSingleReorganizationStructurePlan({
   let incompleteResponseRetries = 0;
   while (selectedInput) {
     if (selectedInput.profileIndex > 0) await onProgress?.({ type: 'structure_input_shrink' });
+    const isInstanceStructureInput = selectedInput.input.some((item) => item.role === 'system'
+      && item.content.includes('[INSTANCE_STRUCTURE_PLAN]'));
     try {
       const response = await client.request({
         apiKey: config.apiKey, model: config.model, input: selectedInput.input,
-        diagnosticTaskLabel: window.appMode === 'instance' && payload.targetTypes?.includes('class')
-          ? 'トップ・クラス構造案作成' : '中間クラス構造案作成',
+        diagnosticTaskLabel: isInstanceStructureInput ? '上位・末端クラス構造案作成' : '中間クラス構造案作成',
         textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
         maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
       });
       const responsePlan = parseStructureResponse(response, requireText);
       const parsedPlan = normalizePlan(responsePlan, { phase: 'initial' });
-      const isInstanceStructureInput = selectedInput.input.some((item) => item.role === 'system'
-        && item.content.includes('[INSTANCE_STRUCTURE_PLAN]'));
       if ((!Array.isArray(responsePlan?.categories) || responsePlan.categories.length === 0)
         && structureRepairRetries < 1) {
         structureRepairRetries += 1;
@@ -242,8 +241,7 @@ async function requestSingleReorganizationStructurePlan({
           ];
           const repairResponse = await client.request({
             apiKey: config.apiKey, model: config.model, input: repairInput,
-            diagnosticTaskLabel: window.appMode === 'instance' && payload.targetTypes?.includes('class')
-              ? 'トップ・クラス構造案作成' : '中間クラス構造案作成',
+            diagnosticTaskLabel: isInstanceStructureInput ? '上位・末端クラス構造案作成' : '中間クラス構造案作成',
             textFormat: { type: 'json_schema', name: 'reorganization_destination_plan', strict: true, schema: responseSchema },
             maxOutputTokens, maxRequestBytes, signal, ...requestCallbacks(metrics)
           });

@@ -11,10 +11,10 @@ import { createReorganizationPages, mergeReorganizationPageResults, resolveUnres
 import { expandCompactProposalOperations } from '../proposals/compact-proposal-operations.js?v=20261208-reorg-missing-judgments-v2';
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
-import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-independent-prompt-v1';
+import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-independent-prompt-v5';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
-import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-independent-prompt-v1';
+import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-independent-prompt-v4';
 import { applyDirectStructureLabelOverrides, applyDirectStructurePlanLabelOverrides, resetDraftNewStructureCategories, getNewStructureCategoryIdentityError } from '../proposals/reorganization-structure-category-validation.js?v=20261220-unclassified-parent-v6';
 import { completeFixedReorganizationProposals } from '../proposals/fixed-reorganization-proposals.js?v=20261220-unclassified-parent-v6';
 import { rebaseFixedReorganizationPageResults } from '../proposals/rebase-fixed-reorganization-page-results.js?v=20261209-reorg-label-rebase-v1';
@@ -1241,6 +1241,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const excludedOldMiddleIds = new Set();
         await onProgress?.({ type: 'reorganization_structure' });
         const config = getApiRequestConfig();
+        const isInstanceStructurePlan = window.appMode === 'instance' && fullSnapshot.targetTypes?.includes('class');
         const scopeClasses = fullSnapshot.context?.classes || [];
         const structureClasses = scopeClasses.filter((item) => {
           const localId = fullSnapshot.localIdByOpaqueId.get(item.id);
@@ -1275,6 +1276,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const eligibleParents = [
           ...structureClasses.filter((item) => item.type === 'top'
             && fullSnapshot.localIdByOpaqueId.get(item.id) !== 't_0'),
+          ...((isInstanceStructurePlan && fullSnapshot.context?.referenceHierarchy === true)
+            ? (fullSnapshot.context?.classes || []).filter((item) => item.access === 'reference_only' && item.type === 'top'
+              && fullSnapshot.localIdByOpaqueId.get(item.id) !== 't_0')
+            : []),
           ...existingMiddleParents.filter((item) => !isUnderUnclassifiedRoot(item.id)),
           ...structureClasses.filter((item) => item.type === 'middle'
             && fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
@@ -1305,6 +1310,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           fixedRoots: structureClasses.filter((item) => fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
             .map((item) => ({ id: item.id, type: item.type, label: String(item.label || '').slice(0, 160),
               isUnclassified: fullSnapshot.localIdByOpaqueId.get(item.id) === 't_0' })),
+          referenceHierarchy: isInstanceStructurePlan && fullSnapshot.context?.referenceHierarchy === true
+            ? (fullSnapshot.context.classes || []).filter((item) => ['top', 'middle'].includes(item.type))
+              .map((item) => ({ id: item.id, type: item.type, parentId: item.parentId || null,
+                label: String(item.label || '').slice(0, 160), access: item.access,
+                isUnclassified: fullSnapshot.localIdByOpaqueId.get(item.id) === 't_0' }))
+            : [],
           oldMiddleClasses: [...oldMiddleGroups.values()],
           eligibleParents,
           eligibleDestinations

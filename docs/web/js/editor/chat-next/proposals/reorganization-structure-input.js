@@ -1,5 +1,5 @@
 import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { createInstanceStructurePlanPrompt } from '../prompts/instance/structure-plan-prompt.js?v=20261221-instance-independent-prompt-v1';
+import { createInstanceStructurePlanPrompt } from '../prompts/instance/structure-plan-prompt.js?v=20261221-instance-independent-prompt-v5';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),
@@ -37,6 +37,9 @@ export function createReorganizationStructureInputCandidates({
       fixedRoots: (existingStructureContext.fixedRoots || []).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength)
       })),
+      referenceHierarchy: (existingStructureContext.referenceHierarchy || []).map((item) => ({
+        ...item, label: String(item.label || '').slice(0, profile.labelLength)
+      })),
       oldMiddleClasses: (existingStructureContext.oldMiddleClasses || []).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength),
         examples: (item.examples || []).map((example) => ({
@@ -67,7 +70,12 @@ export function createReorganizationStructureInputCandidates({
     const systemPrompt = isInstanceStructurePlan
       ? createInstanceStructurePlanPrompt({
         profileIndex: index,
-        hasExistingStructure: Boolean(existingStructureContext),
+        hasExistingStructure: Boolean(existingStructureContext && [
+          existingStructureContext.referenceHierarchy,
+          existingStructureContext.oldMiddleClasses,
+          existingStructureContext.eligibleParents,
+          existingStructureContext.eligibleDestinations
+        ].some((items) => Array.isArray(items) && items.length)),
         hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0
       })
       : createReorganizationStructureSystemPrompt({
