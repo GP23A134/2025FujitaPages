@@ -12,7 +12,7 @@ import { expandCompactProposalOperations } from '../proposals/compact-proposal-o
 import { runScopedAgentLoop } from '../agent/scoped-agent-loop.js?v=20261216-format-tool-results-v1';
 import { createScopedClassTools } from '../retrieval/scoped-class-tools.js?v=20261207-scoped-search-v1';
 import { createReorganizationStructureInputCandidates } from '../proposals/reorganization-structure-input.js?v=20261221-instance-reorganization-v6';
-import { buildInstanceUpperClassParents, isInstanceReorganizationPlan, isInstanceTerminalParent } from '../proposals/instance-reorganization/structure-plan.js?v=20261221-instance-reorganization-v1';
+import { buildInstanceUpperClassParents, isInstanceReorganizationPlan, isInstanceTerminalParent, isUnclassifiedInstanceTop } from '../proposals/instance-reorganization/structure-plan.js?v=20261221-instance-reorganization-v2';
 import { reorganizationStructureSummary } from '../proposals/reorganization-structure-summary.js?v=20261218-class-audit-v1';
 import { RESPONSE_FORMAT_TOOLS, executeResponseFormatTool } from '../conversation/response-format-tools.js?v=20261216-response-format-tools-v1';
 import { requestReorganizationStructurePlan } from '../proposals/request-reorganization-structure-plan.js?v=20261221-instance-reorganization-v5';
@@ -1276,7 +1276,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           let localId = fullSnapshot.localIdByOpaqueId.get(opaqueId);
           const visited = new Set();
           while (localId && !visited.has(localId)) {
-            if (localId === 't_0') return true;
+            if (isInstanceStructurePlan
+              ? isUnclassifiedInstanceTop(classById.get(localId), localId)
+              : localId === 't_0') return true;
             visited.add(localId);
             localId = parentByChild.get(localId);
           }
@@ -1328,12 +1330,14 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         const existingStructureContext = useExistingStructure ? {
           fixedRoots: structureClasses.filter((item) => fixedRootIds.has(fullSnapshot.localIdByOpaqueId.get(item.id)))
             .map((item) => ({ id: item.id, type: item.type, label: String(item.label || '').slice(0, 160),
-              isUnclassified: fullSnapshot.localIdByOpaqueId.get(item.id) === 't_0' })),
+              isUnclassified: isInstanceStructurePlan
+                ? isUnclassifiedInstanceTop(item, fullSnapshot.localIdByOpaqueId.get(item.id))
+                : fullSnapshot.localIdByOpaqueId.get(item.id) === 't_0' })),
           referenceHierarchy: isInstanceStructurePlan && fullSnapshot.context?.referenceHierarchy === true
             ? (fullSnapshot.context.classes || []).filter((item) => ['top', 'middle'].includes(item.type))
               .map((item) => ({ id: item.id, type: item.type, parentId: item.parentId || null,
                 label: String(item.label || '').slice(0, 160), access: item.access,
-                isUnclassified: fullSnapshot.localIdByOpaqueId.get(item.id) === 't_0' }))
+                isUnclassified: isUnclassifiedInstanceTop(item, fullSnapshot.localIdByOpaqueId.get(item.id)) }))
             : [],
           oldMiddleClasses: [...oldMiddleGroups.values()],
           eligibleParents,
@@ -1381,7 +1385,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           }),
           fixedRoots: [...rootParentLocalIdByGroupKey].map(([key, id]) => ({
             key, id: fullSnapshot.opaqueIdByLocalId.get(id), type: classById.get(id)?.type,
-            label: String(classById.get(id)?.label || '').slice(0, 160), isUnclassified: id === 't_0'
+            label: String(classById.get(id)?.label || '').slice(0, 160),
+            isUnclassified: isInstanceStructurePlan ? isUnclassifiedInstanceTop(classById.get(id), id) : id === 't_0'
           })),
           existingStructureContext,
           previousStructure,
@@ -1479,7 +1484,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             if (!String(item.r || '').trim()) addIssue(item, '分類基準rが空です');
             if (item.k === 'new_top') {
               const groupKey = [...rootParentLocalIdByGroupKey].find(([key]) => key === item.p)?.[0];
-              if (!groupKey || rootParentLocalIdByGroupKey.get(groupKey) !== 't_0') {
+              const groupRootId = groupKey ? rootParentLocalIdByGroupKey.get(groupKey) : null;
+              const groupRoot = groupRootId ? classById.get(groupRootId) : null;
+              const isUnclassifiedRoot = isInstanceStructurePlan
+                ? isUnclassifiedInstanceTop(groupRoot, groupRootId)
+                : groupRootId === 't_0';
+              if (!groupKey || !isUnclassifiedRoot) {
                 addIssue(item, '新設上位クラスは未分類ルートのgroup.keyにだけ指定できます');
               }
               if (item.q !== null || item.c !== null || typeof item.i !== 'string'
@@ -1522,8 +1532,12 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             const invalidReasons = [];
             if (!useExistingStructure) invalidReasons.push('既存構造を候補に含めない設定です');
             if (!candidate || candidate.type !== 'middle' || !localId || !parentLocalId) invalidReasons.push('既存クラスIDが許可された候補に含まれていません');
-            if (parentLocalId === 't_0' && item.q == null) invalidReasons.push('未分類を親にせず、新設上位クラスの下へ配置してください');
-            if ([...rootParentLocalIdByGroupKey.values()].includes('t_0')
+            if ((isInstanceStructurePlan
+              ? isUnclassifiedInstanceTop(classById.get(parentLocalId), parentLocalId)
+              : parentLocalId === 't_0') && item.q == null) invalidReasons.push('未分類を親にせず、新設上位クラスの下へ配置してください');
+            if ((isInstanceStructurePlan
+              ? [...rootParentLocalIdByGroupKey.values()].some((id) => isUnclassifiedInstanceTop(classById.get(id), id))
+              : [...rootParentLocalIdByGroupKey.values()].includes('t_0'))
               && isUnderUnclassifiedRoot(item.c) && item.q == null) {
               invalidReasons.push('未分類配下の既存中間クラスを再利用する場合は、新設上位クラスの下へ移動してください');
             }
@@ -1548,7 +1562,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             invalidReasons.forEach((reason) => addIssue(item, reason));
           }
           for (const [groupKey, rootId] of rootParentLocalIdByGroupKey) {
-            if (rootId !== 't_0') continue;
+            const isUnclassifiedRoot = isInstanceStructurePlan
+              ? isUnclassifiedInstanceTop(classById.get(rootId), rootId)
+              : rootId === 't_0';
+            if (!isUnclassifiedRoot) continue;
             const topCategories = rawCategories.filter((item) => item?.k === 'new_top' && item.p === groupKey);
             if (!topCategories.length && rawCategories.length) {
               const affected = rawCategories.find((item) => item?.p === groupKey) || rawCategories[0];
@@ -1641,7 +1658,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           let category;
           if (item.kind === 'new_top') {
             const rootLocalId = rootParentLocalIdByGroupKey.get(item.parentId);
-            if (item.tempId === null || item.key === null || rootLocalId !== 't_0' || item.parentKey !== null
+            const rootIsUnclassified = isInstanceStructurePlan
+              ? isUnclassifiedInstanceTop(classById.get(rootLocalId), rootLocalId)
+              : rootLocalId === 't_0';
+            if (item.tempId === null || item.key === null || !rootIsUnclassified || item.parentKey !== null
               || item.classId !== null) {
               rejectedCategories.push({
                 label: item.label.trim(), criteria: item.criteria.trim(),
