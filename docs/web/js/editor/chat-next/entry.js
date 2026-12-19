@@ -1,9 +1,9 @@
 import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261220-unclassified-parent-v6';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
+import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-upper-structure-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-unclassified-parent-v6';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-unclassified-parent-v7';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
 import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261220-uploaded-data-version-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
@@ -953,10 +953,10 @@ async function start() {
   if (!configResponse.ok) throw new Error('モデル設定ファイルを読み込めません。');
   const modelConfig = await configResponse.json();
   if (!Array.isArray(modelConfig.models) || !modelConfig.models.length) throw new Error('モデル設定ファイルの形式が正しくありません。');
-  let examples = DEFAULT_PROMPT_EXAMPLES;
+  let examples = window.appMode === 'instance' ? INSTANCE_STRUCTURE_PROMPT_EXAMPLES : DEFAULT_PROMPT_EXAMPLES;
   try {
     const response = await fetch('web/data/config/ai-prompt-examples.json', { cache: 'no-store' });
-    if (response.ok) {
+    if (response.ok && window.appMode !== 'instance') {
       const configuredExamples = await response.json();
       if (Array.isArray(configuredExamples)) examples = configuredExamples;
     }
