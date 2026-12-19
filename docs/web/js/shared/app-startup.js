@@ -1,6 +1,12 @@
-// Run page scripts in document order only after an uploaded workspace has been restored.
+// Run page scripts in document order only after converter output has been restored.
 document.addEventListener('DOMContentLoaded', async () => {
-  const scripts = [...document.querySelectorAll('script[data-app-script]')];
+  const pageMode = document.body.dataset.mode === 'browse'
+    ? 'browse'
+    : new URLSearchParams(window.location.search).get('mode') === 'hierarchy' ? 'hierarchy' : 'classification';
+  window.appMode = pageMode;
+  document.body.dataset.appMode = pageMode;
+  const scripts = [...document.querySelectorAll('script[data-app-script]')]
+    .filter((placeholder) => !placeholder.dataset.appMode || placeholder.dataset.appMode === pageMode);
   for (const placeholder of scripts) {
     const script = document.createElement('script');
     script.src = placeholder.dataset.appScript;
@@ -14,10 +20,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (script.src.includes('/shared/data-workspace.js')) {
       await window.dataWorkspace.beginSession();
       window.addEventListener('pagehide', () => window.dataWorkspace.releaseSession(), { once: true });
-      window.normalizeAppClassTypes?.(window.appData);
-      await window.dataWorkspace.rememberDefault(window.appData);
-      const workspace = await window.dataWorkspace.restore();
-      if (workspace) window.appData = workspace;
+      const workspace = await window.dataWorkspace.restore() || await window.dataWorkspace.restoreDefault();
+      if (!workspace) {
+        const nextPage = document.body.dataset.mode === 'edit'
+          ? pageMode === 'hierarchy' ? 'edit.html?mode=hierarchy' : 'edit.html'
+          : 'browse.html';
+        window.location.replace(`index.html?next=${encodeURIComponent(nextPage)}&convert=1`);
+        return;
+      }
+      window.appData = workspace;
       window.normalizeAppClassTypes?.(window.appData);
       window.__workspaceSelectionToRestore = document.body.dataset.mode === 'edit'
         ? await window.dataWorkspace.takeSelectionToRestore()

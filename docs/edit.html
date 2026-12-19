@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>document.documentElement.dataset.appMode = new URLSearchParams(location.search).get('mode') === 'hierarchy' ? 'hierarchy' : 'classification';</script>
     <title>クラス編集</title>
     <link rel="icon" type="image/svg+xml" href="web/favicon.svg" />
 
@@ -14,22 +15,61 @@
     <link rel="stylesheet" href="web/css/tree-appearance.css?v=20261113-target-connectors-v1" />
     <link rel="stylesheet" href="web/css/browse-responsive.css?v=20261127-preview-fixed-navigation-v1" />
     <link rel="stylesheet" href="web/js/editor/chat-next/ui/proposal-review/proposal-preview.css?v=20261214-reorganization-paired-card-v1" />
-    <script data-app-script="web/data/generated/class-data.js"></script>
-    <script data-app-script="web/data/generated/instance-data.js"></script>
+    <link rel="stylesheet" href="web/css/classification.css?v=20261218-classification-prototype-v1" />
     <script data-app-script="web/js/shared/class-types.js?v=20261112-class-type-normalization-v1"></script>
     <script data-app-script="web/js/shared/hierarchy-validation.js?v=20261112-shared-hierarchy-validation-v2"></script>
     <script data-app-script="web/js/shared/data-workspace.js?v=20261112-review-fixes-v1"></script>
+    <script data-app-script="web/js/classification/main.js?v=20261218-classification-prototype-v1" data-app-mode="classification"></script>
 
     <!-- データ → 共通ツリー → 編集状態・パネル・ツリー・イベント → AIの順で実行する。 -->
-    <script data-app-script="web/js/shared/tree.js?v=20261113-tree-count-labels-v1"></script>
-    <script data-app-script="web/js/editor/state.js?v=20261216-delete-parent-selection-v2"></script>
-    <script data-app-script="web/js/editor/panels.js?v=20261216-delete-parent-selection-v2"></script>
-    <script data-app-script="web/js/editor/tree.js?v=20261204-lock-selection-during-ai-v1"></script>
-    <script data-app-script="web/js/editor/events.js?v=20261216-ai-structure-reuse-v2"></script>
-    <script data-app-script="web/js/editor/test-preferences.js?v=20261113-cost-aware-search-default-v1" data-app-type="module"></script>
+    <script data-app-script="web/js/shared/tree.js?v=20261113-tree-count-labels-v1" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/state.js?v=20261216-delete-parent-selection-v2" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/panels.js?v=20261216-delete-parent-selection-v2" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/tree.js?v=20261204-lock-selection-during-ai-v1" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/events.js?v=20261216-ai-structure-reuse-v2" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/test-preferences.js?v=20261113-cost-aware-search-default-v1" data-app-type="module" data-app-mode="hierarchy"></script>
     <script src="web/js/shared/app-startup.js?v=20261112-review-fixes-v1"></script>
   </head>
   <body class="edit-panes-pinned" data-mode="edit">
+    <section id="classification-root" class="classification-root" aria-labelledby="classification-title">
+      <header class="classification-header">
+        <div><p class="eyebrow">INSTANCE CLASSIFIER</p><h1 id="classification-title">インスタンス分類</h1><p>インスタンスを選び、上位クラスまたは末端クラスへ所属させます。</p></div>
+        <nav class="classification-nav" aria-label="関連画面"><a href="index.html">データ入力</a><a href="browse.html">閲覧</a></nav>
+      </header>
+      <div class="classification-toolbar">
+        <label>インスタンスを検索<input id="classification-instance-search" type="search" placeholder="ラベル・IDで検索"></label>
+        <label>表示対象<select id="classification-instance-filter"><option value="unclassified">未分類 t_0</option><option value="all">すべて</option></select></label>
+        <span id="classification-summary" role="status" aria-live="polite"></span>
+      </div>
+      <div class="classification-layout">
+        <section class="classification-instance-panel" aria-labelledby="classification-instances-title">
+          <div class="classification-panel-heading"><h2 id="classification-instances-title">インスタンス</h2><div><button type="button" id="classification-select-page">このページを選択</button><button type="button" id="classification-clear-selection">選択解除</button></div></div>
+          <div class="classification-table-scroll"><table><thead><tr><th scope="col"><span class="sr-only">選択</span></th><th scope="col">ラベル</th><th scope="col">ID</th><th scope="col">現在の所属</th></tr></thead><tbody id="classification-instance-rows"></tbody></table></div>
+          <div class="classification-pagination"><button type="button" id="classification-page-previous">前へ</button><span id="classification-page-label"></span><button type="button" id="classification-page-next">次へ</button></div>
+        </section>
+        <aside class="classification-class-panel" aria-labelledby="classification-classes-title">
+          <h2 id="classification-classes-title">クラスを選ぶ</h2>
+          <label>上位クラスで絞り込む<select id="classification-upper-filter"></select></label>
+          <label>クラス名・IDで検索<input id="classification-class-search" type="search" placeholder="クラスを絞り込む"></label>
+          <div id="classification-class-results" class="classification-class-results" role="listbox" aria-label="割り当て先クラス"></div>
+          <p id="classification-destination" class="classification-destination">割り当て先を選択してください。</p>
+          <button type="button" id="classification-assign" class="classification-primary" disabled>選択したインスタンスを分類</button>
+          <button type="button" id="classification-rename-class" disabled>選択中クラス名を変更</button>
+          <details class="classification-create-class">
+            <summary>上位クラスを作成</summary>
+            <label>クラス名<input id="classification-new-upper-label" type="text" maxlength="200"></label>
+            <button type="button" id="classification-create-upper-button">上位クラスを作成</button>
+          </details>
+          <details class="classification-create-class">
+            <summary>末端クラスを作成</summary>
+            <label>所属する上位クラス<select id="classification-new-class-parent"></select></label>
+            <label>クラス名<input id="classification-new-class-label" type="text" maxlength="200"></label>
+            <button type="button" id="classification-create-class-button">クラスを作成</button>
+          </details>
+        </aside>
+      </div>
+      <p id="classification-status" class="classification-status" role="status" aria-live="polite"></p>
+    </section>
     <div id="loading-indicator" class="loading-indicator" role="status" aria-live="polite">データを読み込み中…</div>
     <header class="page-header">
       <p class="eyebrow">KNOWLEDGE GRAPH EDITOR</p>
@@ -428,8 +468,8 @@
       <div class="data-import-actions"><button type="button" id="reset-to-default" class="search-button secondary-search-button">初期状態</button><button type="button" id="data-import-cancel" class="search-button secondary-search-button">キャンセル</button><button type="button" id="data-import-confirm" class="search-button" disabled>このデータで開始</button></div>
     </dialog>
     <!-- ダイアログDOMの後に、データ読み込みとAIチャットを初期化する。 -->
-    <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2"></script>
-    <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module"></script>
-    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261218-normal-move-destination-v1" data-app-type="module"></script>
+    <script data-app-script="web/js/shared/data-upload.js?v=20261112-shared-validation-v2" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/document-extraction.js?v=20261202-document-extraction-sort-v1" data-app-type="module" data-app-mode="hierarchy"></script>
+    <script data-app-script="web/js/editor/chat-next/entry.js?v=20261218-normal-move-destination-v1" data-app-type="module" data-app-mode="hierarchy"></script>
   </body>
 </html>

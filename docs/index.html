@@ -6,8 +6,9 @@
   <title>データ入力・変換</title>
   <link rel="icon" type="image/svg+xml" href="web/favicon.svg">
   <link rel="stylesheet" href="web/css/input.css?v=20261218-input-handoff-v1">
-  <script src="web/js/shared/hierarchy-validation.js?v=20261112-shared-hierarchy-validation-v2"></script>
   <script src="web/js/shared/data-workspace.js?v=20261218-input-handoff-v1"></script>
+  <script src="web/js/input/tsv-import.js?v=20261218-classification-prototype-v2" defer></script>
+  <script src="web/js/shared/hierarchy-validation.js?v=20261112-shared-hierarchy-validation-v2"></script>
   <script src="web/js/input/main.js?v=20261218-input-handoff-v1" defer></script>
 </head>
 <body>
@@ -15,7 +16,7 @@
     <a href="browse.html" class="back-link">閲覧画面へ</a>
     <p class="eyebrow">DATA INPUT · CURRENT FORMAT</p>
     <h1>データ入力・変換</h1>
-    <p>SPARQL結果JSONまたは保存済みの分類データを確認し、編集画面へ渡します。</p>
+    <p>対応するデータファイルを読み込み、内容を確認して編集画面へ渡します。</p>
   </header>
   <main class="converter-main">
     <section class="panel" aria-labelledby="current-data-title">
@@ -25,22 +26,13 @@
       <p id="current-data-status" class="status" role="status" aria-live="polite">2つのJSONはまだ変換されていません。</p>
     </section>
 
-    <section class="panel" aria-labelledby="history-title">
-      <div class="panel-heading"><div><p class="step-label">保存データ</p><h2 id="history-title">分類履歴から入力</h2></div><span class="format-tag">クラス・親子関係</span></div>
-      <p class="help-text">「クラス分類更新履歴」の全件JSONを選ぶと、その分類を現在のWeb出力データにあるインスタンスと所属関係に組み合わせます。差分JSONではなく、クラス一覧と親子関係を含むJSONを選択してください。</p>
-      <label class="button secondary-button file-picker">分類履歴JSONを選択<input id="history-file-input" type="file" accept=".json,application/json"></label>
-      <p id="history-file-name" class="file-count">ファイルは選択されていません。</p>
-      <div class="panel-actions"><button id="load-history-button" class="button primary-button" type="button" disabled>保存データを読み込む</button></div>
-      <p id="history-status" class="status" role="status" aria-live="polite">`class-data-before-update-...json`形式のファイルを選択してください。</p>
-    </section>
-
     <section class="panel" aria-labelledby="input-title">
-      <div class="panel-heading"><div><p class="step-label">STEP 1</p><h2 id="input-title">SPARQL結果を選択</h2></div><span class="format-tag">JSON · 複数選択可</span></div>
-      <p class="help-text"><code>results.bindings</code>を持つSPARQL結果JSONを選択してください。複数の結果ファイルをまとめて読み込めます。</p>
+      <div class="panel-heading"><div><p class="step-label">STEP 1</p><h2 id="input-title">ファイルを選択</h2></div><span class="format-tag">JSON・TSV · 複数選択可</span></div>
+      <p class="help-text">SPARQL結果JSON（<code>results.bindings</code>）、クラス分類履歴の全件JSON、またはID・ラベルTSVを選択してください。TSVは列名あり・なしの両方に対応し、ID・ラベルのみの場合は未分類 <code>t_0</code> から始まります。SPARQL結果JSONは複数選択できます。</p>
       <div id="drop-zone" class="drop-zone" tabindex="0">
-        <strong>SPARQL結果JSONをここにドロップ</strong>
+        <strong>対応ファイルをここにドロップ</strong>
         <span>または</span>
-        <label class="button primary-button">ファイルを選択<input id="file-input" type="file" accept=".json,application/json" multiple></label>
+        <label class="button primary-button">ファイルを選択<input id="file-input" type="file" accept=".json,.tsv,application/json,text/tab-separated-values,text/plain" multiple></label>
       </div>
       <p id="file-count" class="file-count">ファイルは選択されていません。</p>
       <ul id="file-list" class="file-list" hidden></ul>
@@ -65,7 +57,7 @@
         <div class="settings-actions"><button id="reconvert-button" type="button" class="button secondary-button">設定を反映して再変換</button></div>
       </details>
       <div class="panel-actions"><button id="convert-button" class="button primary-button" type="button" disabled>変換して確認</button></div>
-      <p id="status" class="status" role="status" aria-live="polite">SPARQL結果JSONを選択してください。</p>
+      <p id="status" class="status" role="status" aria-live="polite">対応ファイルを選択してください。</p>
     </section>
 
     <section id="result-panel" class="panel result-panel" hidden aria-labelledby="result-title">
@@ -86,8 +78,8 @@
         <section class="preview-card"><h3>クラス・インスタンスデータ</h3><p id="base-output-info"></p><pre id="base-preview"></pre><button id="download-base" type="button" class="button secondary-button">JSONを保存</button></section>
         <section id="hierarchy-output-card" class="preview-card" hidden><h3>クラス階層データ</h3><p id="hierarchy-output-info"></p><pre id="hierarchy-preview"></pre><button id="download-hierarchy" type="button" class="button secondary-button">JSONを保存</button></section>
       </div>
-      <p class="result-note">内容を編集画面へ渡すと、現在の作業データをこのデータに置き換えます。JSONの保存もできます。</p>
-      <div class="panel-actions"><button id="open-editor" type="button" class="button primary-button" disabled>編集画面で開く</button></div>
+      <p class="result-note">内容を分類モードまたは閲覧画面へ渡せます。JSONの保存もできます。</p>
+      <div class="panel-actions"><button id="open-editor" type="button" class="button primary-button" disabled>分類モードで開く</button></div>
       <p id="handoff-status" class="status" role="status" aria-live="polite"></p>
     </section>
   </main>

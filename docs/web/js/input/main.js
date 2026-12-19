@@ -14,10 +14,8 @@
   const settingsStorageKey = 'fujita.web-input.sparql-converter.settings.v1';
   const editorButton = document.getElementById('open-editor');
   const handoffStatus = document.getElementById('handoff-status');
-  const historyFileInput = document.getElementById('history-file-input');
-  const historyFileName = document.getElementById('history-file-name');
-  const loadHistoryButton = document.getElementById('load-history-button');
-  const historyStatus = document.getElementById('history-status');
+  const requestedNextPage = new URLSearchParams(window.location.search).get('next');
+  const nextPage = ['browse.html', 'edit.html?mode=hierarchy'].includes(requestedNextPage) ? requestedNextPage : 'edit.html';
   const loadCurrentDataButton = document.getElementById('load-current-data-button');
   const currentDataStatus = document.getElementById('current-data-status');
   let sessionError = null;
@@ -25,11 +23,14 @@
     sessionError = error;
     return null;
   });
+  window.inputWorkspaceSession = workspaceSession;
+  window.inputSessionError = () => sessionError;
   window.addEventListener('pagehide', () => window.dataWorkspace.releaseSession(), { once: true });
   let selectedFiles = [];
   let converted = null;
   let hasSavedSettings = false;
   let currentWebDataPromise = null;
+  editorButton.textContent = nextPage === 'browse.html' ? '閲覧画面で開く' : '分類モードで開く';
 
   const getCurrentWebData = () => {
     if (!currentWebDataPromise) {
@@ -148,7 +149,7 @@
         editorButton.disabled = true;
         handoffStatus.textContent = '';
         renderFileList();
-        setStatus(selectedFiles.length ? '選択したファイルを変換できます。' : 'SPARQL結果JSONを選択してください。');
+        setStatus(selectedFiles.length ? '選択したファイルを変換できます。' : '対応ファイルを選択してください。');
       });
       row.append(name, remove); fileList.append(row);
     });
@@ -165,7 +166,7 @@
     editorButton.disabled = true;
     handoffStatus.textContent = '';
     renderFileList();
-    setStatus(selectedFiles.length ? '選択したファイルを変換できます。' : 'SPARQL結果JSONを選択してください。');
+    setStatus(selectedFiles.length ? '選択したファイルを変換できます。' : '対応ファイルを選択してください。');
   };
   const addRecord = (map, id, label, kind, settings) => {
     if (!id) return;
@@ -240,21 +241,50 @@
     document.getElementById('base-preview').textContent = JSON.stringify(output.classInstanceData, null, 2).slice(0, 3600);
     resultPanel.hidden = false;
   };
+  const convertTsv = async (file) => {
+    const instances = window.parseInstanceLabelTsv(await file.text());
+    const root = { id: 'https://kozaki-lab.jp/REFV-KG/class/t_0', label: '未分類', type: 'top' };
+    converted = {
+      sourceFiles: [{ name: file.name, rowCount: instances.length, detail: `ID・ラベルTSV ${instances.length.toLocaleString('ja-JP')}件（未分類 t_0）` }],
+      idProposals: { variables: {}, missingInstanceIds: 0, missingClassIds: 0, instancePrefix: '', classPrefix: '', topClassPrefix: 't_', middleClassPrefix: 'm_' },
+      classInstanceData: { classes: [], instances, classRelations: [], instanceClassRelations: instances.map(({ id }) => ({ instance: id, class: root.id })) },
+      hierarchyData: { classes: [root], relations: [] },
+      unlabeledClasses: 0,
+      unlabeledInstances: instances.filter((item) => !item.label).length,
+      unassignedInstances: 0
+    };
+    showPreview(converted);
+    setStatus('TSVを読み込みました。件数と内容を確認してください。');
+  };
   const convert = async () => {
     if (!selectedFiles.length) return;
     convertButton.disabled = true;
-    setStatus('JSONを読み込んで変換しています。');
+    setStatus('ファイル形式を判別して変換しています。');
     try {
+      const tsvFiles = selectedFiles.filter((file) => /\.tsv$/i.test(file.name));
+      if (tsvFiles.length) {
+        if (selectedFiles.length !== 1) throw new Error('TSVは1ファイルずつ選択してください。');
+        await convertTsv(tsvFiles[0]);
+        return;
+      }
       const sourceFiles = await Promise.all(selectedFiles.map(async (file) => {
         let parsed;
         try { parsed = JSON.parse(await file.text()); }
         catch { throw new Error(`${file.name}: JSONを読み取れません。`); }
+        if (Array.isArray(parsed?.classes) && Array.isArray(parsed?.relations)) return { file, parsed, kind: 'history' };
         return {
           file,
+          kind: 'sparql',
           variables: Array.isArray(parsed?.head?.vars) ? parsed.head.vars : [],
           bindings: readBindingRows(parsed, file.name)
         };
       }));
+      const history = sourceFiles.filter((source) => source.kind === 'history');
+      if (history.length) {
+        if (selectedFiles.length !== 1) throw new Error('分類履歴JSONは1ファイルずつ選択してください。');
+        await loadHistory(history[0].file, history[0].parsed);
+        return;
+      }
       const idProposals = proposeSettings(sourceFiles);
       const settings = currentSettings();
       const instances = new Map();
@@ -336,14 +366,8 @@
       convertButton.disabled = selectedFiles.length === 0;
     }
   };
-  const loadHistory = async () => {
-    const file = historyFileInput.files?.[0];
-    if (!file) return;
-    loadHistoryButton.disabled = true;
-    historyStatus.textContent = '分類履歴を読み込んでいます。';
-    historyStatus.classList.remove('is-error');
+  const loadHistory = async (file, snapshot) => {
     try {
-      const snapshot = JSON.parse(await file.text());
       if (!Array.isArray(snapshot?.classes) || !Array.isArray(snapshot?.relations)) {
         throw new Error('クラス一覧と親子関係を含む全件JSONを選択してください。差分形式は読み込めません。');
       }
@@ -388,19 +412,13 @@
         unlabeledInstances: instances.filter((item) => !String(item.label || '').trim()).length,
         unassignedInstances: instances.length - new Set(memberships.map((item) => item.instance)).size
       };
-      selectedFiles = [];
-      renderFileList();
       showPreview(converted);
       setStatus('分類履歴と現在のWeb出力データを組み合わせました。');
-      historyStatus.textContent = '読み込みました。件数と内容を確認してください。';
     } catch (error) {
       converted = null;
       resultPanel.hidden = true;
       editorButton.disabled = true;
-      historyStatus.textContent = error.message || '分類履歴を読み込めませんでした。';
-      historyStatus.classList.add('is-error');
-    } finally {
-      loadHistoryButton.disabled = !historyFileInput.files?.length;
+      throw error;
     }
   };
   const download = (fileName, value) => {
@@ -521,7 +539,7 @@
       instanceData: { instances: (base.instances || []).map((item) => ({ ...item })) },
       instanceClassData: { relations: memberships.map((item) => ({ ...item })) },
       workspaceMeta: {
-        kind: 'uploaded',
+        kind: 'converted',
         fileName: selectedFiles.map((file) => file.name).join(' + ') || output.sourceFiles.map((file) => file.name).join(' + ')
       }
     };
@@ -536,9 +554,12 @@
       await workspaceSession;
       if (sessionError) throw sessionError;
       const workspace = buildWorkspace(converted);
+      await window.dataWorkspace.rememberDefault(workspace);
       await window.dataWorkspace.save(workspace);
-      handoffStatus.textContent = 'データを渡しました。編集画面を開いています…';
-      window.location.assign('edit.html');
+      handoffStatus.textContent = nextPage === 'browse.html'
+        ? 'データを保存しました。閲覧画面を開いています…'
+        : 'データを保存しました。分類モードを開いています…';
+      window.location.assign(nextPage);
     } catch (error) {
       editorButton.disabled = false;
       handoffStatus.textContent = error.message || '編集画面へデータを渡せませんでした。';
@@ -548,18 +569,6 @@
 
   fileInput.addEventListener('change', () => addFiles(fileInput.files));
   loadCurrentDataButton.addEventListener('click', loadCurrentData);
-  historyFileInput.addEventListener('change', () => {
-    const file = historyFileInput.files?.[0];
-    historyFileName.textContent = file ? file.name : 'ファイルは選択されていません。';
-    loadHistoryButton.disabled = !file;
-    converted = null;
-    resultPanel.hidden = true;
-    editorButton.disabled = true;
-    handoffStatus.textContent = '';
-    historyStatus.textContent = file ? '「保存データを読み込む」を押してください。' : '全件JSONを選択してください。';
-    historyStatus.classList.remove('is-error');
-  });
-  loadHistoryButton.addEventListener('click', loadHistory);
   settingIds.forEach((id) => document.getElementById(id).addEventListener('change', () => {
     const values = currentSettings();
     try { localStorage.setItem(settingsStorageKey, JSON.stringify(values)); } catch {}
@@ -587,4 +596,10 @@
   document.getElementById('reconvert-button').addEventListener('click', convert);
   document.getElementById('download-base').addEventListener('click', () => converted && download('class-instance-data.json', converted.classInstanceData));
   document.getElementById('download-hierarchy').addEventListener('click', () => converted?.hierarchyData && download('class-hierarchy-data.json', converted.hierarchyData));
+
+  if (new URLSearchParams(window.location.search).get('convert') === '1') {
+    loadCurrentData().then(() => {
+      if (converted) editorButton.click();
+    });
+  }
 })();
