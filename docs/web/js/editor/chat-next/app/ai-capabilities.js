@@ -1484,7 +1484,7 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             if (!String(item.n || '').trim()) addIssue(item, '分類先の名称nが空です');
             if (!String(item.r || '').trim()) addIssue(item, '分類基準rが空です');
             if (item.k === 'new_top') {
-              const groupKey = [...rootParentLocalIdByGroupKey].find(([key]) => key === item.p)?.[0];
+              const groupKey = isInstanceStructurePlan ? item.g : item.p;
               const groupRootId = groupKey ? rootParentLocalIdByGroupKey.get(groupKey) : null;
               const groupRoot = groupRootId ? classById.get(groupRootId) : null;
               const isUnclassifiedRoot = isInstanceStructurePlan
@@ -1493,7 +1493,8 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               if (!groupKey || !isUnclassifiedRoot) {
                 addIssue(item, '新設上位クラスは未分類ルートのgroup.keyにだけ指定できます');
               }
-              if (item.q !== null || item.c !== null || typeof item.i !== 'string'
+              if ((isInstanceStructurePlan && item.p !== null)
+                || item.q !== null || item.c !== null || typeof item.i !== 'string'
                 || !/^[A-Za-z0-9_-]{1,40}$/u.test(item.i) || newKeyCounts.get(item.i) !== 1) {
                 addIssue(item, '新設上位クラスのキー・IDまたは親指定が不正です');
               }
@@ -1567,9 +1568,11 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
               ? isUnclassifiedInstanceTop(classById.get(rootId), rootId)
               : rootId === 't_0';
             if (!isUnclassifiedRoot) continue;
-            const topCategories = rawCategories.filter((item) => item?.k === 'new_top' && item.p === groupKey);
+            const topCategories = rawCategories.filter((item) => item?.k === 'new_top'
+              && (isInstanceStructurePlan ? item.g : item.p) === groupKey);
             if (!topCategories.length && rawCategories.length) {
-              const affected = rawCategories.find((item) => item?.p === groupKey) || rawCategories[0];
+              const affected = rawCategories.find((item) => (isInstanceStructurePlan ? item.g : item.p) === groupKey)
+                || rawCategories[0];
               addIssue(affected, '未分類ルートの対象には新設上位クラスが必要です');
             }
             for (const topCategory of topCategories) {
