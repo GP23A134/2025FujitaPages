@@ -524,7 +524,7 @@ function renderTree() {
     beforeChildren: (node, list) => {
       const item = classById.get(node.id);
       if (item && item.label !== '未分類'
-        && !(window.appMode === 'instance' && item.type === 'middle')) {
+        && !(window.appMode === 'instance' && classKind(item) === 'middle')) {
         list.append(addTreeRow(window.appMode === 'instance' ? '末端クラスを追加' : '中間クラスを追加', () => addMiddleClass(item.id)));
       }
     },

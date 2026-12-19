@@ -36,13 +36,16 @@
     const root = unclassifiedFor(workspace, workspace.classData.classes || []);
     const structural = (workspace.classData.classes || []).filter((item) =>
       !terminalIds.has(item.id) && !hiddenMiddleIds.has(item.id)
-      );
+      && !(hideOriginalMiddleClasses && String(item.id).split('/').pop() === 'm_0'));
     const terminalsById = new Map();
     [...(workspace.targetClassData?.classes || []), ...(workspace.classData.classes || []).filter((item) => terminalIds.has(item.id))]
       .forEach((item) => terminalsById.set(item.id, { ...item, type: 'middle' }));
     const instancesById = new Map((workspace.instanceData.instances || []).map((item) => [item.id, item]));
     const classes = [
-      ...structural.map((item) => ({ ...item, type: recordType(item) })),
+      ...structural.map((item) => ({ ...item,
+        type: hideOriginalMiddleClasses && String(item.id).split('/').pop() === 't_0' ? 'top' : recordType(item),
+        ...(hideOriginalMiddleClasses && String(item.id).split('/').pop() === 't_0' ? { label: '未分類' } : {})
+      })),
       ...terminalsById.values(),
       ...instancesById.values()
     ].map((item) => ({ ...item }));
@@ -50,7 +53,7 @@
       const viewItem = classes.find((item) => item.id === id);
       if (viewItem) viewItem.type = 'class';
     });
-    if (!hideOriginalMiddleClasses && !classes.some((item) => item.id === root.id)) classes.push(root);
+    if (!classes.some((item) => String(item.id).split('/').pop() === 't_0')) classes.push({ ...root, id: unclassifiedTopId, type: 'top', label: '未分類' });
 
     const syntheticMiddleId = '';
     const visibleIds = new Set(classes.map((item) => item.id));
