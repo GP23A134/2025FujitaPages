@@ -1414,6 +1414,36 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
           if (reviseStructure) {
             categories = applyDirectStructureLabelOverrides(categories, selectedStructureNodes, previousStructure);
           }
+          if (isInstanceStructurePlan) {
+            const unclassifiedGroupKeyForParent = (value) => {
+              if (typeof value !== 'string' || !value) return null;
+              const groupedRootId = rootParentLocalIdByGroupKey.get(value);
+              if (groupedRootId && isUnclassifiedInstanceTop(classById.get(groupedRootId), groupedRootId)) return value;
+              let localId = fullSnapshot.localIdByOpaqueId.get(value) || value;
+              const visited = new Set();
+              while (localId && !visited.has(localId)) {
+                if (isUnclassifiedInstanceTop(classById.get(localId), localId)) {
+                  return rootGroupKeyByRootLocalId.get(localId)
+                    || [...rootParentLocalIdByGroupKey].find(([, rootId]) => rootId === localId)?.[0]
+                    || null;
+                }
+                visited.add(localId);
+                localId = parentByChild.get(localId);
+              }
+              return null;
+            };
+            categories = categories.map((item) => {
+              if (item?.k === 'new_top') {
+                const groupKey = unclassifiedGroupKeyForParent(item.g) || unclassifiedGroupKeyForParent(item.p);
+                return groupKey ? { ...item, g: groupKey, p: null, q: null } : item;
+              }
+              if (item?.k === 'new_middle' && item.c == null) {
+                const groupKey = unclassifiedGroupKeyForParent(item.p) || unclassifiedGroupKeyForParent(item.g);
+                if (groupKey) return { ...item, k: 'new_top', g: groupKey, c: null, p: null, q: null };
+              }
+              return item;
+            });
+          }
           return { ...plan, categories };
         },
         findInvalidDestinations: (parsedPlan) => {
