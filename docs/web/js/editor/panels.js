@@ -518,10 +518,6 @@ function syncTargetButtonAvailability() {
 
 function moveHeldClassesToTop(topId) {
   if (!heldMiddleClasses.size && !heldTopClasses.size && !heldInstances.size) return false;
-  if (window.appMode === 'instance' && isUnclassified(classById.get(topId)) && heldInstances.size) {
-    logEditAction('インスタンスは未分類上位クラスへ直接移動できません。未分類中間クラス m_0 を移動先にしてください。', 'warn');
-    return true;
-  }
   const movableTopEntries = [...heldTopClasses.entries()].filter(([, item]) => !isUnclassified(item));
   const unclassifiedEntries = [...heldTopClasses.entries()].filter(([, item]) => isUnclassified(item));
   const hasUnclassifiedSelection = unclassifiedEntries.length > 0;
@@ -673,10 +669,6 @@ function moveHeldToMiddle(middleId) {
 
 function moveHeldToTop(topId) {
   if (!heldInstances.size) { logEditAction('先にクラスを選択してください。', 'warn'); return; }
-  if (window.appMode === 'instance' && isUnclassified(classById.get(topId))) {
-    logEditAction('インスタンスは未分類上位クラスへ直接移動できません。未分類中間クラス m_0 を移動先にしてください。', 'warn');
-    return;
-  }
   const undoBefore = snapshotEditState();
   const selectedIds = new Set(heldInstances.keys());
   data.classData.relations = data.classData.relations.filter((relation) => !selectedIds.has(relation.child));

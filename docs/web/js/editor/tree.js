@@ -262,7 +262,12 @@ function renderTree() {
   };
   currentFilteredTargetIds = filterActive ? targetIds : null;
   const addMiddleClass = (parentId) => {
-    const label = window.prompt('中間クラス名を入力してください');
+    const parent = classById.get(parentId);
+    if (window.appMode === 'instance' && parent?.type === 'middle') {
+      logEditAction('末端クラスの下に末端クラスは追加できません。', 'warn');
+      return;
+    }
+    const label = window.prompt(window.appMode === 'instance' ? '末端クラス名を入力してください' : '中間クラス名を入力してください');
     if (!label || !label.trim()) return;
     const isMovingHeldTargets = heldInstances.size > 0;
     const undoBefore = snapshotEditState();
@@ -277,7 +282,7 @@ function renderTree() {
       heldInstances.clear();
       logEditAction(`${item.label}を追加し、保持中のクラスを移動しました。`);
     } else {
-      logEditAction(`中間クラス「${item.label}」を追加しました。`);
+      logEditAction(`${window.appMode === 'instance' ? '末端' : '中間'}クラス「${item.label}」を追加しました。`);
     }
     hasUnsavedChanges = true;
     recordEditHistory(undoBefore, '', isMovingHeldTargets ? '中間クラス作成と移動' : '中間クラス作成');
@@ -518,8 +523,9 @@ function renderTree() {
     decorateSummary,
     beforeChildren: (node, list) => {
       const item = classById.get(node.id);
-      if (item && item.label !== '未分類') {
-        list.append(addTreeRow('中間クラスを追加', () => addMiddleClass(item.id)));
+      if (item && item.label !== '未分類'
+        && !(window.appMode === 'instance' && item.type === 'middle')) {
+        list.append(addTreeRow(window.appMode === 'instance' ? '末端クラスを追加' : '中間クラスを追加', () => addMiddleClass(item.id)));
       }
     },
     renderTarget,

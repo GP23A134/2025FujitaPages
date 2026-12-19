@@ -6,7 +6,6 @@
   const recordType = (item) => window.getClassType(item);
   const isAddedDataset = (workspace) => workspace.workspaceMeta?.kind !== 'program';
   const unclassifiedTopId = 'https://kozaki-lab.jp/REFV-KG/class/t_0';
-  const unclassifiedMiddleId = 'https://kozaki-lab.jp/REFV-KG/class/m_0';
   const terminalIdsFor = (workspace) => new Set([
     ...(workspace.targetClassData?.classes || []).map((item) => item.id),
     ...(workspace.classData.classes || []).filter((item) => recordType(item) === 'class').map((item) => item.id)
@@ -37,7 +36,7 @@
     const root = unclassifiedFor(workspace, workspace.classData.classes || []);
     const structural = (workspace.classData.classes || []).filter((item) =>
       !terminalIds.has(item.id) && !hiddenMiddleIds.has(item.id)
-      && !(hideOriginalMiddleClasses && item.id === root.id));
+      );
     const terminalsById = new Map();
     [...(workspace.targetClassData?.classes || []), ...(workspace.classData.classes || []).filter((item) => terminalIds.has(item.id))]
       .forEach((item) => terminalsById.set(item.id, { ...item, type: 'middle' }));
@@ -53,10 +52,7 @@
     });
     if (!hideOriginalMiddleClasses && !classes.some((item) => item.id === root.id)) classes.push(root);
 
-    const syntheticMiddleId = hideOriginalMiddleClasses ? unclassifiedMiddleId : '';
-    if (syntheticMiddleId && !classes.some((item) => item.id === syntheticMiddleId)) {
-      classes.push({ id: syntheticMiddleId, label: '未分類', type: 'middle' });
-    }
+    const syntheticMiddleId = '';
     const visibleIds = new Set(classes.map((item) => item.id));
     const relations = [];
     (workspace.classData.relations || []).forEach((relation) => {
@@ -70,8 +66,7 @@
     (workspace.instanceClassData?.relations || []).forEach(({ instance, class: parent }) => {
       if (!instanceIds.has(instance)) return;
       let visibleParent = parent;
-      if (syntheticMiddleId && parent === root.id) visibleParent = syntheticMiddleId;
-      else if (hiddenMiddleIds.has(parent)) visibleParent = visibleAncestor(parent, hiddenMiddleIds, sourceParents, root.id);
+      if (hiddenMiddleIds.has(parent)) visibleParent = visibleAncestor(parent, hiddenMiddleIds, sourceParents, root.id);
       if (!visibleIds.has(visibleParent)) return;
       relations.push({ child: instance, parent: visibleParent, relation: 'subClassOf' });
       assigned.add(instance);

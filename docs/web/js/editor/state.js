@@ -404,9 +404,7 @@ function classKind(item) {
 function isUnclassified(item) {
   if (!item || item.label !== '未分類') return false;
   if (classKind(item) === 'top') return true;
-  return window.appMode === 'instance'
-    && classKind(item) === 'middle'
-    && String(item.id).split('/').pop() === 'm_0';
+  return false;
 }
 
 function hasClassLabelConflict(type, label, excludedId = null) {
@@ -500,15 +498,14 @@ function createTargetCounter(children) {
 }
 
 function ensureUnclassified() {
-  // 末端クラス編集では、m_0を独立した未分類のルートとして使う。
   if (window.appMode === 'instance') {
-    let middle = classes.find((item) => String(item.id).split('/').pop() === 'm_0');
-    if (!middle) {
-      middle = { id: 'https://kozaki-lab.jp/REFV-KG/class/m_0', label: '未分類', type: 'middle' };
-      classes.push(middle);
-      classById.set(middle.id, middle);
+    let top = classes.find((item) => classKind(item) === 'top' && String(item.id).split('/').pop() === 't_0');
+    if (!top) {
+      top = { id: 'https://kozaki-lab.jp/REFV-KG/class/t_0', label: '未分類', type: 'top' };
+      classes.push(top);
+      classById.set(top.id, top);
     }
-    return { top: middle };
+    return { top };
   }
   let top = classes.find((item) => classKind(item) === 'top' && item.label === '未分類');
   if (!top) {
