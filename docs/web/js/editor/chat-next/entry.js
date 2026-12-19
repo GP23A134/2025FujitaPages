@@ -1,7 +1,7 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-decision-action-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-example-phases-v1';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-terms-v2';
+import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES, INSTANCE_MOVE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-example-phases-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-no-g-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
@@ -405,6 +405,7 @@ function appendInstanceUpperClassStructureProposal(result) {
     excludedStructure: Array.isArray(proposal.excludedStructure) ? proposal.excludedStructure : [],
     upperClasses: proposal.upperClasses
   };
+  composer?.setExamples(INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES);
   const article = document.createElement('article');
   latestInstanceUpperClassStructureArticle = article;
   article.className = 'ai-message ai-structure-plan-message';
@@ -845,6 +846,7 @@ function markInstanceUpperClassStructureDecided() {
     });
   }
   latestInstanceUpperClassStructure = null;
+  composer?.setExamples(INSTANCE_MOVE_PROMPT_EXAMPLES);
 }
 
 function appendReorganizationStructureCard(result) {
@@ -1170,6 +1172,9 @@ function showResult(result) {
 async function newConsultation() {
   if (busy) return;
   finishProgressIndicator();
+  latestInstanceUpperClassStructure = null;
+  latestInstanceUpperClassStructureArticle = null;
+  composer?.setExamples(configuredPromptExamples);
   conversation = await runtime.repositories.conversation.create();
   messages.replaceChildren(status);
   composer.setAssistantReply(false);
@@ -1214,17 +1219,13 @@ async function sendMessage(message, {
     && latestInstanceUpperClassStructure.upperClasses.length > 0;
   const mentionsStructureDecision = window.appMode === 'instance'
     && /^(?:(?:この|その)?(?:上位クラス)?(?:構造)?案?を?)(?:で)?(?:決定|確定)(?:する|します|しました)?[。.!！]*$/u.test(message.normalize('NFKC').trim());
-  const requestsInstanceUpperStructureRevision = window.appMode === 'instance'
-    && Array.isArray(latestInstanceUpperClassStructure?.upperClasses)
-    && /(?:構造案|上位クラス|末端クラス|トップ|クラス)/u.test(message)
-    && /(?:修正|直し|変更|変え|見直し|分け|まとめ|統合|追加|削除|除外|調整|作り直|再提案)/u.test(message)
-    && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(message);
   const requestsInstanceUpperStructure = window.appMode === 'instance'
     && /上位クラス/u.test(message)
     && /(?:提案|案|作成|構造|まとめ|整理|移動先)/u.test(message);
   const selectedInstanceIds = window.classEditorAI?.selectionSnapshot?.instances || [];
   if (showUserMessage && requestsInstanceUpperStructure && selectedInstanceIds.length === 0
-    && !requestsInstanceUpperStructureRevision && !requestsInstanceUpperStructureDecision && !mentionsStructureDecision) {
+    && !latestInstanceUpperClassStructure?.upperClasses?.length
+    && !requestsInstanceUpperStructureDecision && !mentionsStructureDecision) {
     appendMessage('user', message);
     appendMessage('assistant', '上位クラス構造案の対象となるインスタンスが選択されていません。階層ツリーで対象のインスタンス行をクリックし、選択件数が表示されたことを確認してから、もう一度依頼してください。');
     messages.scrollTop = messages.scrollHeight;
@@ -1319,7 +1320,7 @@ async function sendMessage(message, {
           expandedScopeSnapshot,
           selectedStructureNodes,
           instanceUpperClassStructureDecisionAction: requestsInstanceUpperStructureDecision,
-          previousInstanceUpperClassStructure: requestsInstanceUpperStructureRevision || requestsInstanceUpperStructureDecision || mentionsStructureDecision
+          previousInstanceUpperClassStructure: latestInstanceUpperClassStructure?.upperClasses?.length
             ? latestInstanceUpperClassStructure : null,
           excludedStructureNodeIds: structureDecision ? [...pendingExcludedStructureNodeIds] : [],
           directStructureLabelReplan,

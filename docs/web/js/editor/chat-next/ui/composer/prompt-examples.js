@@ -16,9 +16,22 @@ export const DEFAULT_PROMPT_EXAMPLES = Object.freeze([
 ]);
 
 export const INSTANCE_STRUCTURE_PROMPT_EXAMPLES = Object.freeze([
-  { id: 'instance-upper-structure-plan', category: '', title: '上位・末端クラスの構造案', prompt: '選択中のインスタンスラベルから、上位クラスと末端クラスを提案して。各上位クラスの下に末端クラスを置き、英語ラベルも意味を日本語にまとめて。参照できる既存階層があれば参考情報として示し、適合する分類は再利用して。今回は構造案だけで、移動先や移動案は含めないで。', showWhen: { always: true } },
-  { id: 'instance-common-upper-class', category: '', title: '共通する上位クラスを検討', prompt: '選択中のインスタンスラベルから上位クラスと末端クラスを提案して。複数の分類に共通する概念があれば上位クラスにまとめ、個別の末端クラスをその下に配置して。共通概念がないものは無理にまとめず、英語ラベルも意味を日本語にして、構造案と移動先をプレビューして。', showWhen: { always: true } },
-  { id: 'instance-upper-class-destinations', category: '', title: '分類先と階層案を提案', prompt: '選択中のインスタンスラベルから上位クラスと末端クラスを提案して。各上位クラスの下に末端クラスを置き、未分類インスタンスの移動先とあわせて構造案をプレビューして。', showWhen: { always: true } }
+  { id: 'instance-upper-structure-plan', category: '', title: '上位・クラス構造案', prompt: '選択中のインスタンスラベルから、上位クラスとクラスの構造案を作成して。英語ラベルも意味を日本語にまとめ、参照できる既存階層は参考にして。今回は構造案だけを表示して。', showWhen: { always: true } },
+  { id: 'instance-move-existing', category: '', title: '既存分類への移動案', prompt: '選択中のインスタンスの移動先を、利用できる既存のトップ・クラスから提案して。クラスは追加せず、移動候補と保留を理由付きでプレビューして。', showWhen: { always: true } },
+  { id: 'instance-move-with-additions', category: '', title: '追加を含む移動案', prompt: '選択中のインスタンスの移動先を提案して。既存分類が適合しない場合は必要なトップ・クラスの追加も含めて、追加と移動をプレビューして。', showWhen: { always: true } },
+  { id: 'instance-integrated-structure', category: '', title: '分類を統合する構造案', prompt: '選択中のインスタンスラベルを比較して、共通する分類概念を上位クラスにまとめた構造案を作成して。似た分類は統合し、無理にまとめず、移動案は含めないで。', showWhen: { always: true } }
+]);
+
+export const INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES = Object.freeze([
+  { id: 'instance-reduce-structure-classes', category: '', title: 'クラス数を減らす', prompt: 'この構造案のクラス数を減らして。近い分類をまとめ、無理にまとめられないものは残して。', showWhen: { always: true } },
+  { id: 'instance-integrate-structure-classes', category: '', title: '似たクラスを統合する', prompt: 'この構造案で似ているクラスを検討して。共通する分類概念を持つものだけ統合し、統合後の案を表示して。', showWhen: { always: true } },
+  { id: 'instance-split-broad-class', category: '', title: '広すぎるクラスを分ける', prompt: 'この構造案で範囲が広すぎる末端クラスを分けて。関係のない分類は維持して。', showWhen: { always: true } },
+  { id: 'instance-refine-structure-labels', category: '', title: '名称と分類基準を整える', prompt: 'この構造案の名称と分類基準を分かりやすく整えて。分類のまとまりは維持して。', showWhen: { always: true } }
+]);
+
+export const INSTANCE_MOVE_PROMPT_EXAMPLES = Object.freeze([
+  { id: 'instance-move-decided-structure', category: '', title: 'インスタンス移動案', prompt: '選択中のインスタンスを、決定した上位クラスとクラスの構造に沿って分類する移動案を作成して。判断できない対象は保留し、プレビューで示して。', showWhen: { always: true } },
+  { id: 'instance-move-add-missing-classes', category: '', title: 'クラス追加を含む移動案', prompt: '選択中のインスタンスの移動先を提案して。既存のトップ・クラスで分類できない場合は必要な追加案も含めてプレビューして。', showWhen: { always: true } }
 ]);
 
 export function filterPromptExamples(examples, context) {

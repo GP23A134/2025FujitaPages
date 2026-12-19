@@ -51,7 +51,19 @@ export function buildTurnInput({ message, conversationState, uiSnapshot }) {
         id, label, type,
         ...(parentId ? { parentId } : {}),
         ...(Number.isSafeInteger(descendantTargetCount) ? { descendantTargetCount } : {})
-      }))
+      })),
+    activeInstanceStructureProposal: globalThis.window?.appMode === 'instance'
+      && Array.isArray(uiSnapshot?.previousInstanceUpperClassStructure?.upperClasses)
+      ? {
+        upperClasses: uiSnapshot.previousInstanceUpperClassStructure.upperClasses.map((upper) => ({
+          name: String(upper?.name || ''),
+          criteria: String(upper?.criteria || ''),
+          terminalClasses: (Array.isArray(upper?.terminalClasses) ? upper.terminalClasses : []).map((terminal) => ({
+            name: String(terminal?.name || ''),
+            criteria: String(terminal?.criteria || '')
+          }))
+        }))
+      } : null
   };
 }
 
@@ -62,9 +74,13 @@ export function createTurnPlanner({ client, getApiRequestConfig }) {
   return async function planTurn({ conversationState, message, signal, uiSnapshot }) {
     const config = getApiRequestConfig();
     const turnInput = buildTurnInput({ message, conversationState, uiSnapshot });
-    const systemPrompt = turnInput.editorMode === 'instance'
-      ? `${TURN_PLAN_SYSTEM_PROMPT}\n\nインスタンス編集モードの用語はトップ・クラス・インスタンスです。内部階層type=topはトップ、type=middleはクラス、type=classはインスタンスを表します。targetTypesもこの対応に従い、個々のインスタンスを対象にするときはclassを指定します。このモードに中間クラスという第4の階層はありません。依頼文で「トップ」と言われたら上位階層の構造案、「クラス」と言われたらトップ配下の分類、「インスタンス」と言われたら個々のデータとして解釈してください。元データのインスタンスラベルが英語でも、新設するトップ名・クラス名は意味を読み取り自然な日本語にしてください。既存のトップ・クラスを再利用する場合は名前を変更しません。`
-      : TURN_PLAN_SYSTEM_PROMPT;
+    const instanceModePrompt = turnInput.editorMode === 'instance'
+      ? `\n\nインスタンス編集モードの用語はトップ・クラス・インスタンスです。内部階層type=topはトップ、type=middleはクラス、type=classはインスタンスを表します。targetTypesもこの対応に従い、個々のインスタンスを対象にするときはclassを指定します。このモードに中間クラスという第4の階層はありません。依頼文で「トップ」と言われたら上位階層の構造案、「クラス」と言われたらトップ配下の分類、「インスタンス」と言われたら個々のデータとして解釈してください。元データのインスタンスラベルが英語でも、新設するトップ名・クラス名は意味を読み取り自然な日本語にしてください。既存のトップ・クラスを再利用する場合は名前を変更しません.`
+      : '';
+    const activeStructurePrompt = turnInput.activeInstanceStructureProposal
+      ? `\n\n現在、次のインスタンス由来の上位クラス構造案が編集中です。今回の発言がこの案の修正依頼か、相談・別作業かを、単語の一致だけで決めず、依頼の意味と直近の会話から判断してください。構造案の修正依頼なら既存案を修正する専用処理へ渡すため、TurnPlanをturnDisposition=start_work、taskType=change、structureMode=design、reorganizationStyle=rebuild_subclasses、targetTypes=['class']、changeOperations=['add_top_class']にしてください。個別インスタンスの移動を求められていない限りmove_target_classは含めません。相談・質問・無関係な依頼なら、その意図に沿って通常どおり計画してください。チャット文だけで構造案を決定したり、移動案を開始したりしません。\n編集中の構造案: ${JSON.stringify(turnInput.activeInstanceStructureProposal)}`
+      : '';
+    const systemPrompt = `${TURN_PLAN_SYSTEM_PROMPT}${instanceModePrompt}${activeStructurePrompt}`;
     const response = await client.request({
       apiKey: config.apiKey,
       model: config.model,

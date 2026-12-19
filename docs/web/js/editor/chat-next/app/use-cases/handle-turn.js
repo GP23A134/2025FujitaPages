@@ -106,15 +106,6 @@ function isInstanceUpperStructureRequest(message) {
   return upperStructureIntent && (isExplicitChangeRequest(text) || explicitUpperProposal);
 }
 
-function isInstanceUpperStructureRevisionRequest(message, previousProposal) {
-  if (!Array.isArray(previousProposal?.upperClasses)) return false;
-  const text = String(message || '').normalize('NFKC');
-  const refersToProposal = /(?:この|その|前の|上記の)?(?:上位クラス(?:の)?構造案|クラス構造案|構造案|案|上位クラス|末端クラス|トップ|クラス)/u.test(text);
-  const requestsRevision = /(?:修正|直し|変更|変え|見直し|分け|まとめ|統合|追加|削除|除外|調整|作り直|再提案)/u.test(text);
-  return refersToProposal && requestsRevision
-    && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
-}
-
 function isInstanceUpperStructureDecisionRequest(message) {
   const text = String(message || '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
   return /^(?:(?:この|その)?(?:上位クラス)?(?:構造)?案?を?)(?:で)?(?:決定|確定)(?:する|します|しました)?[。.!！]*$/u.test(text);
@@ -295,10 +286,35 @@ export function createHandleTurn({
         ? '構造案の決定は、対象の構造案カードにある「この案で決定」から行ってください。'
         : '決定できる上位クラス構造案がありません。先に構造案を作成してください。'
     };
-    const instanceStructureRevision = globalThis.window?.appMode === 'instance'
-      && isInstanceUpperStructureRevisionRequest(message, previousInstanceStructureProposal);
+    let plannedTurn = null;
+    if (globalThis.window?.appMode === 'instance' && previousInstanceStructureProposal?.upperClasses?.length) {
+      plannedTurn = await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+      const planValidation = validateTurnPlan(plannedTurn, conversationState);
+      if (!planValidation.valid) return {
+        status: 'invalid_turn_plan', errors: planValidation.errors,
+        message: '今回の依頼を構造案の修正か別の作業か判定できませんでした。案は変更していません。'
+      };
+      const revisesActiveStructure = ['start_work', 'continue_work'].includes(plannedTurn.turnDisposition)
+        && plannedTurn.taskType !== 'read_only'
+        && plannedTurn.structureMode === 'design'
+        && plannedTurn.reorganizationStyle === 'rebuild_subclasses'
+        && plannedTurn.targetTypes.includes('class');
+      if (revisesActiveStructure) {
+        if (conversationState.activeWork || conversationState.pendingInteraction) return {
+          status: 'responded',
+          message: 'この会話には進行中の変更作業があります。先にその作業を適用または中止してから、表示中の構造案を修正してください。',
+          ...(conversationState.activeWorkId ? { workId: conversationState.activeWorkId, pendingWorkPreserved: true } : {})
+        };
+        return createInstanceUpperClassStructureProposal({
+          client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot,
+          previousProposal: previousInstanceStructureProposal,
+          revisionInstruction: message, signal
+        });
+      }
+    }
     const instanceStructureRequest = globalThis.window?.appMode === 'instance'
-      && (instanceStructureRevision || isInstanceUpperStructureRequest(message));
+      && !previousInstanceStructureProposal?.upperClasses?.length
+      && isInstanceUpperStructureRequest(message);
     if (instanceStructureRequest) {
       if (conversationState.activeWork || conversationState.pendingInteraction) return {
         status: 'responded',
@@ -307,8 +323,8 @@ export function createHandleTurn({
       };
       return createInstanceUpperClassStructureProposal({
         client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot,
-        previousProposal: instanceStructureRevision ? previousInstanceStructureProposal : null,
-        revisionInstruction: instanceStructureRevision ? message : '', signal
+        previousProposal: null,
+        revisionInstruction: '', signal
       });
     }
     const pendingInteraction = conversationState.pendingInteraction || null;
@@ -320,7 +336,6 @@ export function createHandleTurn({
     let pendingQuestion = hasPendingWork && isConsultationOnlyRequest(message) && !isExplicitCancellation(message);
     let pendingAnswer = hasPendingWork && !structureApprovalPending
       && isExplicitPendingAnswer(message, pendingInteraction);
-    let plannedTurn = null;
     if (conversationState.activeWork && isExplicitCancellation(message)) {
       if (typeof cancelWork === 'function') {
         return invoke(cancelWork, 'cancel', {
