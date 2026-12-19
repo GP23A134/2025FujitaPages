@@ -1,7 +1,7 @@
-import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-structure-example-phases-v1';
+import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-preview-grouping-v2';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES, INSTANCE_MOVE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-structure-example-phases-v1';
+import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES, INSTANCE_MOVE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-preview-grouping-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-no-g-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
@@ -697,7 +697,6 @@ async function buildInstanceUpperClassMoveReview(result) {
   const proposalIdPrefix = `instance-move-${Date.now().toString(36)}`;
   const topRefs = new Map();
   const terminalRefs = new Map();
-  const additions = [];
   const moveOperations = [];
   const additionTargets = new Set();
   let temporaryIndex = 0;
@@ -725,11 +724,11 @@ async function buildInstanceUpperClassMoveReview(result) {
     let topRef = topRefs.get(topKey);
     if (!topRef) {
       const existingTop = assignment.upperClass === '未分類' ? null : findUniqueClass('top', assignment.upperClass);
-      if (existingTop) topRef = { id: existingTop.id, temporary: false };
+      if (existingTop) topRef = { id: existingTop.id, temporary: false, label: assignment.upperClass };
       else {
         const temporaryId = `${proposalIdPrefix}/top-${++temporaryIndex}`;
-        topRef = { id: temporaryId, temporary: true };
-        additions.push({ type: 'addClass', classType: 'top', temporaryId, label: assignment.upperClass, parentId: null });
+        topRef = { id: temporaryId, temporary: true, label: assignment.upperClass,
+          additionOperation: { type: 'addClass', classType: 'top', temporaryId, label: assignment.upperClass, parentId: null } };
       }
       topRefs.set(topKey, topRef);
     }
@@ -738,11 +737,13 @@ async function buildInstanceUpperClassMoveReview(result) {
     if (!terminalRef) {
       const existingTerminal = topRef.temporary ? null
         : findUniqueClass('middle', assignment.terminalClass, topRef.id);
-      if (existingTerminal) terminalRef = { id: existingTerminal.id, temporary: false };
+      if (existingTerminal) terminalRef = { id: existingTerminal.id, temporary: false,
+        upperClass: assignment.upperClass, terminalClass: assignment.terminalClass };
       else {
         const temporaryId = `${proposalIdPrefix}/class-${++temporaryIndex}`;
-        terminalRef = { id: temporaryId, temporary: true };
-        additions.push({ type: 'addClass', classType: 'middle', temporaryId, label: assignment.terminalClass, parentId: topRef.id });
+        terminalRef = { id: temporaryId, temporary: true,
+          upperClass: assignment.upperClass, terminalClass: assignment.terminalClass,
+          additionOperation: { type: 'addClass', classType: 'middle', temporaryId, label: assignment.terminalClass, parentId: topRef.id } };
       }
       terminalRefs.set(terminalKey, terminalRef);
     }
@@ -763,7 +764,7 @@ async function buildInstanceUpperClassMoveReview(result) {
   const baseDataHash = await previewHost.getCurrentDataHash();
   const proposalItems = [];
   const structureProposalIds = [];
-  const addProposal = (title, summary, operations, stage, dependencies = []) => {
+  const addProposal = (title, summary, operations, stage, dependencies = [], reorganizationPairId = null) => {
     const id = `${proposalIdPrefix}-${proposalItems.length + 1}`;
     const proposal = {
       id,
@@ -785,33 +786,57 @@ async function buildInstanceUpperClassMoveReview(result) {
       ...(dependencies.length ? {
         structureDependencyId: dependencies[dependencies.length - 1],
         structureGateIds: dependencies
-      } : {})
+      } : {}),
+      ...(reorganizationPairId ? { reorganizationPairId } : {})
     };
     proposalItems.push(item);
     return id;
   };
 
-  for (let start = 0; start < additions.length; start += 100) {
-    const batch = additions.slice(start, start + 100);
-    const dependencies = new Set();
-    const batchIds = new Set(batch.map((item) => item.temporaryId));
-    for (const operation of batch) {
-      if (operation.parentId && !batchIds.has(operation.parentId)) {
-        const prerequisite = proposalItems.find((item) => item.proposal.operations.some((candidate) =>
-          candidate.type === 'addClass' && candidate.temporaryId === operation.parentId));
-        if (prerequisite) dependencies.add(prerequisite.proposal.id);
-      }
-    }
-    const id = addProposal(`移動先の構造を追加 ${Math.floor(start / 100) + 1}`, '決定済み構造に含まれるトップとクラスを追加します。',
-      batch, 'structure', [...dependencies]);
-    structureProposalIds.push(id);
+  const terminalRefById = new Map([...terminalRefs.values()].map((item) => [item.id, item]));
+  const movesByDestination = new Map();
+  for (const operation of moveOperations) {
+    const destination = terminalRefById.get(operation.destinationId);
+    if (!destination) throw new Error('移動先のクラス名を特定できません。標準プレビューへの変換を中止しました。');
+    if (!movesByDestination.has(operation.destinationId)) movesByDestination.set(operation.destinationId, { destination, operations: [] });
+    movesByDestination.get(operation.destinationId).operations.push(operation);
   }
-
-  for (let start = 0; start < moveOperations.length; start += 100) {
-    const batch = moveOperations.slice(start, start + 100);
-    const dependencies = structureProposalIds;
-    addProposal(`インスタンス移動案 ${Math.floor(start / 100) + 1}`,
-      `インスタンス${batch.length}件を決定済みのクラスへ移動します。`, batch, 'movement', dependencies);
+  const orderedMoveGroups = [...movesByDestination.values()].sort((left, right) =>
+    left.destination.upperClass.localeCompare(right.destination.upperClass, 'ja')
+    || left.destination.terminalClass.localeCompare(right.destination.terminalClass, 'ja'));
+  const structureProposalByTemporaryId = new Map();
+  for (const [groupIndex, group] of orderedMoveGroups.entries()) {
+    const topRef = topRefs.get(labelKey(group.destination.upperClass));
+    const structureOperations = [];
+    if (topRef?.temporary && !structureProposalByTemporaryId.has(topRef.id)) {
+      structureOperations.push(topRef.additionOperation);
+    }
+    if (group.destination.temporary && !structureProposalByTemporaryId.has(group.destination.id)) {
+      structureOperations.push(group.destination.additionOperation);
+    }
+    const localTemporaryIds = new Set(structureOperations.map((operation) => operation.temporaryId));
+    const structureDependencies = new Set(structureOperations
+      .map((operation) => structureProposalByTemporaryId.get(operation.parentId))
+      .filter((id) => id && !localTemporaryIds.has(id)));
+    const pairId = structureOperations.length ? `${proposalIdPrefix}-pair-${groupIndex + 1}` : null;
+    let structureProposalId = null;
+    if (structureOperations.length) {
+      const title = `${group.destination.upperClass} › ${group.destination.terminalClass}`;
+      structureProposalId = addProposal(`${title}（構造）`, `移動先のトップ・クラスを追加します（${structureOperations.length}件）。`,
+        structureOperations, 'structure', [...structureDependencies], pairId);
+      structureProposalIds.push(structureProposalId);
+      structureOperations.forEach((operation) => structureProposalByTemporaryId.set(operation.temporaryId, structureProposalId));
+    }
+    const batchCount = Math.ceil(group.operations.length / 100);
+    for (let start = 0; start < group.operations.length; start += 100) {
+      const batch = group.operations.slice(start, start + 100);
+      const batchNumber = Math.floor(start / 100) + 1;
+      const suffix = batchCount > 1 ? ` ${batchNumber}/${batchCount}` : '';
+      const dependencies = structureProposalId ? [structureProposalId] : [];
+      const movementPairId = start === 0 ? pairId : null;
+      addProposal(`${group.destination.upperClass} › ${group.destination.terminalClass}（移動）${suffix}`,
+        `このクラスへインスタンス${batch.length}件を移動します。`, batch, 'movement', dependencies, movementPairId);
+    }
   }
 
   const targetReviews = source.assignments.map((assignment) => ({
