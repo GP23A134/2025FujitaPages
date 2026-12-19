@@ -188,6 +188,8 @@ function normalizePagedReorganization(value) {
     structurePlanState: value.structurePlanState === 'ready' || value.structureApproval === 'approved' ? 'ready' : 'planning',
     structurePlan: value.structurePlan && typeof value.structurePlan === 'object' ? {
       version: safeText(value.structurePlan.version, 80),
+      ...(value.structurePlan.structureContract === 'instance-upper-terminal-v1'
+        ? { structureContract: value.structurePlan.structureContract } : {}),
       structureSignature: safeText(value.structurePlan.structureSignature, 500000),
       structureContextMode: ['selected_targets_only', 'use_existing_structure'].includes(value.structurePlan.structureContextMode)
         ? value.structurePlan.structureContextMode : 'selected_targets_only',
@@ -203,27 +205,31 @@ function normalizePagedReorganization(value) {
       cleanupDeletions: safeIds(value.structurePlan.cleanupDeletions),
       excludedOldMiddleIds: safeIds(value.structurePlan.excludedOldMiddleIds),
       categories: Array.isArray(value.structurePlan.categories) ? value.structurePlan.categories.slice(0, 100).flatMap((item) => {
-        if (!item || !['existing_middle', 'new_middle'].includes(item.kind)) return [];
+        if (!item || !['existing_middle', 'new_middle', 'new_top'].includes(item.kind)) return [];
         const id = safeText(item.id, 256);
         const label = safeText(item.label, 160);
         const criteria = safeText(item.criteria, 500);
         if (!id || !label || !criteria) return [];
-        return [{
+        const category = {
           id, kind: item.kind,
           classId: item.kind === 'existing_middle' ? safeText(item.classId, 256) || null : null,
-          tempId: item.kind === 'new_middle' ? safeText(item.tempId, 256) || null : null,
+          tempId: ['new_middle', 'new_top'].includes(item.kind) ? safeText(item.tempId, 256) || null : null,
           label, parentId: safeText(item.parentId, 256) || null, criteria,
           ...(item.parentKey ? { parentKey: safeText(item.parentKey, 40) } : {}),
           ...(item.currentParentId ? { currentParentId: safeText(item.currentParentId, 256) } : {})
-        }];
+        };
+        if (['new_middle', 'new_top'].includes(item.kind)) category.key = safeText(item.key, 40) || null;
+        if (item.kind === 'new_top') category.rootKey = safeText(item.rootKey, 40) || null;
+        return [category];
       }) : [],
       additions: Array.isArray(value.structurePlan.additions) ? value.structurePlan.additions.slice(0, 100).flatMap((item) => {
-        if (!item || item.classType !== 'middle') return [];
+        if (!item || !['top', 'middle'].includes(item.classType)) return [];
         const temporaryId = safeText(item.temporaryId, 256);
         const label = safeText(item.label, 160);
-        const parentId = safeText(item.parentId, 256);
-        if (!temporaryId || !label || !parentId) return [];
-        return [{ temporaryId, label, parentId, classType: 'middle', description: safeText(item.description, 500) }];
+        const parentId = safeText(item.parentId, 256) || null;
+        if (!temporaryId || !label || (item.classType === 'middle' && !parentId)
+          || (item.classType === 'top' && parentId !== null)) return [];
+        return [{ temporaryId, label, parentId, classType: item.classType, description: safeText(item.description, 500) }];
       }) : [],
       moves: Array.isArray(value.structurePlan.moves) ? value.structurePlan.moves.slice(0, 100).flatMap((item) => {
         const classId = safeText(item?.classId, 256);
