@@ -1,5 +1,5 @@
-import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { createInstanceStructurePlanPrompt } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-prompt-contract-v3';
+import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-structure-prompts-v4';
+import { createInstanceStructurePlanPrompt } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-unclassified-input-v4';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([
   Object.freeze({ labelLength: 160 }),
@@ -17,12 +17,28 @@ export function createReorganizationStructureInputCandidates({
   revisionScope = 'initial', selectedStructureNodes = [],
   profiles = REORGANIZATION_STRUCTURE_INPUT_PROFILES
 }) {
+  const isInstanceStructurePlan = globalThis.window?.appMode === 'instance' && targetTypes?.includes('class');
+  const isUnclassifiedInstanceParent = (item) => {
+    if (!isInstanceStructurePlan || !item) return false;
+    const id = String(item.id || '').split(/[/?#]/u).filter(Boolean).at(-1);
+    const label = String(item.label || '').trim();
+    return item.isUnclassified === true || label === '未分類'
+      || (item.type === 'top' && id === 't_0')
+      || (item.type === 'middle' && id === 'm_0');
+  };
+  const unclassifiedGroupKeys = new Set((fixedRoots || [])
+    .filter(isUnclassifiedInstanceParent).map((item) => item.key).filter(Boolean));
+  const excludedUnclassifiedParentIds = new Set([
+    ...(fixedRoots || []), ...(existingStructureContext?.fixedRoots || []),
+    ...(existingStructureContext?.referenceHierarchy || [])
+  ].filter(isUnclassifiedInstanceParent).map((item) => item.id).filter(Boolean));
   return profiles.map((profile, index) => {
     const targetSummary = summarizeTargets({ maxLabelLength: profile.labelLength });
     const selectedTargets = {
       ...targetSummary,
       targetGroups: (targetSummary?.targetGroups || []).map((group) => ({
         ...group,
+        ...(unclassifiedGroupKeys.has(group.key) ? { classificationSource: 'unclassified' } : {}),
         clusters: (group.clusters || []).map((cluster) => ({
           ...cluster,
           members: (cluster.members || []).map((member) => {
@@ -34,29 +50,34 @@ export function createReorganizationStructureInputCandidates({
       }))
     };
     const existingContext = existingStructureContext ? {
-      fixedRoots: (existingStructureContext.fixedRoots || []).map((item) => ({
+      fixedRoots: (existingStructureContext.fixedRoots || []).filter((item) => !isUnclassifiedInstanceParent(item)).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength)
       })),
-      referenceHierarchy: (existingStructureContext.referenceHierarchy || []).map((item) => ({
-        ...item, label: String(item.label || '').slice(0, profile.labelLength)
-      })),
-      oldMiddleClasses: (existingStructureContext.oldMiddleClasses || []).map((item) => ({
+      referenceHierarchy: (existingStructureContext.referenceHierarchy || [])
+        .filter((item) => !isUnclassifiedInstanceParent(item)).map((item) => ({
+          ...item,
+          ...(excludedUnclassifiedParentIds.has(item.parentId) ? { parentId: null } : {}),
+          label: String(item.label || '').slice(0, profile.labelLength)
+        })),
+      oldMiddleClasses: (existingStructureContext.oldMiddleClasses || []).filter((item) => !isUnclassifiedInstanceParent(item)).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength),
         examples: (item.examples || []).map((example) => ({
           type: example.type, label: String(example.label || '').slice(0, profile.labelLength)
         }))
       })),
       omittedOldMiddleClassCount: 0,
-      eligibleParents: (existingStructureContext.eligibleParents || []).map((item) => ({
+      eligibleParents: (existingStructureContext.eligibleParents || []).filter((item) => !isUnclassifiedInstanceParent(item)).map((item) => ({
         ...item, label: String(item.label || '').slice(0, profile.labelLength)
       })),
-      eligibleDestinations: (existingStructureContext.eligibleDestinations || []).map((item) => ({
+      eligibleDestinations: (existingStructureContext.eligibleDestinations || []).filter((item) => !isUnclassifiedInstanceParent(item)).map((item) => ({
         id: item.id, type: item.type, parentId: item.parentId, selected: item.selected,
         label: String(item.label || '').slice(0, profile.labelLength)
       }))
     } : null;
     const userPayload = {
-      objective, latestInstruction, conversationMemo, targetTypes, revisionScope, fixedRoots,
+      objective, latestInstruction, conversationMemo, targetTypes, revisionScope,
+      fixedRoots: isInstanceStructurePlan
+        ? (fixedRoots || []).filter((item) => !isUnclassifiedInstanceParent(item)) : fixedRoots,
       selectedStructureNodes: Array.isArray(selectedStructureNodes) ? selectedStructureNodes : [],
       selectedTargets,
       ...(existingContext ? { existingStructureContext: existingContext } : {}),
@@ -67,15 +88,14 @@ export function createReorganizationStructureInputCandidates({
         p: item.parentId || null, q: item.parentKey || null, r: String(item.criteria || '').slice(0, profile.labelLength)
       })) } : {})
     };
-    const isInstanceStructurePlan = globalThis.window?.appMode === 'instance' && targetTypes?.includes('class');
     const systemPrompt = isInstanceStructurePlan
       ? createInstanceStructurePlanPrompt({
         profileIndex: index,
-        hasExistingStructure: Boolean(existingStructureContext && [
-          existingStructureContext.referenceHierarchy,
-          existingStructureContext.oldMiddleClasses,
-          existingStructureContext.eligibleParents,
-          existingStructureContext.eligibleDestinations
+        hasExistingStructure: Boolean(existingContext && [
+          existingContext.referenceHierarchy,
+          existingContext.oldMiddleClasses,
+          existingContext.eligibleParents,
+          existingContext.eligibleDestinations
         ].some((items) => Array.isArray(items) && items.length)),
         hasPreviousStructure: Array.isArray(previousStructure) && previousStructure.length > 0
       })

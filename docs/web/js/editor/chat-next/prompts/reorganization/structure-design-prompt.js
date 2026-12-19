@@ -5,15 +5,17 @@ export function createReorganizationStructureSystemPrompt({
   directTopInstanceDestinations = false
 } = {}) {
   const unclassifiedRootInstruction = directTopInstanceDestinations
-    ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってpに対応するgroup.keyを指定します。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできますが、構造案にはnew_topの下にnew_middle（クラス）も含めます。'
+    ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってgに対応するgroup.keyを指定し、p=null、q=nullにします。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできますが、構造案にはnew_topの下にnew_middle（クラス）も含めます。'
     : 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にしてはいけません。そのルートの対象には、親なしのnew_topを一つ以上作り、new_topのpに対応するgroup.keyを指定します。その配下のnew_middleはqにnew_topのiを指定します。new_topは新しい上位クラスです。';
   const full = [
     '対象クラス全体を分類できる上位クラス・中間クラスの構造を設計し、categoriesだけを返します。上位クラスの新設は未分類ルートを再編するときだけ許可します。',
-    'fixedRootsは再編の固定ルートです。ルート自体の名前・親・所属は変更せず、targetGroupsの各group.keyを親として配下だけを再編します。固定ルート自体をcategoriesに含めません。',
+    directTopInstanceDestinations
+      ? 'fixedRootsは対象群の由来を示す参照情報です。group.keyは対象群を識別するキーであり、親クラスIDではありません。未分類ルート自体をcategoriesや親として出力しません。'
+      : 'fixedRootsは再編の固定ルートです。ルート自体の名前・親・所属は変更せず、targetGroupsの各group.keyを親として配下だけを再編します。固定ルート自体をcategoriesに含めません。',
     unclassifiedRootInstruction,
     '各分類先の名称と分類基準は、指定した親の概念に意味上適合させます。最上位分類先は対応する固定ルートに含まれる概念にし、下位分類先は親の概念に含まれる、より具体的な概念にします。ラベルの語感だけで親を選ばず、分類内容が親に属さない場合はその親へ割り当てません。',
     directTopInstanceDestinations
-      ? '構造は入力のtargetGroupsごとに設計します。未分類ルートではnew_topだけがpにそのgroup.keyを指定できます。インスタンス編集モードではトップ（new_top）と末端クラス（new_middle）の両方を設計し、new_middleをqでトップの下に置きます。'
+      ? '構造は入力のtargetGroupsごとに設計します。未分類ルートではnew_topだけがgにそのgroup.keyを指定し、pとqはnullにします。インスタンス編集モードではトップ（new_top）と末端クラス（new_middle）の両方を設計し、new_middleをqでトップの下に置きます。'
       : '構造は入力のtargetGroupsごとに設計します。未分類ルート以外ではnew_middleの最上位カテゴリのpにそのグループkeyまたは許可された既存親IDを指定します。未分類ルートではnew_topだけがpにそのgroup.keyを指定でき、new_middleは必ずqにnew_topのiを指定します。existing_middleの親はpに許可された親IDを指定し、新設親の下ではqに新設親のiを指定します。',
     'targetGroups内のclustersはクラス名の類似度からローカルで作った参考グループです。各clusterのmembersには全対象名が含まれます。クラスタを正解として固定せず、分割・統合・無視して構造を判断してください。少数のクラスやクラスタに合わないクラスも省略しないでください。',
     'conversationMemoはこの会話で蓄積した要点です。summary、confirmedPoints、preferences、openItemsを今回の依頼に関連する範囲で考慮し、structureDesign内の合意済み条件を構造へ反映します。「現在の構成を参考にする」設定とは独立して適用します。この設定が切り替えるのは既存クラス階層を参考情報として使うかどうかだけです。',
@@ -34,11 +36,11 @@ export function createReorganizationStructureSystemPrompt({
   ];
   const compact = [
     directTopInstanceDestinations
-      ? '未分類インスタンスを分類する上位クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、new_topのpに対応するgroup.keyを指定します。'
+      ? '未分類インスタンスを分類する上位クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、new_topのgに対応するgroup.keyを指定し、pとqはnullにします。'
       : '全対象を分類する中間クラス案をcategoriesだけで返します。構造はtargetGroupsごとに作り、新設親にはqでそのiを指定し、固定ルートはgroup.keyで指定します。既存中間クラス親はpにそのIDを指定します。',
     'fixedRootsは変更しない固定ルートです。各group.keyの固定ルート配下だけを再編し、ルート自体はcategoriesに含めません。',
     directTopInstanceDestinations
-      ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートの対象には対応するgroup.keyをpに指定した親なしnew_topを作ります。new_topはインスタンスの移動先として直接使えます。'
+      ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートの対象にはgに対応するgroup.keyを指定し、p=null、q=nullとした親なしnew_topを作ります。new_topはインスタンスの移動先として直接使えます。'
       : 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にしてはいけません。対応するgroup.keyをpに指定した親なしnew_topを作り、分類先のnew_middleはqでnew_topに所属させます。',
     '各分類先の名称と分類基準を指定した親の概念に適合させます。最上位分類先は対応する固定ルートに含まれる概念、下位分類先は親に含まれるより具体的な概念です。',
     'clustersはローカルの参考グループで、membersに全対象名があります。クラスタをそのまま分類にせず、分割・統合・無視してよく、少数や外れたクラスも省略しません。',
@@ -61,8 +63,12 @@ export function createReorganizationStructureSystemPrompt({
     : 'new_topを使うのはfixedRootsにisUnclassified=trueのルートがある場合だけです。未分類ルート配下の再編では、new_middleを未分類の親に直接つけず、new_topを新設してその下に分類先を配置します。他の固定ルートでは従来どおり上位クラスを増やしません。');
   instructions.push('conversationMemo.tentativeSuggestionsは確定扱いせず、openItemsは推測で決着させず、必要なら確認に回します。');
   instructions.push(hasExistingStructure
-      ? 'existing_middleはcにeligibleDestinations内のselected=trueの候補ID、i=nullを指定します。new_topとnew_middleはc=null、一意なiを指定します。未分類ルートの対象にはnew_topを作り、pにtargetGroupsの対応key、q=nullを指定します。new_top以外の最上位分類先のpはtargetGroupsのkeyまたは許可された既存親IDです。new_middleをnew_topの下に置く場合はqにそのiを指定します。既存クラス名の照合で分類先の種別やIDを変更しません。pとqを同時に指定してはいけません。'
-    : 'new_topとnew_middleではiに一意なキーを指定します。未分類ルートの場合にだけnew_topのpにtargetGroupsの対応keyを指定し、その下のnew_middleはqにnew_topのiを指定します。');
+      ? (directTopInstanceDestinations
+        ? 'existing_middleはcにeligibleDestinations内のselected=trueの候補ID、i=nullを指定します。new_topとnew_middleはc=null、一意なiを指定します。未分類ルートの対象にはnew_topを作り、gにtargetGroupsの対応key、p=null、q=nullを指定します。new_middleをnew_topの下に置く場合はqにそのiを指定します。既存クラス名の照合で分類先の種別やIDを変更しません。pとqを同時に指定してはいけません。'
+        : 'existing_middleはcにeligibleDestinations内のselected=trueの候補ID、i=nullを指定します。new_topとnew_middleはc=null、一意なiを指定します。未分類ルートの対象にはnew_topを作り、pにtargetGroupsの対応key、q=nullを指定します。new_top以外の最上位分類先のpはtargetGroupsのkeyまたは許可された既存親IDです。new_middleをnew_topの下に置く場合はqにそのiを指定します。既存クラス名の照合で分類先の種別やIDを変更しません。pとqを同時に指定してはいけません。')
+    : directTopInstanceDestinations
+      ? 'new_topとnew_middleではiに一意なキーを指定します。未分類ルートの場合にだけnew_topのgにtargetGroupsの対応keyを指定し、p=null、q=nullにします。その下のnew_middleはqにnew_topのiを指定します。'
+      : 'new_topとnew_middleではiに一意なキーを指定します。未分類ルートの場合にだけnew_topのpにtargetGroupsの対応keyを指定し、その下のnew_middleはqにnew_topのiを指定します。');
   instructions.push(hasPreviousStructure
     ? '構造案の修正では修正後の構造案全体を返してください。revisionScopeがpartialの場合、selectedStructureNodesにないカテゴリの名称・分類基準・親子関係は維持し、省略しないでください。categoriesを空配列で返してはいけません。'
     : directTopInstanceDestinations
@@ -73,7 +79,7 @@ export function createReorganizationStructureSystemPrompt({
       .replaceAll('上位クラス', 'トップ')
       .replaceAll('末端クラス', 'クラス')
       .replaceAll('中間クラス', 'クラス');
-    return `${instancePrompt}\nインスタンス編集モードの階層はトップ→クラス→インスタンスの3種類だけです。共有形式のnew_topはトップ、new_middleとexisting_middleはクラスを表す内部名です。第4の階層として中間クラスを追加してはいけません。クラスの親はトップ、クラスの子はインスタンスだけにしてください。元データのインスタンスラベルが英語でも、新設するトップ名・クラス名は意味を日本語にまとめて自然な日本語にしてください。既存のトップ・クラスを再利用する場合は名前を変更しないでください。`;
+    return `[INSTANCE_STRUCTURE_PLAN]\n${instancePrompt}\nインスタンス編集モードの階層はトップ→クラス→インスタンスの3種類だけです。共有形式のnew_topはトップ、new_middleとexisting_middleはクラスを表す内部名です。第4の階層として中間クラスを追加してはいけません。クラスの親はトップ、クラスの子はインスタンスだけにしてください。元データのインスタンスラベルが英語でも、新設するトップ名・クラス名は意味を日本語にまとめて自然な日本語にしてください。既存のトップ・クラスを再利用する場合は名前を変更しないでください。`;
   }
   return instructions.join('\n');
 }

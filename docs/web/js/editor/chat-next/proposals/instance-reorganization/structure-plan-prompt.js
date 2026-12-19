@@ -1,16 +1,19 @@
-const INSTANCE_STRUCTURE_RULES = [
-  'この依頼はインスタンス編集モード専用です。選択中のインスタンスラベルを分類材料として読み、構造案だけをcategoriesで返してください。インスタンスの移動操作や所属変更は出力しません。',
-  '階層は上位クラス→末端クラス→インスタンスの3層です。共有APIの内部値new_topは上位クラス、new_middleとexisting_middleは末端クラスを表します。中間クラスという第4の階層や、末端クラス同士の親子関係はありません。画面上の「トップ」「クラス」はそれぞれ上位クラス・末端クラスです。',
-  '選択中のインスタンスを比較し、分類の共通性・分割・統合を判断してください。分類軸や意味が異なる対象を無理にまとめず、必要な上位クラスと末端クラスを設計してください。',
-  '構造案には上位クラスと末端クラスの両方を含めます。各上位クラスの下に少なくとも一つの末端クラスを設けます。参照情報に既存階層があれば読み取り専用で確認し、適合する既存上位クラス・末端クラスの再利用を検討します。既存の名前と親子関係は変更しません。',
-  '英語のインスタンスラベルは意味を読み取り、新設する上位クラス名・末端クラス名は自然な日本語にしてください。',
-  '未分類（t_0、m_0）は分類先にも親にも使いません。new_topはgに対象group.keyを指定し、p=null、q=nullにします。gは対象グループの識別子で、親クラスIDではありません。new_topは親なしの上位クラスとして扱い、未分類の子として配置しません。new_middleのpに既存親を指定する場合はeligibleParentsのIDをそのまま指定します。',
-  '新設末端クラスはnew_middle、再利用する既存末端クラスはexisting_middleで表します。新設末端クラスの親は新設上位クラスのiをqに指定するか、eligibleParentsにある未分類以外の既存上位クラスIDをpに指定します。末端クラスやm_0を親として指定しません。existing_middleも同じく上位クラスだけを親にします。pとqを同時に指定しません。',
-  '参照情報がない既存階層やIDを推測で作りません。eligibleDestinationsのselected=trueだけを既存末端クラスとして再利用できます。参照した既存階層は読み取り専用です。',
-  '対象ラベルは省略せず、ラベルから説明できる範囲の構造案を返してください。対象の内容を推測で補いません。',
-  'conversationMemoのconfirmedPoints、preferences、labelRulesとstructureDesignの確定条件を反映します。tentativeSuggestionsとopenItemsは確定事項として扱いません。latestInstructionが過去の案と異なる場合は最新の依頼を優先します。',
-  'previousStructureがある修正では、revisionScope=partialならselectedStructureNodes以外の既存カテゴリの名称・分類基準・親子関係を保ち、省略しません。revisionScope=fullなら構造案全体を返します。',
-  '返答は指定JSONスキーマに従いcategoriesだけを返します。各項目のk、c、i、n、p、q、r、gを正しく設定してください。new_topはgにgroup.key、pとqにnullを指定します。new_middleとexisting_middleはg=nullにします。新設項目のcはnullで、一意なiを設定します。既存末端クラスのkはexisting_middle、cは入力候補ID、iはnullです。'
+const INSTANCE_STRUCTURE_CONTRACT = [
+  'この依頼はインスタンス分類の構造設計です。分類先のクラス構造だけをcategoriesで返し、対象インスタンスの移動や所属変更は出力しません。',
+  '仕様上の階層は上位クラス→末端クラス→インスタンスです。画面では上位クラスを「トップ」、末端クラスを「クラス」と表示します。APIのk=new_topは上位クラス、k=new_middleとk=existing_middleは末端クラスを表します。「中間クラス」は内部名で、第4階層ではありません。末端クラスの親は上位クラス、末端クラスの子はインスタンスだけです。',
+  '各categoryにk、g、c、i、n、p、q、rをすべて含めます。該当しない値は省略せずnullにします。new_topはg=group.key、c=null、一意なi、n、r、p=null、q=nullです。new_middleはg=null、c=null、一意なi、n、rを持ち、親をqまたはpの片方だけに指定します。existing_middleはg=null、i=null、c=候補ID、n、rを持ち、親をqまたはpの片方だけに指定します。',
+  'targetGroups.keyは対象群を識別するキーです。classificationSource="unclassified"は対象の出所を示す印で、クラスや親ではありません。未分類クラス自体は入力に含まれず、categoriesにも親にも入れません。未分類由来のgroupにはnew_top（上位クラス）を作り、その直下に少なくとも一つの末端クラスを置きます。new_topを親なしで作り、group.keyをpへ入れません。',
+  'new_middleとexisting_middleの親qはcategories内のnew_top.i、親pはeligibleParentsにある未分類以外の既存上位クラスIDです。pとqを同時に使いません。末端クラス、インスタンス、未分類クラスを親にしません。',
+  'categoriesは親から子の順です。固定ルートや未分類クラスをcategoriesに含めず、指定JSONスキーマに従ってcategoriesだけを返します。'
+].join('\n');
+
+const INSTANCE_STRUCTURE_DESIGN_RULES = [
+  '選択対象はインスタンスです。全対象ラベルを意味と分類軸で比べ、必要な上位クラスと末端クラスを設計します。対象を省略したり、ラベルにない内容を推測したりしません。異なる概念を無理にまとめず、共通概念が分類基準を明確にするときだけまとめます。',
+  '未分類由来でないgroupに新しい上位クラスを作りません。適合する既存上位クラスがあればeligibleParentsから親候補として使います。未分類由来の各groupではnew_top（上位クラス）の下に末端クラスを設計します。',
+  'existingStructureContextにある参照情報だけを使います。eligibleDestinationsのselected=true候補だけを既存末端クラスとして再利用できます。候補外の既存クラスやIDを推測して出しません。既存階層は読み取り専用で、既存名や親子関係を変更しません。',
+  '新設する上位クラス名・末端クラス名は意味を反映した自然な日本語の短い名詞句にします。英語ラベルをそのまま新しいクラス名にしません。既存名は変更せず、分類基準rは対象から判断できる内容を簡潔に書きます。',
+  'conversationMemoのconfirmedPoints、preferences、labelRules、structureDesignの確定条件とlatestInstructionを反映します。latestInstructionを優先し、tentativeSuggestionsやopenItemsは確定事項として扱いません。',
+  'previousStructureがある場合、revisionScope=partialではselectedStructureNodesにない項目の名称・分類基準・親子関係を保ち、省略しません。revisionScope=fullでは依頼に従い全体を設計し直します。'
 ].join('\n');
 
 export function createInstanceStructurePlanPrompt({
@@ -18,23 +21,22 @@ export function createInstanceStructurePlanPrompt({
   hasExistingStructure = false,
   hasPreviousStructure = false
 } = {}) {
-  const profileGuidance = profileIndex === 0
-    ? '入力には対象ラベルの詳細版が含まれます。'
-    : '入力はサイズ制限に合わせてラベル説明を短縮しています。残っているすべてのラベルを使い、対象範囲と階層ルールは変えないでください。';
-  const existingGuidance = hasExistingStructure
-    ? 'existingStructureContextのfixedRoots、referenceHierarchy、eligibleParents、eligibleDestinationsを確認してください。eligibleParentsに含まれる上位クラスだけを既存の親候補にできます。eligibleDestinationsのselected=trueだけをexisting_middleとして再利用できます。無関係な既存階層は案に含めません。'
-    : '参照可能な既存階層候補は渡されていません。存在しない既存分類を再利用したと主張せず、入力された対象から新設構造を提案してください。';
-  const previousGuidance = hasPreviousStructure
-    ? 'previousStructureは修正前の案です。最新の依頼とrevisionScopeに従って返答してください。'
-    : '前回案がないため、今回の対象全体に対する初回案を作成してください。';
-  return `[INSTANCE_STRUCTURE_PLAN]\n${INSTANCE_STRUCTURE_RULES}\n${profileGuidance}\n${existingGuidance}\n${previousGuidance}`;
+  const inputGuidance = profileIndex === 0
+    ? '入力には対象ラベルの詳細版があります。'
+    : '入力ラベルはサイズ制限に合わせて短縮されています。残っている全対象を使い、対象範囲や階層ルールを変えません。';
+  const referenceGuidance = hasExistingStructure
+    ? 'existingStructureContextに含まれる参照情報だけを使います。eligibleParentsは既存トップの親候補、eligibleDestinationsのselected=trueは再利用できる既存クラスです。'
+    : '既存階層の参照情報はありません。存在しない既存トップ・クラスを作りません。';
+  const revisionGuidance = hasPreviousStructure
+    ? 'previousStructureは修正対象の案です。修正内容とrevisionScopeに従い、指定範囲を保って全categoriesを返します。'
+    : '前回案のない初回設計です。選択対象全体を分類するcategoriesを返します。';
+  return `[INSTANCE_STRUCTURE_PLAN]\n${INSTANCE_STRUCTURE_CONTRACT}\n${INSTANCE_STRUCTURE_DESIGN_RULES}\n${inputGuidance}\n${referenceGuidance}\n${revisionGuidance}`;
 }
 
-export const INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT = `[INSTANCE_STRUCTURE_PLAN]\n分割したインスタンス分類案を統合します。${INSTANCE_STRUCTURE_RULES}\n同じ分類概念だけを統合し、異なる分類軸や具体度は分けたままにしてください。候補や入力対象にない分類名を追加せず、統合後の全categoriesを親から子の順に返してください。`;
+export const INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT = `[INSTANCE_STRUCTURE_PLAN]\n分割案を一つの整合した構造にまとめます。${INSTANCE_STRUCTURE_CONTRACT}\ncandidateCategoriesだけを材料に重複を統合し、異なる分類軸や具体度は分けてください。候補にない概念を追加せず、未分類由来groupのnew_topとその子の対応を保ち、全categoriesを親から子の順に返します。`;
 
 export function createInstanceStructureRepairInstruction({ reason = '', empty = false } = {}) {
-  const issue = empty
-    ? '前回の応答はcategoriesが空でした。'
-    : `分類先の親子関係に不備があります（${reason}）。`;
-  return `${issue}インスタンス専用の構造案として、上位クラスと末端クラスを含むcategoriesを作り直してください。new_topはgに対応するgroup.key、p=null、q=nullを指定します。gは親クラスIDではありません。new_middleとexisting_middleはg=nullにします。new_topは親なしで作成し、未分類の子にしません。末端クラスの親は上位クラスだけにします。移動操作は出力せず、既存の確認済み範囲と最新依頼に従ってください。`;
+  return empty
+    ? '前回のcategoriesが空でした。システム指示と対象範囲に従い、空でない構造案を返してください。'
+    : `親子指定に不備があります: ${reason}。repairCategoriesだけを修正し、有効な対象・親・候補IDを維持してください。修復対象外のカテゴリは変更しません。`;
 }

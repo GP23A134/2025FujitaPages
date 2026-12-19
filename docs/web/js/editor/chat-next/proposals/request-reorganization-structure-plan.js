@@ -1,6 +1,6 @@
-import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261221-instance-prompt-contract-v1';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-top-class-terms-v3';
-import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-prompt-contract-v3';
+import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261221-instance-unclassified-input-v1';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-structure-prompts-v4';
+import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-instance-unclassified-input-v4';
 
 function createRequestMetrics() {
   return { apiCalls: 0, retries: 0, requestBytes: 0, largestRequestBytes: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, usageReportedCalls: 0 };
@@ -211,7 +211,7 @@ async function requestSingleReorganizationStructurePlan({
           const isInstanceStructureInput = selectedInput.input.some((entry) => entry.role === 'system'
             && entry.content.includes('[INSTANCE_STRUCTURE_PLAN]'));
           const repairInstruction = isInstanceStructureInput
-            ? `${createInstanceStructureRepairInstruction({ reason: invalidDetails.join('；') })}未分類ルートの新設トップnew_topはgに対応するgroup.keyを指定し、p=null、q=nullにします。新設末端クラスnew_middleは親トップのiをqに指定し、g=nullにします。existing_middleはselected=trueのeligibleDestinationsにある候補IDだけをcに指定し、i=null、g=nullにします。参照されていないIDを作らず、固定ルートをcategoriesに含めません。`
+            ? createInstanceStructureRepairInstruction({ reason: invalidDetails.join('；') })
             : `分類先IDと親子関係の指定に不備があります（${invalidDetails.join('；')}）。existing_middleを使う場合はeligibleDestinationsのselected=true候補のIDをcへ指定し、i=nullにしてください。new_middleとnew_topを使う場合はc=nullと一意なiを指定してください。未分類ルートを分類先の親にせず、必要な場合はnew_topを作り、その下にnew_middleを置いてください。親は許可された既存親IDをpに、新設親を使う場合はそのiをqに指定してください。固定ルートはcategoriesに含めず、参照範囲のクラスを構造案に含めないでください。pとqを同時に指定してはいけません。`;
           const repairSystemMessages = selectedInput.input.filter((item) => item.role === 'system').slice(0, 1);
           let sourcePayload = {};
@@ -221,7 +221,7 @@ async function requestSingleReorganizationStructurePlan({
           } catch { sourcePayload = {}; }
           const repairInput = [
             ...repairSystemMessages,
-            { role: 'system', content: `修正対象のcategoriesだけを元の順序で返してください。repairCategoriesにない分類先は返さず、アプリ側で元の有効な案を保持します。parentContextは読み取り専用です。iとcは原則維持し、iの形式自体が不正な場合に限り新しい一意なiへ変更して、repairCategories内の子のqも合わせてください。${repairInstruction}` },
+            { role: 'user', content: `${repairInstruction}\n修正対象のcategoriesだけを元の順序で返してください。repairCategoriesにない分類先は返さず、アプリ側で元の有効な案を保持します。parentContextは読み取り専用です。iとcは原則維持し、iの形式自体が不正な場合に限り新しい一意なiへ変更して、repairCategories内の子のqも合わせてください。` },
             { role: 'user', content: JSON.stringify({
               objective: sourcePayload.objective || '',
               latestInstruction: sourcePayload.latestInstruction || '',
