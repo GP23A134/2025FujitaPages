@@ -1,6 +1,6 @@
 import { createProposalPreview } from './proposal-preview.js?v=20261214-structure-before-moves-v1';
 import { createProposalPreviewController } from './proposal-preview-controller.js?v=20261204-staged-dismiss-checkpoint-v3';
-import { createProposalFormatters } from './proposal-formatters.js?v=20261220-instance-editor-guidance-v1';
+import { createProposalFormatters } from './proposal-formatters.js?v=20261220-instance-editor-guidance-v3';
 
 const stableState = (editor) => {
   const state = editor.getState();
@@ -30,14 +30,15 @@ export async function createPreviewHost({ editor, setStatus, onApplied }) {
   };
   const dataVersion = async () => {
     const state = stableState(editor);
-    const version = window.appData?.workspaceMeta?.kind === 'uploaded'
-      ? `uploaded-${await digest(JSON.stringify(window.appData.workspaceMeta.importedData || window.appData))}`
+    const isProgramData = window.appData?.workspaceMeta?.kind === 'program';
+    const version = !isProgramData
+      ? `uploaded-${await digest(JSON.stringify(window.appData?.workspaceMeta?.importedData || window.appData))}`
       : window.appData?.classDataVersion || null;
     if (!version) throw new Error('編集データの版を取得できません。');
     return digest(JSON.stringify({ version, state }));
   };
   const verifyVersion = async () => {
-    if (window.appData?.workspaceMeta?.kind === 'uploaded') return;
+    if (window.appData?.workspaceMeta?.kind !== 'program') return;
     const response = await fetch('web/data/generated/class-data.js', { cache: 'no-store' });
     if (!response.ok) throw new Error('公開データの版を確認できません。');
     const source = await response.text();

@@ -3,9 +3,9 @@ import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } fr
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
 import { DEFAULT_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261209-move-prompt-policies-v1';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
-import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-instance-editor-guidance-v3';
+import { createAiCapabilities } from './app/ai-capabilities.js?v=20261220-instance-editor-guidance-v4';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
-import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261214-structure-before-moves-v1';
+import { createPreviewHost } from './ui/proposal-review/create-preview-host.js?v=20261220-uploaded-data-version-v1';
 import { createProposalResponseView } from './ui/proposal-review/proposal-response-view.js?v=20261215-reorg-cleanup-v1';
 import { createQuestionView } from './ui/interactions/question-view.js?v=20261207-compact-question-space-v1';
 import { createUsageSummary } from './ui/usage-summary.js?v=20261203-core-controls-v1';
