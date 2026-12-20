@@ -95,15 +95,15 @@ function createToolSelectedPlan(message, selection) {
   };
 }
 
-function isInstanceUpperStructureRequest(message) {
-  const text = String(message || '').normalize('NFKC');
-  const topTerm = /(?:上位クラス|トップ)/u;
-  const upperStructureIntent = topTerm.test(text)
-    && (/(?:構造案|共通(?:する)?(?:分類|概念)|分類のまとまり)/u.test(text)
-      || /(?:上位クラス|トップ).{0,24}(?:提案|案)|(?:提案|作成).{0,24}(?:上位クラス|トップ)/u.test(text));
-  const explicitUpperProposal = /(?:上位クラス|トップ).{0,24}(?:提案(?:して|をして|してほしい)|案を(?:作って|出して|作成して)|構造案)/u.test(text)
-    && !/(?:できますか|できるの|どう思う|なぜ|どうして|でしょうか|可能ですか)/u.test(text);
-  return upperStructureIntent && (isExplicitChangeRequest(text) || explicitUpperProposal);
+function isInstanceUpperClassStructurePlan(plan) {
+  return (!plan?.status || plan.status === 'ready')
+    && (!plan?.turnDisposition || ['start_work', 'continue_work'].includes(plan.turnDisposition))
+    && plan?.taskType !== 'read_only'
+    && plan.structureMode === 'design'
+    && (!plan.reorganizationStyle || plan.reorganizationStyle === 'rebuild_subclasses')
+    && plan.targetTypes?.includes('class')
+    && plan.changeOperations?.includes('add_top_class')
+    && !plan.changeOperations?.includes('move_target_class');
 }
 
 function isInstanceUpperStructureDecisionRequest(message) {
@@ -312,21 +312,6 @@ export function createHandleTurn({
         });
       }
     }
-    const instanceStructureRequest = globalThis.window?.appMode === 'instance'
-      && !previousInstanceStructureProposal?.upperClasses?.length
-      && isInstanceUpperStructureRequest(message);
-    if (instanceStructureRequest) {
-      if (conversationState.activeWork || conversationState.pendingInteraction) return {
-        status: 'responded',
-        message: 'この会話には進行中の変更作業があります。新しい「上位クラスの構造案」は既存作業に接続せず作成するため、先にその作業を適用または中止してください。',
-        ...(conversationState.activeWorkId ? { workId: conversationState.activeWorkId, pendingWorkPreserved: true } : {})
-      };
-      return createInstanceUpperClassStructureProposal({
-        client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot,
-        previousProposal: null,
-        revisionInstruction: '', signal
-      });
-    }
     const pendingInteraction = conversationState.pendingInteraction || null;
     const hasPendingWork = Boolean(conversationState.activeWork && pendingInteraction);
     const structureApprovalPending = hasPendingWork && pendingInteraction.id === 'reorganization-structure-approval';
@@ -422,11 +407,21 @@ export function createHandleTurn({
       try {
         const routed = await invoke(toolOrchestrator, 'handleTurn', {
           conversationId, message, signal, uiSnapshot, conversationState, onProgress,
-          prepareClassChanges: ({ purpose, plan: selectedPlan } = {}) => handleTurn({
-            conversationId, message, signal, uiSnapshot, onProgress,
-            toolSelectedPlan: selectedPlan || null,
-            skipToolOrchestration: true
-          })
+          prepareClassChanges: ({ plan: selectedPlan } = {}) => {
+            if (globalThis.window?.appMode === 'instance'
+              && !previousInstanceStructureProposal?.upperClasses?.length
+              && isInstanceUpperClassStructurePlan(selectedPlan)) {
+              return createInstanceUpperClassStructureProposal({
+                client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot,
+                previousProposal: null, revisionInstruction: '', signal
+              });
+            }
+            return handleTurn({
+              conversationId, message, signal, uiSnapshot, onProgress,
+              toolSelectedPlan: selectedPlan || null,
+              skipToolOrchestration: true
+            });
+          }
         });
         if (routed?.route === 'handled') {
           return routed.result && typeof routed.result === 'object'
@@ -445,6 +440,19 @@ export function createHandleTurn({
       : null;
     const rawPlan = selectedPlan || plannedTurn
       || await planTurn({ conversationState, message: message.trim(), signal, uiSnapshot });
+    if (globalThis.window?.appMode === 'instance'
+      && !previousInstanceStructureProposal?.upperClasses?.length
+      && isInstanceUpperClassStructurePlan(rawPlan)) {
+      const validation = validateTurnPlan(rawPlan, conversationState);
+      if (!validation.valid) return {
+        status: 'invalid_turn_plan', errors: validation.errors,
+        message: 'AIが作成した上位クラス構造案の判定を検証できませんでした。依頼内容は変更していません。'
+      };
+      return createInstanceUpperClassStructureProposal({
+        client, getApiRequestConfig, scopeSnapshot: uiSnapshot?.scopeSnapshot,
+        previousProposal: null, revisionInstruction: '', signal
+      });
+    }
     const receivedPlan = consultationOnly && ['start_work', 'continue_work'].includes(rawPlan?.turnDisposition)
       ? convertAccidentalChangePlanToConsultation(rawPlan)
       : rawPlan;

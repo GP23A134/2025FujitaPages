@@ -1,4 +1,4 @@
-import { createHandleTurn } from './use-cases/handle-turn.js?v=20261221-instance-active-structure-plan-v2';
+import { createHandleTurn } from './use-cases/handle-turn.js?v=20261221-instance-active-structure-plan-v3';
 import { createTurnPlanner } from '../conversation/turn-planner.js?v=20261221-instance-active-structure-plan-v1';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 

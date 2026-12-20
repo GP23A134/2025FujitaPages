@@ -8,7 +8,7 @@ import { createApiRequestConfig } from '../settings/api/api-settings.js?v=202612
 import { createConversationStateReader } from '../conversation/conversation-state-reader.js?v=20261216-conversation-draft-bridge-v1';
 import { createWorkCoordinator } from '../work/work-coordinator.js?v=20261215-conversation-scoped-memo-v1';
 import { authorizeWorkExecution } from './authorize-work-execution.js?v=20261209-authorized-work-execution-v1';
-import { createChatApplication } from './bootstrap.js?v=20261221-instance-active-structure-plan-v2';
+import { createChatApplication } from './bootstrap.js?v=20261221-instance-active-structure-plan-v3';
 import { resolveChatFeatureFlags } from './feature-flags.js?v=20261207-tool-rollout-stages-v1';
 
 export function createBrowserChatRuntime({
@@ -40,7 +40,7 @@ export function createBrowserChatRuntime({
   const client = createInstrumentedAiClient(createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage }));
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261216-conversation-draft-bridge-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261221-instance-task-routing-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;
