@@ -2,7 +2,7 @@ import { validateTurnPlan } from '../../conversation/turn-plan.js?v=20261215-con
 import { formatUnsupportedParts } from '../../conversation/unsupported-part-text.js?v=20261207-unsupported-parts-v1';
 import { DEFAULT_CHAT_FEATURE_FLAGS } from '../feature-flags.js?v=20261207-tool-rollout-stages-v1';
 import { normalizeMoveRequestPlan, normalizeReorganizationTargetPlan } from './move-request-policy.js?v=20261221-instance-structure-only-v1';
-import { createInstanceUpperClassMoveProposal, createInstanceUpperClassStructureProposal } from './instance-upper-class-structure-proposal.js?v=20261221-instance-move-proposal-v1';
+import { createInstanceUpperClassMoveProposal, createInstanceUpperClassStructureProposal } from './instance-upper-class-structure-proposal.js?v=20261221-instance-move-proposal-v2';
 
 function invoke(dependency, method, input) {
   if (typeof dependency === 'function') return dependency(input);

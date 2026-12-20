@@ -1,6 +1,7 @@
 const MAX_INPUT_BYTES = 100000;
 const MAX_LABEL_LENGTH = 500;
 const MOVE_BATCH_SIZE = 100;
+const MOVE_REQUEST_CONCURRENCY = 4;
 
 const CLASS_STRUCTURE_SCHEMA = Object.freeze({
   type: 'object',
@@ -309,25 +310,30 @@ export async function createInstanceUpperClassMoveProposal({
   })));
   if (!structure.length) return { status: 'responded', message: '決定済み構造に末端クラスがありません。構造案を修正してください。' };
   const config = getApiRequestConfig();
-  const assignments = [];
   const seenIds = new Set();
+  for (const item of records) {
+    if (seenIds.has(item.id)) {
+      return { status: 'responded', message: '選択中インスタンスに重複した識別子があります。選択範囲を確認してください。' };
+    }
+    seenIds.add(item.id);
+  }
+  const batches = [];
   for (let start = 0; start < records.length; start += MOVE_BATCH_SIZE) {
     const batch = records.slice(start, start + MOVE_BATCH_SIZE).map((item, offset) => ({
       instanceKey: `I${start + offset + 1}`,
       id: item.id,
       label: String(item.label).trim()
     }));
-    if (batch.some((item) => seenIds.has(item.id))) {
-      return { status: 'responded', message: '選択中インスタンスに重複した識別子があります。選択範囲を確認してください。' };
-    }
-    batch.forEach((item) => seenIds.add(item.id));
     const inputItems = batch.map(({ instanceKey, label }) => ({ instanceKey, label }));
     const payload = { structure, instances: inputItems };
     if (utf8Bytes(payload) > MAX_INPUT_BYTES) {
       return { status: 'responded', message: '移動案の入力が上限を超えました。対象インスタンスを分けて依頼してください。' };
     }
-    onProgress({ stage: 'instance_upper_structure_move_proposal', index: Math.floor(start / MOVE_BATCH_SIZE) + 1,
-      total: Math.ceil(records.length / MOVE_BATCH_SIZE) });
+    batches.push({ batch, payload, index: Math.floor(start / MOVE_BATCH_SIZE) + 1 });
+  }
+  const structureByKey = new Map(structure.map((item) => [item.terminalClassKey, item]));
+  const classifyBatch = async ({ batch, payload, index }) => {
+    onProgress({ stage: 'instance_upper_structure_move_proposal', index, total: batches.length });
     const response = await client.request({
       apiKey: config.apiKey,
       model: config.model,
@@ -349,8 +355,8 @@ export async function createInstanceUpperClassMoveProposal({
     const returned = parsed?.assignments;
     if (!Array.isArray(returned)) throw new Error('移動案AIからインスタンスの判定結果を取得できませんでした。');
     const batchByKey = new Map(batch.map((item) => [item.instanceKey, item]));
-    const structureByKey = new Map(structure.map((item) => [item.terminalClassKey, item]));
     const returnedKeys = new Set();
+    const assignments = [];
     for (const item of returned) {
       const source = batchByKey.get(item?.instanceKey);
       if (!source || returnedKeys.has(item.instanceKey)) throw new Error('移動案AIが対象外または重複したインスタンスキーを返しました。');
@@ -366,6 +372,12 @@ export async function createInstanceUpperClassMoveProposal({
       } else throw new Error('移動案AIが不正な移動先または保留理由を返しました。');
     }
     if (returnedKeys.size !== batch.length) throw new Error('移動案AIの結果に判定されていないインスタンスがあります。');
+    return assignments;
+  };
+  const assignments = [];
+  for (let offset = 0; offset < batches.length; offset += MOVE_REQUEST_CONCURRENCY) {
+    const batchResults = await Promise.all(batches.slice(offset, offset + MOVE_REQUEST_CONCURRENCY).map(classifyBatch));
+    assignments.push(...batchResults.flat());
   }
   const moveCount = assignments.filter((item) => item.decision === 'move').length;
   const holdCount = assignments.length - moveCount;
