@@ -1,7 +1,7 @@
 import { createBrowserChatRuntime } from './app/create-browser-runtime.js?v=20261221-instance-preview-grouping-v3';
 import { createBrowserIndexedDbKeyValueStore, getBrowserWorkStateStorageKey } from './adapters/storage/browser-key-value-store.js?v=20261207-indexeddb-work-checkpoints-v1';
 import { createComposerController } from './ui/composer/composer-controller.js?v=20261207-prompt-buttons-order-v1';
-import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES, INSTANCE_MOVE_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-preview-grouping-v2';
+import { DEFAULT_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_PROMPT_EXAMPLES, INSTANCE_STRUCTURE_REVISION_PROMPT_EXAMPLES } from './ui/composer/prompt-examples.js?v=20261221-instance-preview-grouping-v2';
 import { createEditorContext } from './adapters/editor/editor-context.js?v=20261207-descendant-scope-v1';
 import { createAiCapabilities } from './app/ai-capabilities.js?v=20261221-instance-no-g-v1';
 import { getClassAdditionPermissionOperations, normalizeReorganizationTargetPlan, resolveClassAdditionApproval } from './app/use-cases/move-request-policy.js?v=20261209-move-addition-confirmation-v1';
@@ -838,7 +838,9 @@ function markInstanceUpperClassStructureDecided() {
   }
   latestInstanceUpperClassStructure = null;
   latestInstanceUpperClassStructureArticle = null;
-  composer?.setExamples(INSTANCE_MOVE_PROMPT_EXAMPLES);
+  composer?.setExamples(configuredPromptExamples);
+  composer?.setAssistantReply(false);
+  composer?.setPlaceholder('選択中のインスタンスから上位クラス構造案を作成');
 }
 
 function appendReorganizationStructureCard(result) {
@@ -1164,12 +1166,17 @@ function showResult(result) {
 async function newConsultation() {
   if (busy) return;
   finishProgressIndicator();
+  clearPendingStructureSelection();
+  setStructureReviewPromptExamples(false);
   latestInstanceUpperClassStructure = null;
   latestInstanceUpperClassStructureArticle = null;
   composer?.setExamples(configuredPromptExamples);
   conversation = await runtime.repositories.conversation.create();
   messages.replaceChildren(status);
   composer.setAssistantReply(false);
+  if (window.appMode === 'instance') {
+    composer.setPlaceholder('選択中のインスタンスから上位クラス構造案を作成');
+  }
   status.textContent = '';
   composer.focus();
 }
@@ -1398,14 +1405,14 @@ async function sendMessage(message, {
     await runtime.repositories.conversation.appendMessage({
       conversationId: conversation.id, role: 'assistant', text: answer, workId: result?.workId || activeWorkId
     });
-    composer.setAssistantReply(true);
+    composer.setAssistantReply(result?.instanceUpperClassStructureDecision !== true);
     if (result?.status === 'awaiting_user'
       && result.pendingInteraction?.id === 'reorganization-structure-approval') {
       composer.setPlaceholder('例：選択したクラスを分けて。続ける場合は「この構造案で続ける」と入力');
     } else if (result?.instanceUpperClassStructureProposal) {
       composer.setPlaceholder('例：「この構造案の○○を二つに分けて」「この案で決定」');
     } else if (result?.instanceUpperClassStructureDecision) {
-      composer.setPlaceholder('移動案を確認してください。ここではデータに適用されていません。');
+      composer.setPlaceholder('選択中のインスタンスから上位クラス構造案を作成');
     }
     status.textContent = '';
   } catch (error) {
