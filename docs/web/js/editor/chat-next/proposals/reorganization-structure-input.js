@@ -1,4 +1,4 @@
-import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-no-g-v1';
+import { createReorganizationStructureSystemPrompt } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-prompt-isolation-v1';
 import { createInstanceStructurePlanPrompt } from './instance-reorganization/structure-plan-prompt.js?v=20261221-no-g-v1';
 
 export const REORGANIZATION_STRUCTURE_INPUT_PROFILES = Object.freeze([

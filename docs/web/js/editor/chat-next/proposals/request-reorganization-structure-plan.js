@@ -1,5 +1,5 @@
 import { selectReorganizationStructureInput } from './reorganization-structure-input.js?v=20261221-no-g-v1';
-import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-no-g-v1';
+import { REORGANIZATION_STRUCTURE_CONSOLIDATION_PROMPT } from '../prompts/reorganization/structure-design-prompt.js?v=20261221-instance-prompt-isolation-v1';
 import { INSTANCE_STRUCTURE_CONSOLIDATION_PROMPT, createInstanceStructureRepairInstruction } from './instance-reorganization/structure-plan-prompt.js?v=20261221-no-g-v1';
 
 function createRequestMetrics() {

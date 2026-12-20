@@ -40,7 +40,7 @@ export function createBrowserChatRuntime({
   const client = createInstrumentedAiClient(createOpenAIClient({ ...(fetchImpl ? { fetchImpl } : {}), onUsage }));
   const resolvedFeatureFlags = resolveChatFeatureFlags(featureFlags);
   const toolOrchestratorPromise = resolvedFeatureFlags.toolOrchestration && typeof searchClasses === 'function'
-    ? import('./tool-orchestrator.js?v=20261221-instance-task-routing-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
+    ? import('./tool-orchestrator.js?v=20261221-instance-prompt-isolation-v1').then(({ createToolOrchestrator }) => createToolOrchestrator({
       client, getApiRequestConfig, searchClasses, onToolSummary
     }))
     : null;

@@ -4,6 +4,24 @@ export function createReorganizationStructureSystemPrompt({
   hasPreviousStructure = false,
   directTopInstanceDestinations = false
 } = {}) {
+  if (directTopInstanceDestinations) {
+    const instanceInstructions = [
+      'これはインスタンス編集モード専用の構造設計です。選択中インスタンスのラベルを分類し、トップとクラスの構造案だけをcategoriesで返します。インスタンスの移動先や所属変更は出力しません。',
+      '階層はトップ→クラス→インスタンスです。共有形式のnew_topはトップ、new_middleとexisting_middleはクラスを表します。第4階層の中間クラスはありません。クラスを入れ子にせず、トップの下にクラス、クラスの下にインスタンスを置きます。',
+      'fixedRootsは選択対象の由来を示す情報です。未分類ルート自体をカテゴリや親として出力しません。各targetGroupを個別に処理し、未分類ルートに対応する新設トップのpにはgroup.keyを指定します。新設トップはq=nullです。',
+      '選択対象ラベルの意味を読み取り、複数の対象をまとめる分類概念があるか検討してから構造を決めます。共通概念が明確ならトップにまとめ、その下へ異なるクラスを配置します。共通概念がない対象は無理にまとめません。各トップの下には必要なクラスを置き、トップだけで終わる案にしません。',
+      '英語ラベルも意味を解釈し、新設するトップ名とクラス名は自然な日本語にします。既存構造が入力された場合は参考情報として扱い、内容が適合する既存クラスだけを再利用します。既存クラスの名前やIDを変更しません。',
+      hasExistingStructure
+        ? 'existingStructureContextとeligibleDestinationsを確認してください。再利用できるのはselected=trueの候補だけで、再利用時はk=existing_middle、cに候補ID、i=nullを指定します。親は許可された既存親をpに、または新設トップをqに指定します。名前が似ているだけで既存クラスを選びません.'
+        : '既存階層の候補が入力されていない場合、既存クラスIDを作らず、新設トップとクラスだけを提案します.',
+      '新設項目にはk=new_topまたはnew_middle、c=null、一意なi、簡潔な名詞句n、短い分類基準rを指定します。トップにはpで対応するgroup.keyを指定しq=nullとします。トップ直下の新設クラスにはqで親トップのiを指定しp=nullとします。pとqを同時に指定しません。',
+      hasPreviousStructure
+        ? '構造案の修正では修正後の全体を返します。revisionScopeがpartialならselectedStructureNodesにない項目の名称・基準・親子関係を維持し、省略しません。'
+        : 'categoriesを空にせず、選択対象を分類するトップと、その下のクラスを含めます。',
+      '分類基準は対象ラベルの具体的な共通点を短く示します。独立した分類を一つのクラス名に詰め込まず、親子関係は構造で表します。クラス名・件数・既存IDを推測せず、指定JSONスキーマに従ってcategoriesだけを返します.'
+    ];
+    return `[INSTANCE_STRUCTURE_PLAN]\n${instanceInstructions.join('\n')}`;
+  }
   const unclassifiedRootInstruction = directTopInstanceDestinations
     ? 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にせず、親なしnew_topを作ってpに対応するgroup.keyを指定し、q=nullにします。インスタンス編集モードではnew_topをインスタンスの直接の移動先にできますが、構造案にはnew_topの下にnew_middle（クラス）も含めます。'
     : 'fixedRootsにisUnclassified=trueのルートがある場合、そのルートを新設分類先の親にしてはいけません。そのルートの対象には、親なしのnew_topを一つ以上作り、new_topのpに対応するgroup.keyを指定します。その配下のnew_middleはqにnew_topのiを指定します。new_topは新しい上位クラスです。';

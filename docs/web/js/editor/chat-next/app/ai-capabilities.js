@@ -33,8 +33,16 @@ const SCOPED_SEARCH_GUIDANCE = [
   'クラス名から候補を探すときはsearch_classes_by_nameを使ってください。検索結果は今回の参照範囲内に限られ、最大20件です。totalAvailableが返却件数より大きい場合は、残り件数を利用者に伝え、検索語を変えて無制限に繰り返さないでください。',
   '依頼が選択中クラスのサブクラス・配下の評価を求める場合、scope.selectedClassesのIDとラベルを選択対象の確定情報として扱い、そのIDを起点にread_hierarchy_indexまたはread_direct_childrenで親子関係を確認し、typeのtop・middle・classごとに分類して評価してください。名前検索の一致だけで子孫と判断せず、parentIdでつながる項目だけを配下に含めます。C番号は現在のスナップショット内だけで有効なので、会話履歴や別の検索・作業で見たC番号と比較しないでください。'
 ].join('\n');
-const INSTANCE_EDITOR_GUIDANCE = 'この画面では階層をトップ・クラス・インスタンスの3種類で扱います。トップはクラスをまとめる階層、クラスはインスタンスをまとめる分類、インスタンスは個々のデータです。内部type=topはトップ、type=middleはクラス、type=classはインスタンスとして解釈してください。内部形式に中間クラスという値があっても、このモードに第4の階層としての中間クラスはありません。階層はトップ→クラス→インスタンスまでです。クラスの下に別のクラスを置く入れ子構造は作成できません。トップの下にはクラスまたはインスタンスを配置できます。クラスの下にはインスタンスだけを配置できます。インスタンス同士も入れ子にしてはいけません。インスタンスはトップまたはクラスに所属できます。複数のクラスをまとめる一貫した分類があり、既存のトップが適合しない場合は、新しいトップの追加を積極的に検討してください。既存のトップが適合する場合や、まとまりが弱い場合は新設しないでください。共有形式の内部操作classType=middleは、このモードではクラスの追加を意味します。インスタンスのIDとラベルは変更せず、所属関係の移動だけを提案してください。元データのインスタンスラベルに英語が含まれていても、提案する新しいトップ名・クラス名は意味を読み取って自然な日本語にしてください。英語ラベルをそのまま新しいクラス名にせず、既存のトップ・クラスを再利用する場合は名前を変更しないでください。英語の依頼も受け付け、依頼文の主な言語に合わせて回答・提案文を作成してください。英語で依頼された場合は英語、日本語で依頼された場合は日本語で返答してください。';
-const editorModeGuidance = () => window.appMode === 'instance' ? `\n\n${INSTANCE_EDITOR_GUIDANCE}` : '';
+const INSTANCE_DISCUSSION_SYSTEM_PROMPT = `あなたはインスタンス編集モードの相談・説明担当です。現在の選択範囲、取得済みデータ、会話状態を根拠に質問へ答えてください。階層はトップ→クラス→インスタンスで、内部type=top/middle/classはそれぞれトップ/クラス/インスタンスです。クラスを入れ子にはできません。通常のクラス階層編集モードの用語や規則を適用しないでください。現在の階層・件数・所属は会話履歴から推測せず、必要な場合だけ読み取りツールで確認します。提案・合意・未適用案・適用済み作業を区別し、利用者が相談しているだけなら変更作業を開始しません。英語の依頼には英語、日本語の依頼には日本語で答えます。取得していない事実やツール結果を作りません。`;
+const INSTANCE_PROPOSAL_SYSTEM_PROMPT = `あなたはインスタンス編集モード専用の変更案作成担当です。依頼と読み取りツールの結果を使い、指定JSONスキーマに従ってプレビュー用の提案を返してください。階層はトップ→クラス→インスタンスで、内部type=top/middle/classはそれぞれトップ/クラス/インスタンスです。クラスの入れ子は禁止です。通常のクラス階層編集モードの説明や操作判断を流用しません。
+
+入力のoperationTypes、scope.editableClasses、読み取り結果だけを根拠にします。moveは許可された場合だけ行い、移動先は入力された既存候補または承認済み構造案にある仮IDに限ります。インスタンスのID・ラベルは変更せず、所属関係だけを提案します。追加・改名・削除もoperationTypesで許可された操作だけにします。
+
+operationsは短縮形式の配列です。移動は["m",対象ID,移動先ID]、追加は["a","top"または"middle",仮ID,名称,親ID]、改名は["r",対象ID,新名称]、削除は["d",対象ID]です。既存IDを推測せず、追加項目への参照は"@"+仮IDを使います。スキーマにない操作は作りません。
+
+move操作を含む依頼ではeditableClassesの各対象を一度ずつ移動・unchanged・holdのいずれかにします。移動対象をunchangedやholdに重ねません。保留は根拠のある移動先がない場合だけにし、短い理由を付けます。構造案作成だけの依頼ではインスタンスの移動操作を出しません。提案内容とmessageを一致させ、英語ラベルの意味を踏まえて新設するトップ名・クラス名は日本語にし、既存名称は変更しません。選択外やreference_onlyの項目は変更しません。適用済みとは言わず、変更はプレビューだけです。返答文は依頼の主な言語に合わせます。`;
+const INSTANCE_REORGANIZATION_PAGE_SYSTEM_PROMPT = `このページは、利用者が確認したトップ・クラス構造案と移動先候補に沿って、選択中インスタンスの移動先を判定します。階層はトップ→クラス→インスタンスです。内部type=topはトップ、middleはクラス、classはインスタンスです。クラスの入れ子は禁止です。targetsの各idとlabelは同じインスタンスを示します。destinationsにあるIDだけを移動先に使い、構造案に含まれる新設トップ・クラスも指定された仮IDで利用できます。構造案を変更せず、追加・改名・削除・親変更を提案しません。参照候補は読み取り専用です。現状維持や移動先が判断できない場合は指定の判定形式で返し、対象外を含めません。英語ラベルも意味を解釈して分類しますが、構造案の名称は変更しません。`;
+const INSTANCE_REORGANIZATION_PAGE_CONTEXT_PROMPT = 'インスタンス編集モード専用の注意: new_topはトップ、new_middleとexisting_middleはクラスです。未分類ルート自体を移動先や親にせず、new_topまたはその下のクラスを候補にします。クラスを親とするクラス移動は出力しません。';
 const REORGANIZATION_PLAN_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false,
   properties: {
@@ -356,7 +364,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
       const result = await runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal, diagnosticTaskLabel: '相談への回答',
         input: [
-          { role: 'system', content: `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}${editorModeGuidance()}` },
+          { role: 'system', content: window.appMode === 'instance'
+            ? INSTANCE_DISCUSSION_SYSTEM_PROMPT
+            : `${DISCUSSION_SYSTEM_PROMPT}\n\n${SCOPED_SEARCH_GUIDANCE}` },
           { role: 'system', content: 'currentDraftは作業中の変更案、latestCompletedWorkは直近の完了済み作業です。applicationStateとproposalStatusesを確認し、提案・合意・部分適用・適用済みを混同しないでください。' },
           { role: 'system', content: '見やすさが上がる場合は応答形式ツールを必要に応じて使ってください。比較・分類対応はformat_comparison_table、論点整理はformat_grouped_points、順序のある手順はformat_steps、判断と未決事項の整理はformat_decision_summaryを選べます。単純な質問では使わず、情報量に合わせて形式を選び、同じ内容を繰り返さないでください。見出しは「**良い点**」のように太字の独立行にし、箇条書きの中へ入れないでください。太字は必ず「**見出し**」のように開始・終了を対にしてください。箇条書きには「- 」だけを使ってください。ツール結果を最終回答として使い、決定済み事項と未決事項を混ぜないでください。' },
           { role: 'user', content: JSON.stringify({
@@ -460,10 +470,10 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
     const proposalInput = isFixedReorganizationPage
       ? [
         { role: 'system', content: window.appMode === 'instance' && snapshot.targetTypes?.includes('class')
-          ? REORGANIZATION_PAGE_SYSTEM_PROMPT.replace('kind=new_middleまたはexisting_middleの候補', 'kind=new_top、new_middleまたはexisting_middleの候補')
+          ? INSTANCE_REORGANIZATION_PAGE_SYSTEM_PROMPT
           : REORGANIZATION_PAGE_SYSTEM_PROMPT },
         { role: 'system', content: window.appMode === 'instance' && snapshot.targetTypes?.includes('class')
-          ? 'インスタンス編集モードの階層はトップ→クラス→インスタンスの3種類です。共有形式のnew_topはトップ、new_middleとexisting_middleはクラスを表す内部名で、中間クラスという別階層はありません。未分類インスタンスの移動先には構造案のnew_top（トップ）を直接使えます。new_middle（クラス）はトップの直下に置き、配下にはインスタンスだけを置きます。クラスの下にクラスを置いてはいけません。未分類（t_0）自体は移動先・親に使いません。'
+          ? INSTANCE_REORGANIZATION_PAGE_CONTEXT_PROMPT
           : '構造案にnew_topがある場合、new_topは新設上位クラスとして中間クラスの親に使います。未分類（t_0）は移動先にも親にも使わず、new_topの親としても指定しません。対象を未分類から再編する場合は、承認済み構造案のnew_middleだけを移動先候補にしてください。' },
         { role: 'system', content: 'conversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の判断に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。' },
         { role: 'user', content: JSON.stringify({
@@ -508,7 +518,9 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
         }) }
       ]
       : [
-      { role: 'system', content: `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}\n\n${SCOPED_SEARCH_GUIDANCE}\nconversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の提案に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。` },
+      { role: 'system', content: window.appMode === 'instance'
+        ? INSTANCE_PROPOSAL_SYSTEM_PROMPT
+        : `${PROPOSAL_SYSTEM_PROMPT}\n\n${PROPOSAL_OUTPUT_RULES}\n\n${SCOPED_SEARCH_GUIDANCE}\nconversationMemoに含まれるconfirmedPoints、preferences、labelRulesと確定したstructureDesignを今回の提案に反映します。openItemsは確定条件にせず、メモにない合意を推測しません。` },
       { role: 'user', content: JSON.stringify({
         objective: work.objective,
         ...(conversationMemoForProposal ? { conversationMemo: conversationMemoForProposal } : {}),
@@ -582,9 +594,6 @@ export function createAiCapabilities({ client, getApiRequestConfig, editorContex
             validationErrors: errors
           }) }
         ];
-    if (window.appMode === 'instance' && proposalInput[0]?.role === 'system') {
-      proposalInput[0] = { ...proposalInput[0], content: `${proposalInput[0].content}\n\n${INSTANCE_EDITOR_GUIDANCE}` };
-    }
       }
       return runScopedAgentLoop({
         client, apiKey: config.apiKey, model: config.model, signal,
